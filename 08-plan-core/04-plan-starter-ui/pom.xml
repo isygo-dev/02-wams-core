@@ -3,7 +3,7 @@
          xmlns="http://maven.apache.org/POM/4.0.0"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <version>WC-1.0.261007-T1703</version>
+    <version>WC-1.0.261129-T0903</version>
 
     <artifactId>plan-management-starter-ui</artifactId>
     <packaging>jar</packaging>
@@ -14,7 +14,7 @@
     <parent>
         <groupId>eu.isygo-it.services</groupId>
         <artifactId>service-stack-parent</artifactId>
-        <version>WS-1.0.261007-T1703</version>
+        <version>WS-1.0.261129-T0903</version>
     </parent>
 
     <dependencyManagement>
@@ -22,7 +22,7 @@
             <dependency>
                 <groupId>eu.isygo-it.services</groupId>
                 <artifactId>service-core</artifactId>
-                <version>WC-1.0.261007-T1703</version>
+                <version>WC-1.0.261129-T0903</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -63,7 +63,7 @@
         <dependency>
             <groupId>eu.isygo-it.services</groupId>
             <artifactId>wams-starter-ui</artifactId>
-            <version>WC-1.0.261007-T1703</version>
+            <version>WC-1.0.261129-T0903</version>
         </dependency>
 
         <dependency>
