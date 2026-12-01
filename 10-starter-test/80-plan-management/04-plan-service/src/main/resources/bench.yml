@@ -11,12 +11,21 @@ bench:
     - examples/bench/tight.json
     - examples/bench/availability-heavy.json
     - examples/bench/multi-objective.json
+    # scaled school timetables (generate-school.js); -nc = no no_overlap, the only form Timefold accepts
+    # drop real Pilot request exports next to them and list them here
+    - examples/bench/school-m.json
+    - examples/bench/school-l.json
+    - examples/bench/school-xl.json
+    - examples/bench/school-m-nc.json
+    - examples/bench/school-l-nc.json
+    - examples/bench/school-xl-nc.json
   configurations:
     - name: cp-sat-w1
       engine: cp_sat
       workers: 1
       maxTimeSeconds: 30
       seed: 0
+      skipInputs: ["-nc"]
       cpsatOverrides:
         stopAfterFirstSolution: false
         defaultRelativeGap: 0.0
@@ -25,6 +34,7 @@ bench:
       workers: 4
       maxTimeSeconds: 30
       seed: 0
+      skipInputs: ["-nc"]
       cpsatOverrides:
         stopAfterFirstSolution: false
         defaultRelativeGap: 0.0
@@ -33,6 +43,7 @@ bench:
       workers: 8
       maxTimeSeconds: 30
       seed: 0
+      skipInputs: ["-nc"]
       cpsatOverrides:
         stopAfterFirstSolution: false
         defaultRelativeGap: 0.0
@@ -41,4 +52,5 @@ bench:
       workers: 1
       maxTimeSeconds: 30
       seed: 0
+      skipInputs: ["school-m.json", "school-l.json", "school-xl.json"]
       cpsatOverrides: {}

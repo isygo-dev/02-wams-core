@@ -117,10 +117,10 @@ public class PlanLimitsProperties {
     private long solveQueueTimeoutSeconds = 300;
 
     /**
-     * Timefold stops when the best score has not improved for this many seconds (0 disables it), so the first
-     * attempt does not always consume the whole time budget.
+     * Timefold stops when the best score has not improved for this many seconds (0 disables it), so a stable
+     * solution does not consume the entire request time limit.
      */
-    private long timefoldUnimprovedSeconds = 30;
+    private long timefoldUnimprovedSeconds = 5;
 
     /**
      * Resolves the effective number of concurrent solves.

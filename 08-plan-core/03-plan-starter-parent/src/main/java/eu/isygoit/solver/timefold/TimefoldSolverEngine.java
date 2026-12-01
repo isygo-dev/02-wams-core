@@ -1,8 +1,11 @@
 package eu.isygoit.solver.timefold;
 
 import ai.timefold.solver.core.api.score.buildin.hardsoftlong.HardSoftLongScore;
+import ai.timefold.solver.core.api.score.analysis.ScoreAnalysis;
 import ai.timefold.solver.core.api.solver.Solver;
 import ai.timefold.solver.core.api.solver.SolverFactory;
+import ai.timefold.solver.core.api.solver.ScoreAnalysisFetchPolicy;
+import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.config.solver.EnvironmentMode;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
@@ -257,7 +260,8 @@ public class TimefoldSolverEngine implements SolverEngine {
         SolverConfig config = solverConfig(options, remainingMillis, scoreBound);
         // TIMEFOLD-VERIFY: SolverFactory.create(config).buildSolver() validates the domain model (entity-level
         // @ValueRangeProvider returning CountableValueRange<Integer>, allowsUnassigned) at the first solve.
-        Solver<TimefoldPlan> solver = SolverFactory.<TimefoldPlan>create(config).buildSolver();
+        SolverFactory<TimefoldPlan> solverFactory = SolverFactory.create(config);
+        Solver<TimefoldPlan> solver = solverFactory.buildSolver();
 
         final AtomicInteger solutions = new AtomicInteger();
         final AtomicLong firstSolutionMillis = new AtomicLong(-1L);
@@ -291,7 +295,17 @@ public class TimefoldSolverEngine implements SolverEngine {
         }
         long solveEndNanos = System.nanoTime();
 
-        HardSoftLongScore score = solved.getScore();
+        ScoreAnalysis<HardSoftLongScore> analysis = SolutionManager.<TimefoldPlan, HardSoftLongScore>create(solverFactory)
+                .analyze(solved, ScoreAnalysisFetchPolicy.FETCH_SHALLOW);
+        if (!analysis.isSolutionInitialized()) {
+            return new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(),
+                    new Diagnostics("Timefold terminated before the solution was fully initialized", List.of(),
+                            null, List.of(), Map.of()),
+                    metrics(problem, startNanos, buildStartNanos, solveStartNanos, solveEndNanos,
+                            frozen.optionCount(), entities.size(), solutions.get(), firstSolutionMillis.get(),
+                            tier, null, null));
+        }
+        HardSoftLongScore score = analysis.score();
         if (score == null) {
             return unknown("Timefold returned no score", problem, startNanos, buildStartNanos,
                     frozen.optionCount(), entities.size());

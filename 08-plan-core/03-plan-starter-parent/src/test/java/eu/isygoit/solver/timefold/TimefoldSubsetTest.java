@@ -1,5 +1,6 @@
 package eu.isygoit.solver.timefold;
 
+import eu.isygoit.config.PlanLimitsProperties;
 import eu.isygoit.dto.response.Assignment;
 import eu.isygoit.dto.response.SolveResult;
 import eu.isygoit.dto.response.TierValue;
@@ -25,6 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TimefoldSubsetTest {
 
     private final TimefoldSolverEngine engine = TimefoldTestProblems.engine();
+
+    @Test
+    void defaultUnimprovedLimitDoesNotEqualTheDefaultSolveBudget() {
+        assertThat(new PlanLimitsProperties().getTimefoldUnimprovedSeconds()).isEqualTo(5L);
+    }
 
     private SolveResult solve(CompiledProblem problem) {
         return engine.solve(problem, TimefoldTestProblems.context(problem.problem().options(),

@@ -23,6 +23,7 @@
   "constraints": [],
   "objectives": [
     {"id": "low-resource-cost", "type": "minimize_resource_cost", "weight": 1},
+    {"id": "early-slot-cost", "type": "minimize_slot_cost", "weight": 2},
     {"id": "high-priority", "type": "maximize_task_priority", "weight": 10}
   ],
   "solverOptions": {"engine": "cp_sat", "maxTimeSeconds": 15, "numWorkers": 4, "seed": 0, "deterministic": true}

@@ -1,9 +1,9 @@
 # Build and smoke status
 
-Status: **benchmark profile run reported successful; standard module builds and host smoke tests not run here**.
-The owner reported the benchmark runner exited 0 on 2026-12-01 after writing 72 rows in about 4m40s. That verifies the
-direct `PlanningService` benchmark path and its stage/model/heap output, but it does not verify Kafka job processing or
-the submit/get/result host smoke flow.
+Status: **benchmark profile run reported successful; a later result set was also reported; standard module builds and
+host smoke tests not run here**. The owner reported the first run exited 0 on 2026-12-01 after writing 72 rows in about
+4m40s. This verifies the direct `PlanningService` benchmark path and its stage/model/heap output, but it does not verify
+Kafka job processing or the submit/get/result host smoke flow.
 
 | Repository / module | Required order | Build status | Host / smoke status |
 |---|---:|---|---|
@@ -24,9 +24,10 @@ and any compile/wiring errors. Record the Plan dependency startup and `POST /api
 `GET /{id}`, and `GET /{id}/result` smoke outcomes separately.
 
 P0 instrumentation and the bench profile have now been exercised end to end through `PlanningService`. The reported CSV
-is not present in this checkout, and the run used tiny synthetic fixtures with first-solution CP-SAT settings; see
-`docs/optimization/benchmarks.md` for the provisional observations and corrected rerun requirements. This run does not
-verify the PostgreSQL JSONB persist-stage update, since the runner bypasses `JobProcessor`.
+is not present in this checkout; the first run used first-solution CP-SAT settings, and the later results still reported
+an ineffective multi-objective fixture. See `docs/optimization/benchmarks.md` for the provisional observations and
+rerun requirements. These runs do not verify the PostgreSQL JSONB persist-stage update, since the runner bypasses
+`JobProcessor`.
 
 The source audit confirms that Engine v2 classes exist. Their presence does not establish that either Maven reactor
 compiles or that CP-SAT loads and completes a job at runtime.

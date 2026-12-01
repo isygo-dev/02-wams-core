@@ -41,7 +41,7 @@ production workload baseline.
 | `examples/bench/large.json` | Larger assignment matrix | `23d21a107f30627eee5d871327d3dde5f692edc400ce62347950c4f94f95f783` |
 | `examples/bench/tight.json` | Capacity tight to task/slot count | `820ad188bc253b02c34e098bb7fd9f85c4452abc7a357908f022af28e60cc240` |
 | `examples/bench/availability-heavy.json` | Narrow per-task slot availability | `a3decc2cd16b1313f848ae98a2fea90ef453c197e75be6b42a1835c9ced92c2c` |
-| `examples/bench/multi-objective.json` | Resource cost and task-priority objectives | `a736a964cf57eee2715016809512cd56d427d29854963e31420ba3640c0ea457` |
+| `examples/bench/multi-objective.json` | Resource cost, slot cost, and optional-task priority objectives | `d516973d236de49b72bdad9e265ce5da55e88fc5d1397f59b413b6a12891a638` |
 
 ## Baseline status
 
@@ -49,29 +49,38 @@ production workload baseline.
 |---|---|---:|---:|---:|---|---|
 | All current synthetic cases | 2026-12-01 | 3 per config × 4 configs (72 rows) | Not available here | Not available here | Not available here | Runner completed successfully; provisional smoke only |
 
-The owner reported that the first run exited 0 in about 4m40s and produced all 72 rows. Stage timing, model-size, and
-heap columns were populated. The CSV itself and JVM, OR-Tools, and hardware metadata were not available in this
-checkout, so row-level medians are intentionally not reproduced here.
+The owner reported a successful first run on 2026-12-01; it exited 0 in about 4m40s and produced all 72 rows. Stage
+timing, model-size, and heap columns were populated. A subsequent result set was also reported, but its process exit
+status and raw CSV are not available in this checkout. JVM, OR-Tools, and hardware metadata were not available either,
+so row-level medians are intentionally not reproduced here.
 
 The reported observations are useful for validating the runner, but **do not constitute an optimization baseline**:
 
-| Case | Model size | CP-SAT (1 / 4 / 8 workers) | Timefold |
+| Case | Model size | First run: CP-SAT (1 / 4 / 8 workers) | First run: Timefold |
 |---|---:|---:|---:|
 | small | 21 vars | 5 / 8 / 9 ms | 30 s per run |
 | medium | 52 vars | 8 / 12 / 12 ms | 30 s per run |
 | large | 161 vars | about 108 / 228 / 346–487 ms | 30 s per run |
 | tight, availability-heavy, multi-objective | 161 vars or fewer | 4–13 ms | 2–7 ms |
 
-The CP-SAT requests stopped at the first feasible solution, so their FEASIBLE status and gap 1.0 measure time to first
-solution rather than optimization quality. The original multi-objective fixture populated opaque `attributes` instead
-of the typed `costPerTick` and `priority` fields, so the reported zero objective terms and empty objective value are
-expected. Both the benchmark configuration and fixture have since been corrected; rerun before publishing a baseline.
+The first run's CP-SAT requests stopped at the first feasible solution, so their FEASIBLE status and gap 1.0 measured
+time to first solution rather than optimization quality. The owner reported a second run with CP-SAT proving optimality:
+small reached objective 100; large reached objective/bound 1200 in about 61–84 ms at one worker and 95–120 ms at four
+or eight workers. Timefold reported the matching internal scores (-100/-1200), but still consumed the full 30-second
+budget. These results remain provisional: the second run still reported no real objective terms for
+`multi-objective.json`, and the six-entity Timefold run logged early construction-heuristic termination with only four
+entities assigned.
+
+The fixture in this checkout now uses typed resource costs, task priorities, and slot costs. Its observed zero-term
+run therefore needs to be reproduced against the exact fixture and working directory before accepting the repair; the
+checksum below identifies the current source file, not the earlier run.
 
 The repeat-1 cold-start cost (about 3.3 s versus about 5 ms on later small runs) should be excluded from steady-state
 comparisons or reported separately. Presolve timings are quantized and coarse. The `heap_mb` value is an absolute
 used-heap snapshot, not per-run allocation; `queue_wait_ms` and `persist_ms` are empty because this runner calls
-`PlanningService` directly and bypasses `JobProcessor`. Timefold's warning about an incompletely initialized solution
-is now guarded: a result with an unassigned required task returns `UNKNOWN`, not `FEASIBLE`.
+`PlanningService` directly and bypasses `JobProcessor`. Timefold now checks `ScoreAnalysis.isSolutionInitialized()`
+and separately rejects any unassigned required task. Optional tasks may legitimately be unassigned, so check the
+fixture's `required` flags before interpreting “four of six entities assigned” as an invalid result.
 
 All current inputs remain tiny synthetic fixtures (at most 161 variables). A production workload baseline still
 requires approved anonymized Pilot requests and the raw CSV plus runtime metadata. `docs/audit/build-status.md`

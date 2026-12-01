@@ -31,10 +31,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Runs a reproducible, offline benchmark matrix without dispatching jobs through Kafka.
@@ -58,6 +63,12 @@ public class BenchmarkRunner implements ApplicationRunner {
     private final Resource configuration;
     private final String outputPath;
     private final ConfigurableApplicationContext applicationContext;
+    /** Stands in for the job queue hand-off: the solve runs on this thread, queue_wait is submit-to-start latency. */
+    private final ExecutorService dispatcher = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "bench-dispatch");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /** Optional base directory for relative bench inputs (the IDE working dir is not the plan-core folder). */
     @Value("${app.plan.benchmark.input-dir:}")
@@ -96,15 +107,18 @@ public class BenchmarkRunner implements ApplicationRunner {
             for (String file : benchmark.inputs()) {
                 PlanningRequest request = readRequest(file);
                 for (BenchmarkCase benchmarkCase : benchmark.configurations()) {
+                    if (!benchmarkCase.accepts(file)) {
+                        continue;
+                    }
                     for (int repeat = 1; repeat <= benchmark.repeats(); repeat++) {
                         Map<String, Object> originalProperties = new LinkedHashMap<>();
                         SolveResult result = null;
+                        Map<String, Long> extraStages = new HashMap<>();
                         String status;
                         try {
                             try {
                                 applyOverrides(benchmarkCase.cpsatOverrides(), originalProperties);
-                                result = planningService.solve(null, withOptions(request, benchmarkCase),
-                                    new SolverCancellationToken());
+                                result = solveDispatched(withOptions(request, benchmarkCase), extraStages);
                                 status = result.status() == null ? "UNKNOWN" : result.status().name();
                             } catch (InfeasibleException exception) {
                                 status = "INFEASIBLE";
@@ -121,14 +135,47 @@ public class BenchmarkRunner implements ApplicationRunner {
                         } finally {
                             restoreProperties(originalProperties);
                         }
-                        writer.write(csvRow(file, benchmarkCase.name(), repeat, result, status));
+                        writer.write(csvRow(file, benchmarkCase.name(), repeat, result, status, extraStages));
                         writer.newLine();
                         writer.flush();
                     }
                 }
             }
         }
+        dispatcher.shutdownNow();
         System.exit(SpringApplication.exit(applicationContext));
+    }
+
+    /**
+     * Runs the solve through a one-thread hand-off (queue_wait) and serializes the result like JobProcessor does before
+     * its jsonb write (persist). The database write itself is not included: it needs a persisted job row.
+     */
+    private SolveResult solveDispatched(PlanningRequest request, Map<String, Long> stages) {
+        long enqueuedNanos = System.nanoTime();
+        Future<SolveResult> future = dispatcher.submit(() -> {
+            stages.put("queue_wait", (System.nanoTime() - enqueuedNanos) / 1_000_000L);
+            return planningService.solve(null, request, new SolverCancellationToken());
+        });
+        SolveResult result;
+        try {
+            result = future.get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Benchmark interrupted", exception);
+        } catch (ExecutionException exception) {
+            if (exception.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException(exception.getCause());
+        }
+        long persistStartedNanos = System.nanoTime();
+        try {
+            objectMapper.writeValueAsString(result);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not serialize the benchmark result", exception);
+        }
+        stages.put("persist", (System.nanoTime() - persistStartedNanos) / 1_000_000L);
+        return result;
     }
 
     private BenchmarkConfig loadConfiguration() throws IOException {
@@ -208,9 +255,11 @@ public class BenchmarkRunner implements ApplicationRunner {
                 request.constraints(), request.objectives(), options, request.initialSolution());
     }
 
-    private static String csvRow(String file, String config, int repeat, SolveResult result, String status) {
+    private static String csvRow(String file, String config, int repeat, SolveResult result, String status,
+                                  Map<String, Long> extraStages) {
         Metrics metrics = result == null ? null : result.metrics();
-        Map<String, Long> stages = metrics == null ? Map.of() : metrics.stagesMillis();
+        Map<String, Long> stages = new HashMap<>(metrics == null ? Map.of() : metrics.stagesMillis());
+        stages.putAll(extraStages);
         ModelStats model = metrics == null ? null : metrics.model();
         SearchStats search = metrics == null ? null : metrics.search();
         List<String> values = new ArrayList<>();
@@ -253,6 +302,12 @@ public class BenchmarkRunner implements ApplicationRunner {
             int workers,
             int maxTimeSeconds,
             long seed,
-            Map<String, Object> cpsatOverrides) {
+            Map<String, Object> cpsatOverrides,
+            List<String> onlyInputs,
+            List<String> skipInputs) {
+        boolean accepts(String file) {
+            boolean included = onlyInputs == null || onlyInputs.isEmpty() || onlyInputs.stream().anyMatch(file::contains);
+            return included && (skipInputs == null || skipInputs.stream().noneMatch(file::contains));
+        }
     }
 }
