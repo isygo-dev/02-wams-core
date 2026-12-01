@@ -1,15 +1,20 @@
 spring:
   main:
-    web-application-type: none
+    # shared-stack GenericRepositoryService requires a WebApplicationContext, so keep servlet mode
+    web-application-type: servlet
   config:
     import: optional:classpath:bench.yml
   kafka:
     listener:
       auto-startup: false
+server:
+  port: 0
 camel:
   springboot:
     auto-startup: false
 app:
   plan:
+    benchmark:
+      input-dir: ${PLAN_BENCH_INPUT_DIR:D:/work/isygo/02-wams-core/08-plan-core}
     execution:
       kafka-enabled: false

@@ -17,16 +17,25 @@ bench:
       workers: 1
       maxTimeSeconds: 30
       seed: 0
+      cpsatOverrides:
+        stopAfterFirstSolution: false
+        defaultRelativeGap: 0.0
     - name: cp-sat-w4
       engine: cp_sat
       workers: 4
       maxTimeSeconds: 30
       seed: 0
+      cpsatOverrides:
+        stopAfterFirstSolution: false
+        defaultRelativeGap: 0.0
     - name: cp-sat-w8
       engine: cp_sat
       workers: 8
       maxTimeSeconds: 30
       seed: 0
+      cpsatOverrides:
+        stopAfterFirstSolution: false
+        defaultRelativeGap: 0.0
     - name: timefold-w1
       engine: timefold
       workers: 1

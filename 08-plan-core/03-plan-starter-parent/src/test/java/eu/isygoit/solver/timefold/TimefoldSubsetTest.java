@@ -134,6 +134,25 @@ class TimefoldSubsetTest {
     }
 
     @Test
+    void incompleteRequiredTasksCannotBeAcceptedAsAUsableSolution() {
+        CompiledProblem problem = TimefoldTestProblems.g1(true);
+        var index = problem.index();
+        List<TimefoldTask> tasks = new ArrayList<>();
+        for (int task = 0; task < index.taskCount(); task++) {
+            tasks.add(new TimefoldTask(task, index.required(task), null));
+        }
+
+        assertThat(TimefoldSolverEngine.missingRequiredTasks(tasks, index)).hasSize(index.taskCount());
+
+        for (TimefoldTask task : tasks) {
+            if (task.isRequired()) {
+                task.setOption(0);
+            }
+        }
+        assertThat(TimefoldSolverEngine.missingRequiredTasks(tasks, index)).isEmpty();
+    }
+
+    @Test
     void progressListenerSeesBuildAndSearch() {
         List<SolveProgress> events = new CopyOnWriteArrayList<>();
         SolveListener listener = new SolveListener() {

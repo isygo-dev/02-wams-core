@@ -59,6 +59,10 @@ public class BenchmarkRunner implements ApplicationRunner {
     private final String outputPath;
     private final ConfigurableApplicationContext applicationContext;
 
+    /** Optional base directory for relative bench inputs (the IDE working dir is not the plan-core folder). */
+    @Value("${app.plan.benchmark.input-dir:}")
+    private String inputDir = "";
+
     public BenchmarkRunner(
             ObjectMapper objectMapper,
             PlanningService planningService,
@@ -144,6 +148,9 @@ public class BenchmarkRunner implements ApplicationRunner {
 
     private PlanningRequest readRequest(String file) throws IOException {
         Resource input = new org.springframework.core.io.FileSystemResource(file);
+        if (!input.exists() && inputDir != null && !inputDir.isBlank()) {
+            input = new org.springframework.core.io.FileSystemResource(Path.of(inputDir).resolve(file));
+        }
         if (!input.exists()) {
             input = new org.springframework.core.io.ClassPathResource(file);
         }
@@ -177,8 +184,10 @@ public class BenchmarkRunner implements ApplicationRunner {
 
     private static PlanningRequest withOptions(PlanningRequest request, BenchmarkCase benchmarkCase) {
         SolverOptions original = request.solverOptions();
+        String engine = benchmarkCase.engine();
+        boolean cpSat = SolverOptions.ENGINE_CP_SAT.equals(engine);
         SolverOptions options = new SolverOptions(
-                benchmarkCase.engine(),
+                engine,
                 benchmarkCase.maxTimeSeconds(),
                 benchmarkCase.workers(),
                 benchmarkCase.seed(),
@@ -186,13 +195,13 @@ public class BenchmarkRunner implements ApplicationRunner {
                 original.relaxationLevels(),
                 true,
                 original.objectiveScale(),
-                original.gapTolerance(),
+                cpSat ? 0.0d : original.gapTolerance(),
                 original.lexicographicMode(),
                 original.explainInfeasibility(),
                 original.explainTimeSeconds(),
                 original.keepIncumbentOnStop(),
                 false,
-                original.feasibilityMode(),
+                cpSat ? SolverOptions.FeasibilityMode.FORCE_OPTIMIZE : original.feasibilityMode(),
                 original.maxConflicts());
         return new PlanningRequest(request.meta(), request.domain(), request.horizon(), request.slots(),
                 request.calendars(), request.setupMatrices(), request.resources(), request.tasks(),

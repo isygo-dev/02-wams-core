@@ -41,14 +41,38 @@ production workload baseline.
 | `examples/bench/large.json` | Larger assignment matrix | `23d21a107f30627eee5d871327d3dde5f692edc400ce62347950c4f94f95f783` |
 | `examples/bench/tight.json` | Capacity tight to task/slot count | `820ad188bc253b02c34e098bb7fd9f85c4452abc7a357908f022af28e60cc240` |
 | `examples/bench/availability-heavy.json` | Narrow per-task slot availability | `a3decc2cd16b1313f848ae98a2fea90ef453c197e75be6b42a1835c9ced92c2c` |
-| `examples/bench/multi-objective.json` | Resource cost and task-priority objectives | `9860c2594fb9782dddc17c9cce68ccb8daa7989bfe0f4a3f54bf942e4e373a52` |
+| `examples/bench/multi-objective.json` | Resource cost and task-priority objectives | `a736a964cf57eee2715016809512cd56d427d29854963e31420ba3640c0ea457` |
 
 ## Baseline status
 
 | Input/configuration | Run date | Repeats | Median total ms | Median presolve ms | Vars / constraints / intervals / terms | Status |
 |---|---|---:|---:|---:|---|---|
-| All current synthetic cases | Not run | 3 per config × 4 configs | Pending | Pending | Pending | Blocked on owner-run Maven build and benchmark profile startup |
+| All current synthetic cases | 2026-12-01 | 3 per config × 4 configs (72 rows) | Not available here | Not available here | Not available here | Runner completed successfully; provisional smoke only |
 
-No measured performance baseline is claimed yet. `docs/audit/build-status.md` remains the authoritative build/smoke
-record. After a successful run, calculate medians from the CSV and add JVM, OR-Tools, hardware, and configuration
-details here before comparing optimizations.
+The owner reported that the first run exited 0 in about 4m40s and produced all 72 rows. Stage timing, model-size, and
+heap columns were populated. The CSV itself and JVM, OR-Tools, and hardware metadata were not available in this
+checkout, so row-level medians are intentionally not reproduced here.
+
+The reported observations are useful for validating the runner, but **do not constitute an optimization baseline**:
+
+| Case | Model size | CP-SAT (1 / 4 / 8 workers) | Timefold |
+|---|---:|---:|---:|
+| small | 21 vars | 5 / 8 / 9 ms | 30 s per run |
+| medium | 52 vars | 8 / 12 / 12 ms | 30 s per run |
+| large | 161 vars | about 108 / 228 / 346–487 ms | 30 s per run |
+| tight, availability-heavy, multi-objective | 161 vars or fewer | 4–13 ms | 2–7 ms |
+
+The CP-SAT requests stopped at the first feasible solution, so their FEASIBLE status and gap 1.0 measure time to first
+solution rather than optimization quality. The original multi-objective fixture populated opaque `attributes` instead
+of the typed `costPerTick` and `priority` fields, so the reported zero objective terms and empty objective value are
+expected. Both the benchmark configuration and fixture have since been corrected; rerun before publishing a baseline.
+
+The repeat-1 cold-start cost (about 3.3 s versus about 5 ms on later small runs) should be excluded from steady-state
+comparisons or reported separately. Presolve timings are quantized and coarse. The `heap_mb` value is an absolute
+used-heap snapshot, not per-run allocation; `queue_wait_ms` and `persist_ms` are empty because this runner calls
+`PlanningService` directly and bypasses `JobProcessor`. Timefold's warning about an incompletely initialized solution
+is now guarded: a result with an unassigned required task returns `UNKNOWN`, not `FEASIBLE`.
+
+All current inputs remain tiny synthetic fixtures (at most 161 variables). A production workload baseline still
+requires approved anonymized Pilot requests and the raw CSV plus runtime metadata. `docs/audit/build-status.md`
+remains the authoritative record for module builds and host smoke tests.

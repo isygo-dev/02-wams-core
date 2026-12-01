@@ -305,6 +305,16 @@ public class TimefoldSolverEngine implements SolverEngine {
                     metrics(problem, startNanos, buildStartNanos, solveStartNanos, solveEndNanos, frozen.optionCount(),
                             entities.size(), solutions.get(), firstSolutionMillis.get(), tier, null, null));
         }
+        List<String> missingRequiredTasks = missingRequiredTasks(solved.getTasks(), index);
+        if (!missingRequiredTasks.isEmpty()) {
+            return new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(),
+                    new Diagnostics("Timefold terminated before assigning required task(s): "
+                            + String.join(", ", missingRequiredTasks)
+                            + " (the incomplete solution is not usable)", List.of(), null, List.of(), Map.of()),
+                    metrics(problem, startNanos, buildStartNanos, solveStartNanos, solveEndNanos,
+                            frozen.optionCount(), entities.size(), solutions.get(), firstSolutionMillis.get(),
+                            tier, null, null));
+        }
         boolean stopped = token.isCancellationRequested() && Boolean.TRUE.equals(options.keepIncumbentOnStop());
         IEnumSolverStatus.Types status = stopped ? IEnumSolverStatus.Types.STOPPED_FEASIBLE
                 : IEnumSolverStatus.Types.FEASIBLE;
@@ -317,6 +327,25 @@ public class TimefoldSolverEngine implements SolverEngine {
                     solveEndNanos, tier, solutions.get(),
                     firstSolutionMillis.get() < 0 ? null : firstSolutionMillis.get(), solveStartNanos);
         }
+    }
+
+    static List<String> missingRequiredTasks(List<TimefoldTask> tasks, CandidateIndex index) {
+        boolean[] assigned = new boolean[index.taskCount()];
+        if (tasks != null) {
+            for (TimefoldTask task : tasks) {
+                if (task != null && task.getOption() != null
+                        && task.getTaskIdx() >= 0 && task.getTaskIdx() < assigned.length) {
+                    assigned[task.getTaskIdx()] = true;
+                }
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (int task = 0; task < assigned.length; task++) {
+            if (index.required(task) && !assigned[task]) {
+                missing.add(index.taskId(task));
+            }
+        }
+        return List.copyOf(missing);
     }
 
     private void applyContributors(CompiledProblem problem, TimefoldBuildContext ctx, Runnable checkpoint) {
