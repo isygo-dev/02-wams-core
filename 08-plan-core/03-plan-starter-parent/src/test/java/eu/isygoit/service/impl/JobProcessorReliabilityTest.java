@@ -13,6 +13,7 @@ import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.exception.InfeasibleException;
 import eu.isygoit.exception.SolverBusyException;
+import eu.isygoit.i18n.service.LocaleService;
 import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobPayloadRepository;
 import eu.isygoit.repository.PlanJobStatusView;
@@ -27,6 +28,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -109,6 +111,28 @@ class JobProcessorReliabilityTest {
 
         verify(jobRepository, never()).claimForProcessing(any(), any(), anyString(), anyInt(), anyInt());
         verify(planningService, never()).solve(any(Long.class), any(), any(), any());
+    }
+
+    @Test
+    void releasesClaimWhenTheConfiguredTenantSolveLimitIsExceeded() throws Exception {
+        jobIsCreated();
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.countActiveSolvesForTenant("test-tenant")).thenReturn(2L);
+        LocaleService localeService = mock(LocaleService.class);
+        when(localeService.getMessage(eq("plan.job.tenant.solve.limit"), eq(Locale.ENGLISH)))
+                .thenReturn("localized-limit-message");
+        JobProcessor limitedProcessor = new JobProcessor(
+                planningService, jobRepository, payloadRepository, logProducer, objectMapper, cancellationRegistry,
+                mock(PlatformTransactionManager.class), mock(PlanStageMetrics.class), new JobProgressRegistry(),
+                terminalEventPublisher, new WorkerIdentity(), 60, 60, 1, localeService);
+
+        limitedProcessor.process(JOB_ID);
+
+        verify(jobRepository).countActiveSolvesForTenant("test-tenant");
+        verify(jobRepository).releaseClaimForTenantLimit(eq(JOB_ID), anyString(), eq("localized-limit-message"));
+        verify(planningService, never()).solve(any(Long.class), any(), any(), any());
+        verify(jobRepository, never()).markSolving(any(), anyString(), any());
     }
 
     @Test

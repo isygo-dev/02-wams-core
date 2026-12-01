@@ -55,8 +55,9 @@ reading only (see `IMPLEMENTATION_PLAN.md`).
 P0 audit and benchmark artifacts: `docs/audit/inventory.md`, `docs/audit/edyra-integration-flow.md`,
 `docs/audit/findings.md`, and `docs/optimization/benchmarks.md`. The `bench` host profile runs the synthetic corpus
 directly through `PlanningService`; its baseline remains unmeasured pending the owner-run build and execution.
-P3 §3.3.1 consumer sizing and §3.3.4 payload/status/event changes are implemented in source; they remain unverified
-until the modules are built and the service is exercised.
+P3 consumer sizing, payload/status/events, worker leases and heartbeats, attempt-marked retries, stale-worker write
+guards, the hard timeout and producer reliability are implemented in source. The optional per-tenant solve limit is
+disabled by default. These changes remain unverified until the modules are built and the services are exercised.
 
 ## Identity model
 
@@ -76,9 +77,10 @@ Every read and write is scoped to the tenant of the caller; a job of another ten
    `PlanJobDto` (`id`, `code`, `status`, ...). With `app.plan.execution.kafka-enabled=true` the job is dispatched
    to Kafka (see Messaging) and the Kafka consumer processes it sequentially. With the property set to `false`, a
    bounded in-process executor runs the same job processor without using Kafka for job dispatch.
-2. Clients poll `GET /{id}` until a terminal status (`SUCCEEDED`, `INFEASIBLE`, `FAILED`, `CANCELLED`), then fetch the
-   persisted result with `GET /{id}/result`. The worker claims the job (`CREATED` to processing) so a duplicate delivery
-   never solves it twice, loads the    persisted request by id, solves, and stores the terminal state and result. A worker claim increments `attempt` and
+2. Clients poll `GET /{id}/status` for lifecycle/progress (or `GET /{id}` for the job DTO) until a terminal status
+   (`SUCCEEDED`, `INFEASIBLE`, `FAILED`, `CANCELLED`), then fetch the persisted result with `GET /{id}/result`. The
+   worker claims the job (`CREATED` to processing) so a duplicate delivery never solves it twice, loads the persisted
+   request by id, solves, and stores the terminal state and result. A worker claim increments `attempt` and
    carries a worker ID plus an expiring lease; heartbeats renew active leases, and terminal writes require the current
    owner. Recovery requeues expired leases up to `max-run-attempts` (then `WORKER_LOST`). The legacy
    `maxTimeSeconds + stale-job-grace-seconds` failure is retained only for processing rows without a lease. A hard
@@ -92,6 +94,9 @@ Every read and write is scoped to the tenant of the caller; a job of another ten
    `GET /{id}` omits those payloads unless `?include=request,result,diagnostics` is supplied.
    `GET /{id}/status` reads lightweight lifecycle fields without loading payload JSON; its progress snapshot is
    instance-local and may be absent when another instance ran the job.
+5. Terminal transitions publish a payload-free event on `isygo.plan.jobs.events`; Pilot refreshes from that event and
+   polls `GET /{id}/status` every 30 seconds as a fallback. Dispatch makes one immediate retry by default before the
+   five-second recovery sweep. The optional `max-solves-per-tenant` limit is disabled by default.
 
 ### Messaging
 
@@ -221,13 +226,15 @@ bearer token (`-Token` / `TOKEN`).
 
 `eu.isygoit.api.PlanJobServiceApi` (`IMappedCrudApi<Long, PlanJobMinDto, PlanJobDto>`) is implemented by
 `PlanJobController` at `/api/v1/private/plan/job`. `PlanJobMinDto` carries `id`, `code`, `tenant`, `clientRef`,
-`engine`, `status`, timestamps, `errorCode` and `message`; `PlanJobDto` adds `request`, `result` and `diagnostics`.
+`engine`, `status`, timestamps, `errorCode` and `message`; `PlanJobDto` adds optional `request`, `result` and
+`diagnostics` payloads.
 Errors leave the service as the same `ApiError` body, produced by `PlanExceptionHandler`.
 
 | Method and path (under `/api/v1/private/plan/job`) | Purpose                                                                                                                                 |
 |----------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
 | `POST /submit`                                     | Submit a `PlanningRequest`; `202 Accepted` with the `PlanJobDto` (status `CREATED`); the same `meta.clientRef` returns the existing job |
-| `GET /{id}`                                        | Inherited: fetch one job (`PlanJobDto`)                                                                                                 |
+| `GET /{id}`                                        | Inherited: fetch one job without large payloads; use `?include=request,result,diagnostics` to opt in                                    |
+| `GET /{id}/status`                                 | Lightweight lifecycle, result availability, objective, attempt and local progress                                                       |
 | `GET` (paged), `GET /list`, `GET /filter`          | Inherited: paged and filtered job lists of the tenant (`PlanJobMinDto`)                                                                 |
 | `DELETE /{id}`                                     | Inherited: delete a job in a terminal state only (`409` otherwise); its Cassandra logs expire under the 30-day TTL                      |
 | `GET /{id}/request`                                | The stored planning request                                                                                                             |

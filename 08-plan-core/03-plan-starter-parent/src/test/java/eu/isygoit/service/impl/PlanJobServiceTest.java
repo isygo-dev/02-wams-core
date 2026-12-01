@@ -38,6 +38,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -91,6 +93,7 @@ class PlanJobServiceTest {
         when(payloadRepository.findRequestJson(anyLong())).thenReturn(Optional.empty());
         when(payloadRepository.findResultJson(anyLong())).thenReturn(Optional.empty());
         when(payloadRepository.findDiagnosticsJson(anyLong())).thenReturn(Optional.empty());
+        when(repository.markDispatched(anyLong(), any(Instant.class))).thenReturn(1);
 
         service = newService(List.of(family("min_rest", ScopeKind.RESOURCES, "minRestTicks"),
                         family("no_overlap", ScopeKind.GROUPS, "groupByTagPrefix")),
@@ -166,6 +169,42 @@ class PlanJobServiceTest {
     }
 
     @Test
+    void submitRetriesAnInitialDispatchFailureOnce() {
+        PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+                .thenReturn(Optional.of(5L));
+        when(repository.findById(5L)).thenReturn(Optional.of(stored));
+        doThrow(new IllegalStateException("temporary broker failure"))
+                .doNothing().when(dispatchService).dispatch(stored);
+
+        assertSame(stored, service.submit(TENANT, request(null)));
+
+        verify(dispatchService, times(2)).dispatch(stored);
+        verify(repository, times(2)).markDispatched(eq(5L), any(Instant.class));
+        verify(repository).releaseDispatchClaim(5L, false);
+    }
+
+    @Test
+    void submitDispatchesOnlyAfterTheJobTransactionCommits() {
+        PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+                .thenReturn(Optional.of(5L));
+        when(repository.findById(5L)).thenReturn(Optional.of(stored));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertSame(stored, service.submit(TENANT, request(null)));
+            verify(dispatchService, never()).dispatch(any(PlanJob.class));
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(dispatchService).dispatch(stored);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void submitRejectsWhatTheEngineCannotSolveBeforeStoringAnything() {
         when(planningService.compile(any(), any(PlanningRequest.class), any()))
                 .thenThrow(new InvalidRequestException("ENGINE_UNSUPPORTED_FEATURE", "tasks[0]: FREE_START"));
@@ -237,7 +276,7 @@ class PlanJobServiceTest {
 
         assertThrows(JobQueueException.class, () -> service.submit(TENANT, request(null)));
 
-        verify(repository).releaseDispatchClaim(5L, false);
+        verify(repository, times(2)).releaseDispatchClaim(5L, false);
     }
 
     @Test

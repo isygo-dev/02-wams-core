@@ -17,6 +17,7 @@ import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.exception.InfeasibleException;
 import eu.isygoit.exception.InvalidRequestException;
 import eu.isygoit.exception.SolverBusyException;
+import eu.isygoit.i18n.service.LocaleService;
 import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobPayloadRepository;
 import eu.isygoit.repository.PlanJobStatusView;
@@ -69,6 +70,7 @@ public class JobProcessor {
      * Minimum interval between two PROGRESS log entries of one job (the engines already throttle to about 1 s).
      */
     static final long PROGRESS_MIN_INTERVAL_NANOS = 1_000_000_000L;
+    private static final String TENANT_SOLVE_LIMIT_MESSAGE_KEY = "plan.job.tenant.solve.limit";
     private final PlanningService planningService;
     private final PlanJobRepository jobRepository;
     private final PlanJobPayloadRepository jobPayloadRepository;
@@ -82,6 +84,8 @@ public class JobProcessor {
     private final WorkerIdentity workerIdentity;
     private final int leaseSeconds;
     private final int hardTimeoutGraceSeconds;
+    private final int maxSolvesPerTenant;
+    private final LocaleService localeService;
     private final ScheduledExecutorService watchdogExecutor = Executors.newScheduledThreadPool(
             2, new DaemonThreadFactory());
 
@@ -101,7 +105,27 @@ public class JobProcessor {
             PlanJobTerminalEventPublisher terminalEventPublisher) {
         this(planningService, jobRepository, jobPayloadRepository, logProducer, objectMapper, cancellationRegistry,
                 transactionManager, planStageMetrics, progressRegistry, terminalEventPublisher, new WorkerIdentity(),
-                60, 60);
+                60, 60, 0);
+    }
+
+    public JobProcessor(
+            PlanningService planningService,
+            PlanJobRepository jobRepository,
+            PlanJobPayloadRepository jobPayloadRepository,
+            PlanLogKafkaProducer logProducer,
+            ObjectMapper objectMapper,
+            JobCancellationRegistry cancellationRegistry,
+            PlatformTransactionManager transactionManager,
+            PlanStageMetrics planStageMetrics,
+            JobProgressRegistry progressRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher,
+            WorkerIdentity workerIdentity,
+            @Value("${app.plan.execution.lease-seconds:60}") int leaseSeconds,
+            @Value("${app.plan.execution.hard-timeout-grace-seconds:60}") int hardTimeoutGraceSeconds,
+            @Value("${app.plan.execution.max-solves-per-tenant:0}") int maxSolvesPerTenant) {
+        this(planningService, jobRepository, jobPayloadRepository, logProducer, objectMapper, cancellationRegistry,
+                transactionManager, planStageMetrics, progressRegistry, terminalEventPublisher, workerIdentity,
+                leaseSeconds, hardTimeoutGraceSeconds, maxSolvesPerTenant, null);
     }
 
     @Autowired
@@ -118,12 +142,17 @@ public class JobProcessor {
             PlanJobTerminalEventPublisher terminalEventPublisher,
             WorkerIdentity workerIdentity,
             @Value("${app.plan.execution.lease-seconds:60}") int leaseSeconds,
-            @Value("${app.plan.execution.hard-timeout-grace-seconds:60}") int hardTimeoutGraceSeconds) {
+            @Value("${app.plan.execution.hard-timeout-grace-seconds:60}") int hardTimeoutGraceSeconds,
+            @Value("${app.plan.execution.max-solves-per-tenant:0}") int maxSolvesPerTenant,
+            LocaleService localeService) {
         if (leaseSeconds < 1) {
             throw new IllegalArgumentException("worker lease must be at least one second");
         }
         if (hardTimeoutGraceSeconds < 0) {
             throw new IllegalArgumentException("hard timeout grace must not be negative");
+        }
+        if (maxSolvesPerTenant < 0) {
+            throw new IllegalArgumentException("maximum solves per tenant must not be negative");
         }
         this.planningService = planningService;
         this.jobRepository = jobRepository;
@@ -138,6 +167,8 @@ public class JobProcessor {
         this.workerIdentity = workerIdentity;
         this.leaseSeconds = leaseSeconds;
         this.hardTimeoutGraceSeconds = hardTimeoutGraceSeconds;
+        this.maxSolvesPerTenant = maxSolvesPerTenant;
+        this.localeService = localeService;
     }
 
     @PreDestroy
@@ -237,6 +268,19 @@ public class JobProcessor {
                 }
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR, "LOAD", message, elapsedMillis(startedAt));
                 return;
+            }
+            if (maxSolvesPerTenant > 0) {
+                long activeSolves = jobRepository.countActiveSolvesForTenant(tenant);
+                if (activeSolves > maxSolvesPerTenant) {
+                    String message = tenantSolveLimitMessage(request);
+                    if (update(() -> jobRepository.releaseClaimForTenantLimit(jobId, ownerId, message))) {
+                        log.info("Released planning job {} for tenant {}: active solves {} exceed limit {}",
+                                jobId, tenant, activeSolves, maxSolvesPerTenant);
+                    } else {
+                        log.warn("Could not release planning job {} after tenant solve limit check", jobId);
+                    }
+                    return;
+                }
             }
             if (!update(() -> jobRepository.markSolving(jobId, ownerId, "Solving"))) {
                 finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
@@ -401,11 +445,29 @@ public class JobProcessor {
         if (json == null) {
             return null;
         }
+
         try {
             return objectMapper.readValue(json, PlanningRequest.class);
         } catch (IOException exception) {
             throw new IllegalStateException("Could not deserialize the persisted planning request", exception);
         }
+    }
+
+    private String tenantSolveLimitMessage(PlanningRequest request) {
+        if (localeService == null) {
+            return TENANT_SOLVE_LIMIT_MESSAGE_KEY;
+        }
+        String language = request == null || request.meta() == null || request.meta().locale() == null
+                || request.meta().locale().isBlank() ? "en" : request.meta().locale();
+        Locale requestedLocale = Locale.forLanguageTag(language.replace('_', '-'));
+        String message = localeService.getMessage(TENANT_SOLVE_LIMIT_MESSAGE_KEY, requestedLocale);
+        if (message == null || message.isBlank() || message.equals(TENANT_SOLVE_LIMIT_MESSAGE_KEY)) {
+            message = localeService.getMessage(TENANT_SOLVE_LIMIT_MESSAGE_KEY, Locale.ENGLISH);
+        }
+        if (message == null || message.isBlank() || message.equals(TENANT_SOLVE_LIMIT_MESSAGE_KEY)) {
+            throw new IllegalStateException("Missing translation for " + TENANT_SOLVE_LIMIT_MESSAGE_KEY);
+        }
+        return message;
     }
 
     /**

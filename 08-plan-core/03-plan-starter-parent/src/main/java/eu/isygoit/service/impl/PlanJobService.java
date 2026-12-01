@@ -42,9 +42,12 @@ import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.spi.ConstraintFamily;
 import eu.isygoit.solver.spi.ObjectiveFamily;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -113,6 +116,7 @@ public class PlanJobService
     private final PlanJobPayloadRepository payloadRepository;
     private final JobProgressRegistry progressRegistry;
     private final PlanJobTerminalEventPublisher terminalEventPublisher;
+    private final int submitDispatchRetries;
 
     /**
      * Creates the service.
@@ -131,6 +135,30 @@ public class PlanJobService
             PlanJobPayloadRepository payloadRepository,
             JobProgressRegistry progressRegistry,
             PlanJobTerminalEventPublisher terminalEventPublisher) {
+        this(planningService, requestValidator, logService, dispatchService, constraintFamilyRegistry,
+                objectiveFamilyRegistry, solverRegistry, limits, objectMapper, transactionManager, payloadRepository,
+                progressRegistry, terminalEventPublisher, 1);
+    }
+
+    @Autowired
+    public PlanJobService(
+            PlanningService planningService,
+            PlanningRequestValidator requestValidator,
+            IPlanLogService logService,
+            JobDispatchService dispatchService,
+            ConstraintFamilyRegistry constraintFamilyRegistry,
+            ObjectiveFamilyRegistry objectiveFamilyRegistry,
+            SolverRegistry solverRegistry,
+            PlanLimitsProperties limits,
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager,
+            PlanJobPayloadRepository payloadRepository,
+            JobProgressRegistry progressRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher,
+            @Value("${app.plan.execution.submit-dispatch-retries:1}") int submitDispatchRetries) {
+        if (submitDispatchRetries < 0) {
+            throw new IllegalArgumentException("submit dispatch retries must not be negative");
+        }
         this.planningService = planningService;
         this.requestValidator = requestValidator;
         this.logService = logService;
@@ -141,9 +169,11 @@ public class PlanJobService
         this.limits = limits;
         this.objectMapper = objectMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.payloadRepository = payloadRepository;
         this.progressRegistry = progressRegistry;
         this.terminalEventPublisher = terminalEventPublisher;
+        this.submitDispatchRetries = submitDispatchRetries;
     }
 
     // ------------------------------------------------------------------------------------------ submission
@@ -383,20 +413,51 @@ public class PlanJobService
         }
         PlanJob job = repository().findById(insertedId.get())
                 .orElseThrow(() -> new IllegalStateException("The inserted job was not found: " + insertedId.get()));
-        dispatch(job);
+        dispatchAfterCommit(job);
         return job;
     }
 
+    private void dispatchAfterCommit(PlanJob job) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            dispatch(job);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    dispatch(job);
+                } catch (RuntimeException exception) {
+                    log.error("Planning job {} is committed but dispatch failed; recovery will retry",
+                            job.getId(), exception);
+                }
+            }
+        });
+    }
+
     private void dispatch(PlanJob job) {
-        try {
-            // Dispatch marker first: the recovery sweep must not republish a job being dispatched right now.
-            transactionTemplate.execute(status ->
-                    repository().markDispatched(job.getId(), Instant.now()));
-            dispatchService.dispatch(job);
-        } catch (RuntimeException e) {
-            releaseDispatchClaimQuietly(job.getId());
-            log.error("Could not dispatch created planning job {}; recovery will retry", job.getId(), e);
-            throw new JobQueueException(e);
+        for (int attempt = 0; attempt <= submitDispatchRetries; attempt++) {
+            try {
+                // Dispatch marker first: the recovery sweep must not republish a job being dispatched right now.
+                Integer marked = transactionTemplate.execute(status ->
+                        repository().markDispatched(job.getId(), Instant.now()));
+                if (marked == null || marked != 1) {
+                    log.debug("Skipping dispatch of planning job {} because another dispatcher claimed it",
+                            job.getId());
+                    return;
+                }
+                dispatchService.dispatch(job);
+                return;
+            } catch (RuntimeException exception) {
+                releaseDispatchClaimQuietly(job.getId());
+                if (attempt < submitDispatchRetries) {
+                    log.warn("Dispatch of planning job {} failed; making immediate retry {}/{}",
+                            job.getId(), attempt + 1, submitDispatchRetries, exception);
+                    continue;
+                }
+                log.error("Could not dispatch created planning job {}; recovery will retry", job.getId(), exception);
+                throw new JobQueueException(exception);
+            }
         }
     }
 

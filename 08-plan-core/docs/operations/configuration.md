@@ -33,6 +33,15 @@ Worker claims use `app.plan.execution.lease-seconds` (default 60) and renew ever
 expiry triggers a worker-loss retry up to `app.plan.execution.max-run-attempts` (default 2); exhaustion ends the job
 with `WORKER_LOST`. Jobs without a lease retain the legacy `maxTimeSeconds + stale-job-grace-seconds` recovery
 fallback. The hard watchdog cancels and fails a solve at `maxTimeSeconds + hard-timeout-grace-seconds` (default 60).
+Tune the lease above the longest expected GC pause or transient database/network stall, while keeping the heartbeat
+comfortably shorter than the lease. A lease lost during a pause causes the old worker's result to be discarded and
+the job to be retried; increasing the lease reduces false loss at the cost of slower recovery.
+
+The dispatch recovery sweep runs every `app.plan.execution.recovery-interval-ms` (default 5000) and submit makes
+`app.plan.execution.submit-dispatch-retries` immediate retries (default 1) before leaving recovery to retry later.
+`app.plan.execution.max-solves-per-tenant` defaults to 0 (unlimited); positive values release a newly claimed job for
+redispatch when that tenant already exceeds its active-solve allowance. This is a best-effort fairness guard based on
+the current database count, not a distributed semaphore, so simultaneous claims can briefly exceed the limit.
 
 Plan Kafka producers use `acks=all`, idempotence, and at most five in-flight requests per connection. Keep
 `spring.kafka.producer.properties.delivery.timeout.ms` at least as large as `app.plan.kafka.send-timeout-ms` (default

@@ -111,7 +111,7 @@ public class JobDispatchRecovery {
     /**
      * One recovery sweep; a sweep still running skips the next one.
      */
-    @Scheduled(fixedDelayString = "${app.plan.execution.recovery-interval-ms:30000}")
+    @Scheduled(fixedDelayString = "${app.plan.execution.recovery-interval-ms:5000}")
     public void recoverCreatedJobs() {
         if (cancellationRegistry.isShuttingDown()) {
             return;

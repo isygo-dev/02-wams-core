@@ -29,6 +29,12 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
 
     long countByStatus(IEnumJobStatusCode.Types status);
 
+    @Query(value = "select count(*) from " + SchemaTableConstantName.T_PLAN_JOB
+            + " where " + SchemaColumnConstantName.C_TENANT + " = :tenant "
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING')",
+            nativeQuery = true)
+    long countActiveSolvesForTenant(@Param("tenant") String tenant);
+
     /**
      * Tenant-scoped variant of {@link #countGroupedByStatus()} (uses idx_plan_job_tenant_submitted).
      */
@@ -135,6 +141,24 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
             nativeQuery = true)
     int releaseClaim(@Param("jobId") Long jobId, @Param("workerId") String workerId, @Param("message") String message);
+
+    @Modifying(clearAutomatically = true)
+    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
+            + " set " + SchemaColumnConstantName.C_STATUS + " = 'CREATED', "
+            + SchemaColumnConstantName.C_STARTED_AT + " = null, "
+            + SchemaColumnConstantName.C_DISPATCHED_AT + " = null, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
+            + SchemaColumnConstantName.C_ATTEMPT + " = greatest(" + SchemaColumnConstantName.C_ATTEMPT + " - 1, 0), "
+            + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
+            + PlanJobSql.SET_AUDIT_AND_VERSION
+            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
+            nativeQuery = true)
+    int releaseClaimForTenantLimit(
+            @Param("jobId") Long jobId, @Param("workerId") String workerId, @Param("message") String message);
 
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
