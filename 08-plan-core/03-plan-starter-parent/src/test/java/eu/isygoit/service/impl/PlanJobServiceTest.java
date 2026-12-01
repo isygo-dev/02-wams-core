@@ -6,6 +6,8 @@ import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.request.PlanningMeta;
 import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.InitialAssignment;
+import eu.isygoit.dto.request.SolveAgainRequest;
 import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.dto.response.*;
 import eu.isygoit.enums.IEnumJobStatusCode;
@@ -138,7 +140,8 @@ class PlanJobServiceTest {
     void submitGeneratesTheCodeStoresTheJobAndDispatchesIt() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
         when(repository.findByTenantAndClientRef(TENANT, "ref-1")).thenReturn(Optional.empty());
-        when(repository.insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), eq("cp_sat"),
+        when(repository.insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), isNull(), isNull(),
+                eq("cp_sat"),
                 any(Instant.class), anyString(), eq(30), anyString(), eq("plan-service"))).thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
 
@@ -155,23 +158,25 @@ class PlanJobServiceTest {
     void submitStoresTheCanonicalEngineIdWhateverTheAlias() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
         when(repository.findByTenantAndClientRef(TENANT, "ref-1")).thenReturn(Optional.empty());
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
 
         service.submit(TENANT, request("ref-1", "TimeFold"));
-        verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), eq("timefold"),
+        verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), isNull(), isNull(),
+                eq("timefold"),
                 any(Instant.class), anyString(), eq(30), anyString(), eq("plan-service"));
 
         service.submit(TENANT, request("ref-1", "cp-sat"));
-        verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), eq("cp_sat"),
+        verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), isNull(), isNull(),
+                eq("cp_sat"),
                 any(Instant.class), anyString(), eq(30), anyString(), eq("plan-service"));
     }
 
     @Test
     void submitRetriesAnInitialDispatchFailureOnce() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
         doThrow(new IllegalStateException("temporary broker failure"))
@@ -187,7 +192,7 @@ class PlanJobServiceTest {
     @Test
     void submitDispatchesOnlyAfterTheJobTransactionCommits() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
         TransactionSynchronizationManager.initSynchronization();
@@ -213,7 +218,7 @@ class PlanJobServiceTest {
                 () -> service.submit(TENANT, request("ref-1", "timefold")));
 
         assertEquals("ENGINE_UNSUPPORTED_FEATURE", error.code());
-        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
+        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
         verify(dispatchService, never()).dispatch(any(PlanJob.class));
     }
 
@@ -225,7 +230,7 @@ class PlanJobServiceTest {
         PlanJob result = service.submit(TENANT, request("ref-1"));
 
         assertSame(existing, result);
-        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
+        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
         verify(remoteNextCode, never()).generateNextCode(any(), any());
         verify(dispatchService, never()).dispatch(any(PlanJob.class));
     }
@@ -233,7 +238,7 @@ class PlanJobServiceTest {
     @Test
     void submitWithoutClientReferenceDoesNotLookForAnExistingJob() {
         PlanJob stored = job(6L, TENANT, IEnumJobStatusCode.Types.CREATED);
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(6L));
         when(repository.findById(6L)).thenReturn(Optional.of(stored));
 
@@ -248,11 +253,47 @@ class PlanJobServiceTest {
         PlanJob winner = job(9L, TENANT, IEnumJobStatusCode.Types.CREATED);
         when(repository.findByTenantAndClientRef(TENANT, "ref-1"))
                 .thenReturn(Optional.empty(), Optional.of(winner));
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.empty());
 
         assertSame(winner, service.submit(TENANT, request("ref-1")));
         verify(dispatchService, never()).dispatch(any(PlanJob.class));
+    }
+
+    @Test
+    void solveAgainCreatesAJobWithWarmStartLocksAndProfileMetadata() throws Exception {
+        PlanJob source = PlanJob.builder().id(5L).tenant(TENANT).scenarioId(22L).profile("balanced")
+                .status(IEnumJobStatusCode.Types.SUCCEEDED).build();
+        PlanJob created = job(6L, TENANT, IEnumJobStatusCode.Types.CREATED);
+        Assignment previous = new Assignment("task-1", false, 10, 20, T8, T9, null,
+                List.of(new ResourceAssignment("resource-1", "machine", 1)));
+        SolveResult previousResult = new SolveResult(IEnumSolverStatus.Types.OPTIMAL,
+                new PlanningSolution(List.of(previous), List.of(), List.of(), List.of(), List.of(), 1.0),
+                List.of(), null, null);
+        when(repository.findById(5L)).thenReturn(Optional.of(source));
+        when(repository.findById(6L)).thenReturn(Optional.of(created));
+        when(payloadRepository.findRequestJson(5L))
+                .thenReturn(Optional.of(objectMapper.writeValueAsString(request("source-ref"))));
+        when(payloadRepository.findResultJson(5L))
+                .thenReturn(Optional.of(objectMapper.writeValueAsString(previousResult)));
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(),
+                anyInt(), any(), any())).thenReturn(Optional.of(6L));
+
+        service.solveAgain(TENANT, 5L, new SolveAgainRequest("strict", 15, null,
+                List.of(new InitialAssignment("task-1", T9, List.of("resource-2"), true))));
+
+        org.mockito.ArgumentCaptor<String> requestJson = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), startsWith("solve-again-"),
+                eq(22L), eq("strict"), eq("cp_sat"), any(Instant.class), anyString(), eq(15),
+                requestJson.capture(), eq("plan-service"));
+        PlanningRequest submitted = objectMapper.readValue(requestJson.getValue(), PlanningRequest.class);
+        assertEquals(15, submitted.solverOptions().maxTimeSeconds());
+        assertEquals(1, submitted.initialSolution().assignments().size());
+        InitialAssignment locked = submitted.initialSolution().assignments().get(0);
+        assertEquals("task-1", locked.taskId());
+        assertEquals(T9, locked.start());
+        assertEquals(List.of("resource-2"), locked.resourceIds());
+        assertTrue(locked.locked());
     }
 
     // ------------------------------------------------------------------ tenant isolation / reads
@@ -263,13 +304,13 @@ class PlanJobServiceTest {
                 () -> service.submit(" ", request("ref-1")));
 
         assertEquals("TENANT_REQUIRED", error.code());
-        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
+        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
     }
 
     @Test
     void submitLeavesTheJobCreatedAndReleasesTheClaimWhenDispatchFails() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
         doThrow(new IllegalStateException("broker unavailable")).when(dispatchService).dispatch(stored);
@@ -385,6 +426,67 @@ class PlanJobServiceTest {
         owns(job(5L, TENANT, IEnumJobStatusCode.Types.SOLVING));
 
         assertThrows(JobNotFoundException.class, () -> service.getResult(TENANT, 5L));
+    }
+
+    @Test
+    void summaryOmitsAssignmentsButIncludesCountsReasonsTiersAndMetrics() throws Exception {
+        jobWithResult();
+
+        var summary = service.getSummary(TENANT, 5L);
+
+        assertEquals(5L, summary.id());
+        assertEquals("PLN-000005", summary.code());
+        assertEquals(IEnumJobStatusCode.Types.SUCCEEDED, summary.status());
+        assertEquals(IEnumSolverStatus.Types.OPTIMAL, summary.resultStatus());
+        assertEquals(3, summary.assignmentCount());
+        assertEquals(1, summary.unassignedTaskCount());
+        assertEquals("opt-2", summary.unassignedTasks().get(0).taskId());
+        assertEquals(2, summary.tiers().size());
+        assertNotNull(summary.metrics());
+    }
+
+    @Test
+    void compareReportsAssignmentAndQualityDeltas() throws Exception {
+        PlanJob leftJob = job(10L, TENANT, IEnumJobStatusCode.Types.SUCCEEDED);
+        PlanJob rightJob = job(11L, TENANT, IEnumJobStatusCode.Types.SUCCEEDED);
+        owns(leftJob);
+        owns(rightJob);
+        Assignment unchanged = new Assignment("same", false, 0, 1, T8, T8.plusSeconds(60), null,
+                List.of(new ResourceAssignment("r1", "teacher", 1)));
+        Assignment beforeMove = new Assignment("move", false, 1, 2, T8.plusSeconds(60), T8.plusSeconds(120), null,
+                List.of(new ResourceAssignment("r1", "teacher", 1)));
+        Assignment afterMove = new Assignment("move", false, 2, 3, T8.plusSeconds(120), T8.plusSeconds(180), null,
+                List.of(new ResourceAssignment("r2", "teacher", 1)));
+        Assignment removed = new Assignment("removed", false, 3, 4, T8.plusSeconds(180), T8.plusSeconds(240), null,
+                List.of(new ResourceAssignment("r1", "teacher", 1)));
+        Assignment added = new Assignment("added", false, 4, 5, T8.plusSeconds(240), T8.plusSeconds(300), null,
+                List.of(new ResourceAssignment("r2", "teacher", 1)));
+        PlanningSolution leftSolution = new PlanningSolution(List.of(unchanged, beforeMove, removed),
+                List.of(new UnassignedTask("u1", "NOT_SELECTED", "unselected", null, 0L)),
+                List.of(), List.of(new ConstraintViolation("soft", "same", "r1", "SOFT", "left", 1.0)),
+                List.of(), 0.5);
+        PlanningSolution rightSolution = new PlanningSolution(List.of(unchanged, afterMove, added),
+                List.of(new UnassignedTask("u1", "NOT_SELECTED", "unselected", null, 0L),
+                        new UnassignedTask("u2", "NOT_SELECTED", "unselected", null, 0L)),
+                List.of(), List.of(), List.of(), 0.5);
+        Metrics leftMetrics = new Metrics(1, 0, 1, null, 1, null, null,
+                List.of(new TierValue(0, 10, null, "FEASIBLE")));
+        Metrics rightMetrics = new Metrics(1, 0, 1, null, 1, null, null,
+                List.of(new TierValue(0, 7, null, "FEASIBLE")));
+        when(payloadRepository.findResultJson(10L)).thenReturn(Optional.of(objectMapper.writeValueAsString(
+                new SolveResult(IEnumSolverStatus.Types.FEASIBLE, leftSolution, List.of(), null, leftMetrics))));
+        when(payloadRepository.findResultJson(11L)).thenReturn(Optional.of(objectMapper.writeValueAsString(
+                new SolveResult(IEnumSolverStatus.Types.FEASIBLE, rightSolution, List.of(), null, rightMetrics))));
+
+        var comparison = service.compare(TENANT, 10L, 11L);
+
+        assertEquals(List.of("added"), comparison.added().stream().map(Assignment::taskId).toList());
+        assertEquals(List.of("removed"), comparison.removed().stream().map(Assignment::taskId).toList());
+        assertEquals(List.of("move"), comparison.moved().stream().map(ScenarioComparison.AssignmentChange::taskId)
+                .toList());
+        assertEquals(-3L, comparison.tierDeltas().get(0).delta());
+        assertEquals(1, comparison.unplannedTaskDelta());
+        assertEquals(-1, comparison.constraintViolationDelta());
     }
 
     // ------------------------------------------------------------------ export

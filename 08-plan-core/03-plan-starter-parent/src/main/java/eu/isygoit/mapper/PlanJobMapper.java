@@ -28,6 +28,8 @@ public interface PlanJobMapper extends EntityMapper<PlanJob, PlanJobDto> {
     @Mapping(target = "code", ignore = true)
     @Mapping(target = "tenant", ignore = true)
     @Mapping(target = "clientRef", ignore = true)
+    @Mapping(target = "scenarioId", ignore = true)
+    @Mapping(target = "profile", ignore = true)
     @Mapping(target = "engine", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "submittedAt", ignore = true)

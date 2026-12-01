@@ -54,7 +54,9 @@ reading only (see `IMPLEMENTATION_PLAN.md`).
 
 P0 audit and benchmark artifacts: `docs/audit/inventory.md`, `docs/audit/edyra-integration-flow.md`,
 `docs/audit/findings.md`, and `docs/optimization/benchmarks.md`. The `bench` host profile runs the synthetic corpus
-directly through `PlanningService`; its baseline remains unmeasured pending the owner-run build and execution.
+directly through `PlanningService`; the current 12-input matrix includes scaled schools up to 2,880 tasks. Its baseline
+remains unmeasured pending the owner-run build and execution, and production representativeness still requires approved
+anonymized Pilot exports.
 P3 consumer sizing, payload/status/events, worker leases and heartbeats, attempt-marked retries, stale-worker write
 guards, the hard timeout and producer reliability are implemented in source. The optional per-tenant solve limit is
 disabled by default. These changes remain unverified until the modules are built and the services are exercised.

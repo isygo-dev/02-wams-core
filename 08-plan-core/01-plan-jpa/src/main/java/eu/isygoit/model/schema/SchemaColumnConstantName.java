@@ -14,6 +14,11 @@ public interface SchemaColumnConstantName extends ComSchemaColumnConstantName {
      * Optional client-chosen idempotency reference of a job (unique per tenant when present).
      */
     String C_CLIENT_REF = "client_ref";
+    String C_SCENARIO_ID = "scenario_id";
+    String C_PROFILE = "profile";
+    String C_PARENT_SCENARIO_ID = "parent_scenario_id";
+    String C_BASE_REQUEST_HASH = "base_request_hash";
+    String C_SCENARIO_NAME = "name";
     String C_SUBMITTED_AT = "submitted_at";
     String C_STARTED_AT = "started_at";
     String C_DISPATCHED_AT = "dispatched_at";

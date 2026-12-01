@@ -5,10 +5,15 @@ import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
 import eu.isygoit.dto.data.PlanJobStatusDto;
+import eu.isygoit.dto.data.PlanJobSummaryDto;
+import eu.isygoit.dto.data.PlanScenarioCreateRequest;
+import eu.isygoit.dto.data.PlanScenarioDto;
 import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.SolveAgainRequest;
 import eu.isygoit.dto.response.CapabilitiesDto;
 import eu.isygoit.dto.response.JobDashboardSummary;
 import eu.isygoit.dto.response.SolveResult;
+import eu.isygoit.dto.response.ScenarioComparison;
 import eu.isygoit.dto.response.ValidationReportDto;
 import eu.isygoit.enums.IEnumLogLevel;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,6 +49,52 @@ public interface PlanJobServiceApi extends IMappedCrudApi<Long, PlanJobMinDto, P
     @GetMapping(path = "/{id}/status", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<PlanJobStatusDto> getStatus(@PathVariable(name = "id") Long id);
 
+    @Operation(summary = "Get a lightweight planning result summary",
+            description = "Returns assignment and unassigned-task counts, unassigned-task reasons, tier values and "
+                    + "metrics without returning assignment rows.")
+    @ApiResponse(responseCode = "200", description = "Job result summary",
+            content = @Content(schema = @Schema(implementation = PlanJobSummaryDto.class)))
+    @ApiResponse(responseCode = "404", description = "Job not found or no result yet", content = @Content)
+    @GetMapping(path = "/{id}/summary", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanJobSummaryDto> getSummary(@PathVariable(name = "id") Long id);
+
+    @Operation(summary = "Compare two planning job results",
+            description = "Returns assignment additions, removals and moves, objective-tier deltas, and changes in "
+                    + "unplanned tasks and constraint violations. Both jobs must belong to the caller's tenant.")
+    @ApiResponse(responseCode = "200", description = "Scenario comparison",
+            content = @Content(schema = @Schema(implementation = ScenarioComparison.class)))
+    @ApiResponse(responseCode = "404", description = "Job not found or no result yet", content = @Content)
+    @GetMapping(path = "/compare", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<ScenarioComparison> compare(
+            @RequestParam(name = "left") Long leftJobId,
+            @RequestParam(name = "right") Long rightJobId);
+
+    @Operation(summary = "Create a named planning scenario",
+            description = "Creates a tenant-scoped scenario lineage node anchored by the SHA-256 hash of its base "
+                    + "request. An optional parent must belong to the same tenant.")
+    @ApiResponse(responseCode = "201", description = "Scenario created",
+            content = @Content(schema = @Schema(implementation = PlanScenarioDto.class)))
+    @PostMapping(path = "/scenarios", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanScenarioDto> createScenario(@RequestBody PlanScenarioCreateRequest request);
+
+    @Operation(summary = "Get a tenant-owned planning scenario")
+    @ApiResponse(responseCode = "200", description = "Scenario",
+            content = @Content(schema = @Schema(implementation = PlanScenarioDto.class)))
+    @ApiResponse(responseCode = "404", description = "Scenario not found", content = @Content)
+    @GetMapping(path = "/scenarios/{scenarioId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanScenarioDto> getScenario(@PathVariable(name = "scenarioId") Long scenarioId);
+
+    @Operation(summary = "Submit a planning request in a scenario")
+    @ApiResponse(responseCode = "202", description = "Job accepted",
+            content = @Content(schema = @Schema(implementation = PlanJobDto.class)))
+    @ApiResponse(responseCode = "404", description = "Scenario not found", content = @Content)
+    @PostMapping(path = "/scenarios/{scenarioId}/submit", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanJobDto> submitScenario(
+            @PathVariable(name = "scenarioId") Long scenarioId,
+            @RequestBody PlanningRequest request);
+
     @Operation(summary = "Submit a planning request",
             description = "Validates the request, stores a new job (status CREATED) and queues it for solving. "
                     + "When the request carries a meta.clientRef already used by the tenant, the existing job is "
@@ -73,6 +124,18 @@ public interface PlanJobServiceApi extends IMappedCrudApi<Long, PlanJobMinDto, P
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<PlanJobDto> updateRequest(@PathVariable(name = "id") Long id,
                                              @RequestBody PlanningRequest request);
+
+    @Operation(summary = "Create a new solve from a stored planning request",
+            description = "Creates a new job in the same scenario lineage, using a stored result as a warm start. "
+                    + "Caller-provided locked assignments are frozen. Profile is retained as metadata only.")
+    @ApiResponse(responseCode = "202", description = "New job accepted",
+            content = @Content(schema = @Schema(implementation = PlanJobDto.class)))
+    @ApiResponse(responseCode = "404", description = "Source job or warm-start job not found", content = @Content)
+    @PostMapping(path = "/{id}/solve-again", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanJobDto> solveAgain(
+            @PathVariable(name = "id") Long id,
+            @RequestBody(required = false) SolveAgainRequest request);
 
     @Operation(summary = "Get the solve result of a job",
             description = "The solution of a SUCCEEDED job.")

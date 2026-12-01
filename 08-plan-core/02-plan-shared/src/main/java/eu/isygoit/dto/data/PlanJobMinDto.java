@@ -41,6 +41,16 @@ public class PlanJobMinDto extends AuditableIdAssignableDto<Long> {
     private String clientRef;
 
     /**
+     * Scenario lineage identifier, if the job is part of a named scenario.
+     */
+    private Long scenarioId;
+
+    /**
+     * Optional caller-defined planning profile label.
+     */
+    private String profile;
+
+    /**
      * Solver chosen at submit time. Example: {@code "cpsat"}.
      */
     private String engine;

@@ -42,6 +42,18 @@ production workload baseline.
 | `examples/bench/tight.json` | Capacity tight to task/slot count | `820ad188bc253b02c34e098bb7fd9f85c4452abc7a357908f022af28e60cc240` |
 | `examples/bench/availability-heavy.json` | Narrow per-task slot availability | `a3decc2cd16b1313f848ae98a2fea90ef453c197e75be6b42a1835c9ced92c2c` |
 | `examples/bench/multi-objective.json` | Resource cost, slot cost, and optional-task priority objectives | `d516973d236de49b72bdad9e265ce5da55e88fc5d1397f59b413b6a12891a638` |
+| `examples/bench/school-m.json` | Scaled synthetic school, 288 tasks / 24 resources / 35 slots, with class no-overlap | `047a35a836cea4d76bf6e1ce79adea72f717e7368b0ce00b447878e5f797ef1c` |
+| `examples/bench/school-m-nc.json` | Same school size without no-overlap for Timefold compatibility | `3e0539f788739e8bd72399879d42ef724c7044b3703d56650b4da10c5274296d` |
+| `examples/bench/school-l.json` | Scaled synthetic school, 960 tasks / 80 resources / 35 slots, with class no-overlap | `f1d51267e5a6b93885e942cc440586e91eaf02a618a9027efcfa34e81dfb0992` |
+| `examples/bench/school-l-nc.json` | Same school size without no-overlap for Timefold compatibility | `cc4815d17555b25f4c2b220e59cce00a11fe5433196151160a6b339e2c172b82` |
+| `examples/bench/school-xl.json` | Scaled synthetic school, 2,880 tasks / 240 resources / 35 slots; candidate-limit guard case | `b90a9dcc6d5e9a0e10206873a3cec925302644deecfddc021463fb0746b7189f` |
+| `examples/bench/school-xl-nc.json` | Same XL size without no-overlap; candidate-limit guard case | `d4e4e6af6b9147c9fd524ba0258d80d7928e970a859619e605ed5342072dba83` |
+
+`generate-school.js` deterministically creates the six scaled fixtures. The current matrix has 12 inputs and four
+configurations with per-engine skip filters: **108 rows are planned** at three repeats. This is not a recorded run.
+The XL requests have an estimated 2,568,360 task/resource/slot candidates, above the default 500,000 candidate limit;
+they intentionally exercise the request-size guard rather than measuring solver performance. The L and M fixtures are
+estimated at 285,240 and 25,767 candidates respectively; only a measured CSV can confirm actual stage/model sizes.
 
 ## Baseline status
 
@@ -49,10 +61,11 @@ production workload baseline.
 |---|---|---:|---:|---:|---|---|
 | All current synthetic cases | 2026-12-01 | 3 per config × 4 configs (72 rows) | Not available here | Not available here | Not available here | Runner completed successfully; provisional smoke only |
 
-The owner reported a successful first run on 2026-12-01; it exited 0 in about 4m40s and produced all 72 rows. Stage
-timing, model-size, and heap columns were populated. A subsequent result set was also reported, but its process exit
-status and raw CSV are not available in this checkout. JVM, OR-Tools, and hardware metadata were not available either,
-so row-level medians are intentionally not reproduced here.
+The owner reported a successful first run on 2026-12-01; it exited 0 in about 4m40s and produced all 72 rows from the
+earlier six-input matrix. Stage timing, model-size, and heap columns were populated. A subsequent result set was also
+reported, but its process exit status and raw CSV are not available in this checkout. The current 12-input matrix has
+not been reported as run. JVM, OR-Tools, and hardware metadata were not available either, so row-level medians are
+intentionally not reproduced here.
 
 The reported observations are useful for validating the runner, but **do not constitute an optimization baseline**:
 
@@ -82,6 +95,7 @@ used-heap snapshot, not per-run allocation; `queue_wait_ms` and `persist_ms` are
 and separately rejects any unassigned required task. Optional tasks may legitimately be unassigned, so check the
 fixture's `required` flags before interpreting “four of six entities assigned” as an invalid result.
 
-All current inputs remain tiny synthetic fixtures (at most 161 variables). A production workload baseline still
-requires approved anonymized Pilot requests and the raw CSV plus runtime metadata. `docs/audit/build-status.md`
+The six fixtures from the first report remain tiny (at most 161 variables); the newly checked-in M/L/XL school requests
+increase synthetic scale but are not Pilot exports and have not yet been measured. A production workload baseline
+still requires approved anonymized Pilot requests and a fresh CSV plus runtime metadata. `docs/audit/build-status.md`
 remains the authoritative record for module builds and host smoke tests.

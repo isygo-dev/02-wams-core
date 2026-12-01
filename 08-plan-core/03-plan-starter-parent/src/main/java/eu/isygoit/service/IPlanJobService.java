@@ -4,10 +4,13 @@ import eu.isygoit.com.rest.service.tenancy.ICrudTenantServiceOperations;
 import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobStatusDto;
+import eu.isygoit.dto.data.PlanJobSummaryDto;
 import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.SolveAgainRequest;
 import eu.isygoit.dto.response.CapabilitiesDto;
 import eu.isygoit.dto.response.JobDashboardSummary;
 import eu.isygoit.dto.response.SolveResult;
+import eu.isygoit.dto.response.ScenarioComparison;
 import eu.isygoit.dto.response.ValidationReportDto;
 import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.model.PlanJob;
@@ -38,6 +41,11 @@ public interface IPlanJobService extends ICrudTenantServiceOperations<Long, Plan
     PlanJob submit(String tenant, PlanningRequest request);
 
     /**
+     * Creates a new job from the stored request of {@code id}, seeded from a tenant-owned prior result.
+     */
+    PlanJob solveAgain(String tenant, Long id, SolveAgainRequest request);
+
+    /**
      * The job of the tenant.
      *
      * @throws eu.isygoit.exception.JobNotFoundException when missing or owned by another tenant
@@ -48,6 +56,16 @@ public interface IPlanJobService extends ICrudTenantServiceOperations<Long, Plan
      * Lightweight lifecycle and progress snapshot; it never loads job payloads.
      */
     PlanJobStatusDto getStatus(String tenant, Long id);
+
+    /**
+     * Lightweight result summary that does not expose assignment rows.
+     */
+    PlanJobSummaryDto getSummary(String tenant, Long id);
+
+    /**
+     * Compares two completed results owned by the tenant.
+     */
+    ScenarioComparison compare(String tenant, Long leftJobId, Long rightJobId);
 
     /**
      * Adds only the explicitly requested payloads to a lightweight job DTO.

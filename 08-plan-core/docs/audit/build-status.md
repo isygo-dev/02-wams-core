@@ -29,5 +29,9 @@ an ineffective multi-objective fixture. See `docs/optimization/benchmarks.md` fo
 rerun requirements. These runs do not verify the PostgreSQL JSONB persist-stage update, since the runner bypasses
 `JobProcessor`.
 
+The checked-in benchmark matrix has since grown from six tiny inputs to 12 inputs, including scaled synthetic school
+requests. The 108-row matrix has not been reported as run; its larger workload results and the corrected multi-objective
+fixture therefore remain unverified.
+
 The source audit confirms that Engine v2 classes exist. Their presence does not establish that either Maven reactor
 compiles or that CP-SAT loads and completes a job at runtime.

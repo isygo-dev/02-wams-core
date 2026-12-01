@@ -1,5 +1,6 @@
 package eu.isygoit.dto.response;
 
+import eu.isygoit.dto.request.PlanningMeta;
 import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.util.CollectionCopies;
 
@@ -19,15 +20,27 @@ import java.util.List;
  * @param relaxations constraints dropped AND actually violated, with real impact
  * @param diagnostics message, infeasibility core, warnings, details
  * @param metrics     timing and search statistics
+ * @param schemaVersion schema version of this result contract
  */
 public record SolveResult(
         IEnumSolverStatus.Types status,
         PlanningSolution solution,
         List<Relaxation> relaxations,
         Diagnostics diagnostics,
-        Metrics metrics) {
+        Metrics metrics,
+        String schemaVersion) {
 
     public SolveResult {
         relaxations = CollectionCopies.list(relaxations);
+        schemaVersion = schemaVersion == null || schemaVersion.isBlank()
+                ? PlanningMeta.SCHEMA_VERSION : schemaVersion;
+    }
+
+    /**
+     * Source-compatible constructor for callers predating the explicit result schema version.
+     */
+    public SolveResult(IEnumSolverStatus.Types status, PlanningSolution solution, List<Relaxation> relaxations,
+                       Diagnostics diagnostics, Metrics metrics) {
+        this(status, solution, relaxations, diagnostics, metrics, PlanningMeta.SCHEMA_VERSION);
     }
 }

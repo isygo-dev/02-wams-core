@@ -84,6 +84,16 @@ public class PlanJob extends AuditableEntity<Long>
     @Column(name = SchemaColumnConstantName.C_CLIENT_REF, length = SchemaConstantSize.PLAN_CLIENT_REF, updatable = false)
     private String clientRef;
 
+    @Column(name = SchemaColumnConstantName.C_SCENARIO_ID)
+    private Long scenarioId;
+
+    /**
+     * Optional caller-defined planning profile label; it does not change solver behavior.
+     */
+    @Criteria
+    @Column(name = SchemaColumnConstantName.C_PROFILE, length = SchemaConstantSize.PLAN_PROFILE)
+    private String profile;
+
     /**
      * The solver chosen at submit time (list filter).
      */

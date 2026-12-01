@@ -12,7 +12,12 @@ import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
 import eu.isygoit.dto.data.PlanJobStatusDto;
+import eu.isygoit.dto.data.PlanJobSummaryDto;
+import eu.isygoit.dto.request.InitialAssignment;
+import eu.isygoit.dto.request.InitialSolution;
+import eu.isygoit.dto.request.PlanningMeta;
 import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.SolveAgainRequest;
 import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.dto.response.*;
 import eu.isygoit.enums.IEnumJobStatusCode;
@@ -21,7 +26,9 @@ import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.exception.*;
 import eu.isygoit.model.AppNextCode;
 import eu.isygoit.model.PlanJob;
+import eu.isygoit.model.PlanScenario;
 import eu.isygoit.model.schema.SchemaColumnConstantName;
+import eu.isygoit.model.schema.SchemaConstantSize;
 import eu.isygoit.remote.kms.KmsIncrementalKeyService;
 import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobPayloadRepository;
@@ -355,6 +362,8 @@ public class PlanJobService
                 .code(view.getCode())
                 .tenant(view.getTenant())
                 .clientRef(view.getClientRef())
+                .scenarioId(view.getScenarioId())
+                .profile(view.getProfile())
                 .engine(view.getEngine())
                 .status(view.getStatus())
                 .submittedAt(view.getSubmittedAt())
@@ -376,6 +385,71 @@ public class PlanJobService
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PlanJob submit(String tenant, PlanningRequest submitted) {
+        return submitInternal(tenant, submitted, null, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public PlanJob solveAgain(String tenant, Long id, SolveAgainRequest options) {
+        TenantScope.requireTenant(tenant);
+        PlanJob sourceJob = getOwned(tenant, id);
+        PlanningRequest sourceRequest = getRequest(tenant, id);
+        SolveAgainRequest solveAgain = options == null
+                ? new SolveAgainRequest(null, null, null, null)
+                : options;
+        if (solveAgain.maxTimeSeconds() != null && solveAgain.maxTimeSeconds() < 1) {
+            throw new InvalidRequestException("INVALID_MAX_TIME_SECONDS",
+                    "maxTimeSeconds must be positive");
+        }
+
+        Long seedJobId = solveAgain.seedFrom() == null ? id : solveAgain.seedFrom();
+        SolveResult seedResult = getResult(tenant, seedJobId);
+        if (seedResult.solution() == null) {
+            throw new InvalidRequestException("SOLVE_AGAIN_SEED_RESULT_REQUIRED",
+                    "A solve-again request requires a prior result containing a solution");
+        }
+
+        Map<String, InitialAssignment> assignments = new LinkedHashMap<>();
+        for (Assignment assignment : seedResult.solution().assignments()) {
+            List<String> resourceIds = assignment.resources().stream()
+                    .map(ResourceAssignment::resourceId)
+                    .toList();
+            assignments.put(assignment.taskId(),
+                    new InitialAssignment(assignment.taskId(), assignment.start(), resourceIds, false));
+        }
+        Set<String> lockedTaskIds = new HashSet<>();
+        for (InitialAssignment locked : solveAgain.lockedAssignments()) {
+            if (locked.taskId() == null || locked.taskId().isBlank() || !lockedTaskIds.add(locked.taskId())) {
+                throw new InvalidRequestException("INVALID_LOCKED_ASSIGNMENTS",
+                        "Locked assignments must have unique, non-blank task ids");
+            }
+            assignments.put(locked.taskId(),
+                    new InitialAssignment(locked.taskId(), locked.start(), locked.resourceIds(), true));
+        }
+
+        String profile = blankToNull(solveAgain.profile());
+        if (profile != null && profile.length() > SchemaConstantSize.PLAN_PROFILE) {
+            throw new InvalidRequestException("INVALID_PROFILE",
+                    "profile must not exceed " + SchemaConstantSize.PLAN_PROFILE + " characters");
+        }
+        if (profile == null) {
+            profile = sourceJob.getProfile();
+        }
+        PlanningRequest request = withSolveAgainOptions(sourceRequest, solveAgain.maxTimeSeconds(),
+                List.copyOf(assignments.values()));
+        return submitInternal(tenant, request, sourceJob.getScenarioId(), profile);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public PlanJob submitForScenario(String tenant, PlanningRequest submitted, PlanScenario scenario) {
+        TenantScope.requireTenant(tenant);
+        if (scenario == null || scenario.getId() == null || !tenant.equals(scenario.getTenant())) {
+            throw new PlanScenarioNotFoundException(scenario == null ? null : scenario.getId());
+        }
+        return submitInternal(tenant, submitted, scenario.getId(), null);
+    }
+
+    private PlanJob submitInternal(String tenant, PlanningRequest submitted, Long scenarioId, String profile) {
         TenantScope.requireTenant(tenant);
         PlanningRequest request = submitted;
         // Full pipeline up to the index (structural + semantic + capability + limits): a request the engine could not
@@ -386,6 +460,9 @@ public class PlanJobService
         if (clientRef != null) {
             Optional<PlanJob> existing = repository().findByTenantAndClientRef(tenant, clientRef);
             if (existing.isPresent()) {
+                if (!Objects.equals(existing.get().getScenarioId(), scenarioId)) {
+                    throw new ConflictException("The client reference is already associated with another scenario");
+                }
                 return existing.get();
             }
         }
@@ -403,18 +480,39 @@ public class PlanJobService
                 ? SolverOptions.DEFAULT_ENGINE
                 : SolverRegistry.canonicalId(request.solverOptions().engine());
         Optional<Long> insertedId = repository().insertCreatedIfAbsent(
-                tenant, code, clientRef, engine, Instant.now(), "Job created", maxTimeSeconds(request),
-                requestJson, AUDIT_ACTOR);
+                tenant, code, clientRef, scenarioId, profile, engine, Instant.now(), "Job created",
+                maxTimeSeconds(request), requestJson, AUDIT_ACTOR);
         if (insertedId.isEmpty()) {
             // Lost the idempotency race on (tenant, clientRef): the winner's job is the answer.
-            return repository().findByTenantAndClientRef(tenant, clientRef)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Job was not inserted and no existing job was found"));
+            PlanJob existing = repository().findByTenantAndClientRef(tenant, clientRef)
+                    .orElseThrow(() -> new IllegalStateException("Job was not inserted and no existing job was found"));
+            if (!Objects.equals(existing.getScenarioId(), scenarioId)) {
+                throw new ConflictException("The client reference is already associated with another scenario");
+            }
+            return existing;
         }
         PlanJob job = repository().findById(insertedId.get())
                 .orElseThrow(() -> new IllegalStateException("The inserted job was not found: " + insertedId.get()));
         dispatchAfterCommit(job);
         return job;
+    }
+
+    private static PlanningRequest withSolveAgainOptions(
+            PlanningRequest source, Integer maxTimeSeconds, List<InitialAssignment> assignments) {
+        PlanningMeta meta = source.meta();
+        if (meta == null) {
+            throw new InvalidRequestException("INVALID_STORED_REQUEST",
+                    "The stored planning request has no metadata");
+        }
+        PlanningMeta nextMeta = new PlanningMeta("solve-again-" + UUID.randomUUID(), meta.version(),
+                meta.domainName(), meta.locale(), meta.timezone());
+        SolverOptions options = source.solverOptions();
+        if (maxTimeSeconds != null) {
+            options = options.withMaxTimeSeconds(maxTimeSeconds);
+        }
+        return new PlanningRequest(nextMeta, source.domain(), source.horizon(), source.slots(), source.calendars(),
+                source.setupMatrices(), source.resources(), source.tasks(), source.constraints(), source.objectives(),
+                options, new InitialSolution(assignments));
     }
 
     private void dispatchAfterCommit(PlanJob job) {
@@ -506,6 +604,112 @@ public class PlanJobService
                 job.getObjective(),
                 progressRegistry.get(id),
                 job.getAttempt());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PlanJobSummaryDto getSummary(String tenant, Long id) {
+        PlanJob job = getOwned(tenant, id);
+        Optional<String> resultJson = payloadRepository.findResultJson(id);
+        SolveResult result;
+        if (resultJson.isPresent()) {
+            result = readValue(resultJson.get(), SolveResult.class, "result");
+        } else if (job.getStatus() == IEnumJobStatusCode.Types.INFEASIBLE) {
+            result = new SolveResult(IEnumSolverStatus.Types.INFEASIBLE, null, List.of(),
+                    loadDiagnostics(id), null);
+        } else {
+            throw new JobNotFoundException(id);
+        }
+        PlanningSolution solution = result.solution();
+        List<UnassignedTask> unassigned = solution == null ? List.of() : solution.unassignedTasks();
+        List<TierValue> tiers = result.metrics() == null ? List.of() : result.metrics().tiers();
+        return new PlanJobSummaryDto(job.getId(), job.getCode(), job.getStatus(), result.status(),
+                solution == null ? 0 : solution.assignments().size(), unassigned, tiers, result.metrics());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ScenarioComparison compare(String tenant, Long leftJobId, Long rightJobId) {
+        TenantScope.requireTenant(tenant);
+        PlanJob leftJob = getOwned(tenant, leftJobId);
+        PlanJob rightJob = getOwned(tenant, rightJobId);
+        SolveResult leftResult = getResult(tenant, leftJobId);
+        SolveResult rightResult = getResult(tenant, rightJobId);
+        PlanningSolution left = leftResult.solution();
+        PlanningSolution right = rightResult.solution();
+        if (left == null || right == null) {
+            throw new ConflictException("Both planning jobs must have a solution to compare");
+        }
+
+        Map<String, Assignment> leftByTask = assignmentByTask(left.assignments());
+        Map<String, Assignment> rightByTask = assignmentByTask(right.assignments());
+        List<Assignment> added = new ArrayList<>();
+        List<Assignment> removed = new ArrayList<>();
+        List<ScenarioComparison.AssignmentChange> moved = new ArrayList<>();
+        for (Map.Entry<String, Assignment> entry : rightByTask.entrySet()) {
+            Assignment before = leftByTask.get(entry.getKey());
+            if (before == null) {
+                added.add(entry.getValue());
+            } else if (!sameAssignment(before, entry.getValue())) {
+                moved.add(new ScenarioComparison.AssignmentChange(entry.getKey(), before, entry.getValue()));
+            }
+        }
+        for (Map.Entry<String, Assignment> entry : leftByTask.entrySet()) {
+            if (!rightByTask.containsKey(entry.getKey())) {
+                removed.add(entry.getValue());
+            }
+        }
+        int leftViolations = left.hardViolations().size() + left.softViolations().size();
+        int rightViolations = right.hardViolations().size() + right.softViolations().size();
+        return new ScenarioComparison(leftJob.getId(), rightJob.getId(), added, removed, moved,
+                tierDeltas(leftResult, rightResult),
+                right.unassignedTasks().size() - left.unassignedTasks().size(),
+                rightViolations - leftViolations);
+    }
+
+    private static Map<String, Assignment> assignmentByTask(List<Assignment> assignments) {
+        Map<String, Assignment> byTask = new TreeMap<>();
+        for (Assignment assignment : assignments) {
+            if (byTask.putIfAbsent(assignment.taskId(), assignment) != null) {
+                throw new IllegalStateException("Result contains duplicate assignment for task " + assignment.taskId());
+            }
+        }
+        return byTask;
+    }
+
+    private static boolean sameAssignment(Assignment left, Assignment right) {
+        if (left.startTick() != right.startTick()) {
+            return false;
+        }
+        List<String> leftResources = left.resources().stream().map(ResourceAssignment::resourceId).sorted().toList();
+        List<String> rightResources = right.resources().stream().map(ResourceAssignment::resourceId).sorted().toList();
+        return leftResources.equals(rightResources);
+    }
+
+    private static List<ScenarioComparison.TierDelta> tierDeltas(SolveResult left, SolveResult right) {
+        Map<Integer, Long> leftValues = tierValues(left);
+        Map<Integer, Long> rightValues = tierValues(right);
+        Set<Integer> tiers = new TreeSet<>(leftValues.keySet());
+        tiers.addAll(rightValues.keySet());
+        List<ScenarioComparison.TierDelta> deltas = new ArrayList<>(tiers.size());
+        for (int tier : tiers) {
+            Long leftValue = leftValues.get(tier);
+            Long rightValue = rightValues.get(tier);
+            Long delta = leftValue == null || rightValue == null ? null : Math.subtractExact(rightValue, leftValue);
+            deltas.add(new ScenarioComparison.TierDelta(tier, leftValue, rightValue, delta));
+        }
+        return deltas;
+    }
+
+    private static Map<Integer, Long> tierValues(SolveResult result) {
+        if (result.metrics() == null || result.metrics().tiers() == null) {
+            return Map.of();
+        }
+        Map<Integer, Long> values = new TreeMap<>();
+        for (TierValue tier : result.metrics().tiers()) {
+            values.put(tier.tier(), tier.value());
+        }
+        return values;
     }
 
     @Transactional(readOnly = true)

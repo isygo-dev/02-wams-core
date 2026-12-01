@@ -17,6 +17,10 @@ public interface PlanJobStatusView {
 
     String getClientRef();
 
+    Long getScenarioId();
+
+    String getProfile();
+
     String getEngine();
 
     IEnumJobStatusCode.Types getStatus();

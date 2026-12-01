@@ -8,10 +8,15 @@ import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
 import eu.isygoit.dto.data.PlanJobStatusDto;
+import eu.isygoit.dto.data.PlanJobSummaryDto;
+import eu.isygoit.dto.data.PlanScenarioCreateRequest;
+import eu.isygoit.dto.data.PlanScenarioDto;
 import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.SolveAgainRequest;
 import eu.isygoit.dto.response.CapabilitiesDto;
 import eu.isygoit.dto.response.JobDashboardSummary;
 import eu.isygoit.dto.response.SolveResult;
+import eu.isygoit.dto.response.ScenarioComparison;
 import eu.isygoit.dto.response.ValidationReportDto;
 import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.exception.InvalidRequestException;
@@ -22,6 +27,7 @@ import eu.isygoit.mapper.PlanJobMinMapper;
 import eu.isygoit.model.PlanJob;
 import eu.isygoit.service.IPlanJobService;
 import eu.isygoit.service.impl.PlanJobService;
+import eu.isygoit.service.impl.PlanScenarioService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ContentDisposition;
@@ -29,6 +35,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -96,6 +103,9 @@ public class PlanJobController
     private static final String DEFAULT_SECTION = "assignments";
     private static final MediaType TEXT_CSV = MediaType.parseMediaType("text/csv");
 
+    @Autowired
+    private PlanScenarioService scenarioService;
+
     // region Lifecycle endpoints
 
     private static int clamp(int value, int min, int max) {
@@ -143,6 +153,17 @@ public class PlanJobController
     }
 
     @Override
+    public ResponseEntity<PlanJobDto> solveAgain(Long id, SolveAgainRequest request) {
+        try {
+            PlanJob job = planJobs().solveAgain(tenant(), id, request);
+            return ResponseEntity.accepted().body(mapper().entityToDto(job));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
     public ResponseEntity<SolveResult> getResult(Long id) {
         try {
             return ResponseEntity.ok(planJobs().getResult(tenant(), id));
@@ -156,6 +177,57 @@ public class PlanJobController
     public ResponseEntity<PlanJobStatusDto> getStatus(Long id) {
         try {
             return ResponseEntity.ok(planJobs().getStatus(tenant(), id));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PlanJobSummaryDto> getSummary(Long id) {
+        try {
+            return ResponseEntity.ok(planJobs().getSummary(tenant(), id));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<ScenarioComparison> compare(Long leftJobId, Long rightJobId) {
+        try {
+            return ResponseEntity.ok(planJobs().compare(tenant(), leftJobId, rightJobId));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PlanScenarioDto> createScenario(PlanScenarioCreateRequest request) {
+        try {
+            return ResponseEntity.status(201).body(scenarioService.create(tenant(), request));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PlanScenarioDto> getScenario(Long scenarioId) {
+        try {
+            return ResponseEntity.ok(scenarioService.get(tenant(), scenarioId));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PlanJobDto> submitScenario(Long scenarioId, PlanningRequest request) {
+        try {
+            PlanJob job = scenarioService.submit(tenant(), scenarioId, request);
+            return ResponseEntity.accepted().body(mapper().entityToDto(job));
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
             return getBackExceptionResponse(e);

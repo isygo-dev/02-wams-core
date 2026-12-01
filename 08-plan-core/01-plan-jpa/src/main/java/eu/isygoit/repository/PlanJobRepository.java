@@ -310,6 +310,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + ", " + SchemaColumnConstantName.C_TENANT
             + ", " + SchemaColumnConstantName.C_CODE
             + ", " + SchemaColumnConstantName.C_CLIENT_REF
+            + ", " + SchemaColumnConstantName.C_SCENARIO_ID
+            + ", " + SchemaColumnConstantName.C_PROFILE
             + ", " + SchemaColumnConstantName.C_ENGINE
             + ", " + SchemaColumnConstantName.C_STATUS
             + ", " + SchemaColumnConstantName.C_SUBMITTED_AT
@@ -321,7 +323,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + ", " + SchemaColumnConstantName.C_CREATED_BY
             + ", " + SchemaColumnConstantName.C_UPDATE_DATE
             + ", " + SchemaColumnConstantName.C_UPDATED_BY + ") "
-            + "values (nextval('" + PlanJob.SEQUENCE_NAME + "'), :tenant, :code, cast(:clientRef as text), cast(:engine as text), 'CREATED', "
+            + "values (nextval('" + PlanJob.SEQUENCE_NAME + "'), :tenant, :code, cast(:clientRef as text), "
+            + "cast(:scenarioId as bigint), cast(:profile as text), cast(:engine as text), 'CREATED', "
             + ":submittedAt, " + PlanJobSql.MESSAGE_PARAM + ", :maxTimeSeconds, "
             + "0, 0, localtimestamp, :actor, localtimestamp, :actor) "
             + "on conflict (" + SchemaColumnConstantName.C_TENANT + ", " + SchemaColumnConstantName.C_CLIENT_REF
@@ -336,6 +339,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             @Param("tenant") String tenant,
             @Param("code") String code,
             @Param("clientRef") String clientRef,
+            @Param("scenarioId") Long scenarioId,
+            @Param("profile") String profile,
             @Param("engine") String engine,
             @Param("submittedAt") Instant submittedAt,
             @Param("message") String message,

@@ -192,6 +192,15 @@ public record SolverOptions(
     }
 
     /**
+     * Returns a copy with a different wall-clock budget.
+     */
+    public SolverOptions withMaxTimeSeconds(Integer seconds) {
+        return new SolverOptions(engine, seconds, numWorkers, seed, logSearch, relaxationLevels, deterministic,
+                objectiveScale, gapTolerance, lexicographicMode, explainInfeasibility, explainTimeSeconds,
+                keepIncumbentOnStop, fallbackToTimefold, feasibilityMode, maxConflicts);
+    }
+
+    /**
      * How the lexicographic tiers are solved.
      */
     public enum LexicographicMode {AUTO, WEIGHTED, SEQUENTIAL}
