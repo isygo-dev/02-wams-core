@@ -6,6 +6,9 @@ import ai.timefold.solver.core.api.solver.Solver;
 import ai.timefold.solver.core.api.solver.SolverFactory;
 import ai.timefold.solver.core.api.solver.ScoreAnalysisFetchPolicy;
 import ai.timefold.solver.core.api.solver.SolutionManager;
+import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
+import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
 import ai.timefold.solver.core.config.solver.EnvironmentMode;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
@@ -454,6 +457,12 @@ public class TimefoldSolverEngine implements SolverEngine {
                 .withEntityClasses(TimefoldTask.class)
                 .withConstraintProviderClass(PlanConstraintProvider.class)
                 .withTerminationConfig(termination)
+                // Explicit phases. The default local search adds swap moves; with an entity-dependent value range
+                // (one int range per task) those need Timefold's ReachableValues, a BitSet per value, which is
+                // O(values^2) memory and OOMs from ~1k tasks (school-l/xl: 286k / 2.57M options). Change-only moves
+                // never need it, and a task's option is independent of the others, so a swap adds little.
+                .withPhases(new ConstructionHeuristicPhaseConfig(),
+                        new LocalSearchPhaseConfig().withMoveSelectorConfig(new ChangeMoveSelectorConfig()))
                 .withMoveThreadCount("NONE")
                 .withEnvironmentMode(deterministic ? EnvironmentMode.REPRODUCIBLE : EnvironmentMode.NON_REPRODUCIBLE)
                 .withRandomSeed(options.seed());
@@ -484,7 +493,8 @@ public class TimefoldSolverEngine implements SolverEngine {
         for (int t = 0; t < index.taskCount(); t++) {
             if (!selected[t] && !index.required(t)) {
                 unassigned.add(new UnassignedTask(index.taskId(t), "NOT_SELECTED",
-                        "Optional task was not selected by the solver", null, index.prize(t)));
+                        "Optional task was not selected by the solver", null, index.prize(t),
+                        List.of(new EntityRef("TASK", index.taskId(t)))));
             }
         }
         unassigned.sort(Comparator.comparing(UnassignedTask::taskId));

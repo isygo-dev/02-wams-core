@@ -2,6 +2,7 @@ package eu.isygoit.solver.diag;
 
 import eu.isygoit.dto.response.CoreItem;
 import eu.isygoit.dto.response.DiagnosticIssue;
+import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.dto.response.Diagnostics;
 import eu.isygoit.dto.response.InfeasibilityCore;
 
@@ -61,14 +62,19 @@ public final class CoreItems {
      * @return a new item
      */
     public static CoreItem item(String kind, String id, String reasonCode, String message) {
-        return new CoreItem(kind, id, reasonCode, message);
+        List<EntityRef> related = id == null ? List.of() : switch (kind) {
+            case TASK, RESOURCE, CONSTRAINT -> List.of(new EntityRef(kind, id));
+            default -> List.of();
+        };
+        return new CoreItem(kind, id, reasonCode, message, List.of(), related);
     }
 
     /**
      * @return an EDGE item with id {@code predecessor->successor}
      */
     public static CoreItem edge(String predecessorId, String successorId, String message) {
-        return new CoreItem(EDGE, predecessorId + "->" + successorId, PRECEDENCE, message);
+        return new CoreItem(EDGE, predecessorId + "->" + successorId, PRECEDENCE, message, List.of(),
+                List.of(new EntityRef(TASK, predecessorId), new EntityRef(TASK, successorId)));
     }
 
     /**

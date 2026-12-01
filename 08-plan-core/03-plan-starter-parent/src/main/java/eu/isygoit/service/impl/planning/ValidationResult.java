@@ -1,6 +1,7 @@
 package eu.isygoit.service.impl.planning;
 
 import eu.isygoit.dto.response.DiagnosticIssue;
+import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.dto.response.ValidationReportDto;
 
 import java.util.*;
@@ -138,11 +139,17 @@ public final class ValidationResult {
      * @param message  English message
      * @param args     i18n placeholders (never {@code null}, insertion ordered)
      */
-    public record Issue(String code, String severity, String path, String message, Map<String, Object> args) {
+    public record Issue(String code, String severity, String path, String message, Map<String, Object> args,
+                        List<EntityRef> related) {
+        public Issue(String code, String severity, String path, String message, Map<String, Object> args) {
+            this(code, severity, path, message, args, List.of());
+        }
+
         public Issue {
             path = path == null ? "" : path;
             args = args == null || args.isEmpty()
                     ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(args));
+            related = related == null ? List.of() : List.copyOf(related);
         }
 
         /**
@@ -163,14 +170,22 @@ public final class ValidationResult {
             return ValidationReportDto.Issue.builder()
                     .code(code).severity(severity).message(message).path(path)
                     .remediation(ValidationRemediation.forIssue(language, code, path, args))
-                    .args(new java.util.HashMap<>(args)).build();
+                    .messageKey(messageKey())
+                    .args(new java.util.HashMap<>(args)).related(related).build();
         }
 
         /**
          * @return the diagnostics form used inside solve results
          */
         public DiagnosticIssue toDiagnostic() {
-            return new DiagnosticIssue(code, severity, path, message);
+            return new DiagnosticIssue(code, severity, path, message, messageKey(),
+                    args.values().stream().map(String::valueOf).toList(), null, related);
         }
+
+        private String messageKey() {
+            return "plan." + (isError() ? "error." : "warning.")
+                    + code.toLowerCase(Locale.ROOT).replace('_', '.');
+        }
+
     }
 }

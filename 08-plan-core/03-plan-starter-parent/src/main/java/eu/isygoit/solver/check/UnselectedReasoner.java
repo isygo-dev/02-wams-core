@@ -5,6 +5,7 @@ import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.dto.request.PrecedenceRef;
 import eu.isygoit.dto.request.Task;
 import eu.isygoit.dto.response.UnassignedTask;
+import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.solver.spi.CandidateIndexView;
 import eu.isygoit.solver.spi.SolutionView;
@@ -107,23 +108,26 @@ public final class UnselectedReasoner {
             return new UnassignedTask(task.id(), NO_ELIGIBLE_RESOURCE,
                     "no resource can fulfil the requirements of task '" + task.id() + "'",
                     "Check the resource selectors, skills, calendars and hard constraints" + pruners(t),
-                    prize);
+                    prize, List.of(new EntityRef("TASK", task.id())));
         }
         if (index.estStart(t) > index.lstStart(t)) {
             return new UnassignedTask(task.id(), OUTSIDE_WINDOW,
                     "no feasible start time exists for task '" + task.id() + "' inside its time window",
-                    "Widen the release/deadline window or the resource calendars", prize);
+                    "Widen the release/deadline window or the resource calendars", prize,
+                    List.of(new EntityRef("TASK", task.id())));
         }
         for (int p : impliesPredecessors[t]) {
             if (!solution.selected(p)) {
                 return new UnassignedTask(task.id(), PREDECESSOR_NOT_SELECTED,
                         "predecessor '" + index.taskId(p) + "' of task '" + task.id() + "' is not selected",
-                        "Make the predecessor selectable or remove the IMPLIES link", prize);
+                        "Make the predecessor selectable or remove the IMPLIES link", prize,
+                        List.of(new EntityRef("TASK", task.id()), new EntityRef("TASK", index.taskId(p))));
             }
         }
         return new UnassignedTask(task.id(), NOT_SELECTED,
                 "not selected by the optimiser: the capacity or time it needs was worth more elsewhere",
-                "Increase its prize/priority or add capacity", prize);
+                "Increase its prize/priority or add capacity", prize,
+                List.of(new EntityRef("TASK", task.id())));
     }
 
     /**

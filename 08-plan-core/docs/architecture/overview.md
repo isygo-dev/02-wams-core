@@ -13,6 +13,15 @@ the current response contract when deserialized, preserving readability of resul
 The solver engines consume the same request contract and return the same response shape. Engine-specific capabilities
 are advertised separately through `GET /api/v1/private/plan/job/capabilities`; a client must validate engine support
 before relying on a constraint or objective family.
+Each advertised constraint and objective family includes `paramsSchema`, a JSON Schema-shaped description generated
+from its typed parameter record. The schema describes the wire form clients may send; server-side validation remains
+authoritative and unsupported engine features are rejected with a stable error code and request path.
+
+Validation and solve diagnostics use `DiagnosticIssue` with a stable code, path, localization message key, placeholder
+arguments, optional hint key, and related `EntityRef` values. English fallback messages remain available, while clients
+can localize the message and resolve related request entities without parsing prose. `ErrorCodes` is the canonical
+registry for shared API and diagnostic codes; adding a code is an additive contract change, while changing its meaning
+requires a compatibility review.
 
 Named scenario lineage is tenant-scoped and associates jobs through `PlanJob.scenarioId`. `GET /compare` compares two
 tenant-owned job results, while `POST /{id}/solve-again` creates a new job from the stored request, seeds it from a

@@ -7,6 +7,7 @@ import com.google.ortools.sat.Literal;
 import eu.isygoit.dto.response.Assignment;
 import eu.isygoit.dto.response.ResourceAssignment;
 import eu.isygoit.dto.response.UnassignedTask;
+import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.solver.index.CandidateIndex;
 
 import java.util.ArrayList;
@@ -49,7 +50,8 @@ public final class SolutionExtractor {
                 assignments.add(assignmentOf(ctx, t, values));
             } else {
                 unassigned.add(new UnassignedTask(index.taskId(t), REASON_NOT_SELECTED,
-                        "Optional task was not selected by the solver", null, index.prize(t)));
+                        "Optional task was not selected by the solver", null, index.prize(t),
+                        List.of(new EntityRef("TASK", index.taskId(t)))));
             }
         }
         assignments.sort(Comparator.comparingInt(Assignment::startTick).thenComparing(Assignment::taskId));

@@ -89,6 +89,19 @@ public class ValidationReportDto {
          */
         private String remediation;
         /**
+         * Stable localization key for the issue text.
+         */
+        private String messageKey;
+        /**
+         * Optional localization key for corrective guidance.
+         */
+        private String hintKey;
+        /**
+         * Request entities related to the issue.
+         */
+        @Builder.Default
+        private List<EntityRef> related = new ArrayList<>();
+        /**
          * Values for the i18n placeholders of the message key {@code plan.error.<code>}.
          */
         @Builder.Default

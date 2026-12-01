@@ -7,8 +7,10 @@ import eu.isygoit.config.AppProperties;
 import eu.isygoit.constants.TenantConstants;
 import eu.isygoit.dto.data.MailMessageDto;
 import eu.isygoit.dto.response.DiagnosticIssue;
+import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.dto.response.ValidationReportDto;
 import eu.isygoit.enums.IEnumEmailTemplate;
+import eu.isygoit.enums.ErrorCodes;
 import eu.isygoit.exception.*;
 import eu.isygoit.service.IMsgService;
 import eu.isygoit.types.EmailSubjects;
@@ -77,8 +79,8 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
      */
     static final int MAX_ISSUES = 100;
     private static final String INVALID_REQUEST_KEY = "plan.error.invalid.request";
-    private static final String INVALID_REQUEST_CODE = "INVALID_REQUEST";
-    private static final String INTERNAL_ERROR_CODE = "INTERNAL_ERROR";
+    private static final String INVALID_REQUEST_CODE = ErrorCodes.INVALID_REQUEST.code();
+    private static final String INTERNAL_ERROR_CODE = ErrorCodes.INTERNAL_ERROR.code();
     private static final String ERROR_KEY_PREFIX = "plan.error.";
     private static final String WARNING_KEY_PREFIX = "plan.warning.";
     /**
@@ -298,10 +300,12 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
             }
             if (issue instanceof DiagnosticIssue diagnostic) {
                 rendered.add(apiIssue(diagnostic.code(), diagnostic.severity(), diagnostic.path(),
-                        diagnostic.message(), Map.of()));
+                        diagnostic.message(), indexedArgs(diagnostic.args()), diagnostic.messageKey(),
+                        diagnostic.hintKey(), diagnostic.related()));
             } else if (issue instanceof ValidationReportDto.Issue reported) {
                 rendered.add(apiIssue(reported.getCode(), reported.getSeverity(), reported.getPath(),
-                        reported.getMessage(), reported.getArgs() == null ? Map.of() : reported.getArgs()));
+                        reported.getMessage(), reported.getArgs() == null ? Map.of() : reported.getArgs(),
+                        reported.getMessageKey(), reported.getHintKey(), reported.getRelated()));
             } else if (issue != null) {
                 rendered.add(apiIssue(null, null, null, String.valueOf(issue), Map.of()));
             }
@@ -310,10 +314,30 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
     }
 
     private ApiIssue apiIssue(String code, String severity, String path, String message, Map<String, Object> args) {
+        return apiIssue(code, severity, path, message, args, null, null, List.of());
+    }
+
+    private ApiIssue apiIssue(String code, String severity, String path, String message, Map<String, Object> args,
+                              String messageKey, String hintKey, List<EntityRef> related) {
         String prefix = severity != null && severity.toUpperCase(Locale.ROOT).startsWith("WARN")
                 ? WARNING_KEY_PREFIX : ERROR_KEY_PREFIX;
-        String localized = code == null || code.isBlank() ? null : lookup(keyOf(prefix, code));
-        return new ApiIssue(code, severity, path, message, localized == null ? message : localized, args);
+        String localized = StringUtils.hasText(messageKey) ? lookup(messageKey) : null;
+        if (localized == null && code != null && !code.isBlank()) {
+            localized = lookup(keyOf(prefix, code));
+        }
+        return new ApiIssue(code, severity, path, message, localized == null ? message : localized,
+                args, messageKey, hintKey, related);
+    }
+
+    private Map<String, Object> indexedArgs(List<String> args) {
+        if (args == null || args.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> indexed = new java.util.LinkedHashMap<>();
+        for (int index = 0; index < args.size(); index++) {
+            indexed.put(Integer.toString(index), args.get(index));
+        }
+        return indexed;
     }
 
     /**
@@ -414,13 +438,22 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
      * @param message          English message produced by the validator
      * @param localizedMessage the bundle text of the code in the caller locale, else the English message
      * @param args             values of the message placeholders (never null)
+     * @param messageKey       stable localization key, may be null
+     * @param hintKey          localization key for corrective guidance, may be null
+     * @param related          request entities related to this issue (never null)
      */
     public record ApiIssue(
             String code, String severity, String path, String message, String localizedMessage,
-            Map<String, Object> args) {
+            Map<String, Object> args, String messageKey, String hintKey, List<EntityRef> related) {
+
+        public ApiIssue(String code, String severity, String path, String message, String localizedMessage,
+                        Map<String, Object> args) {
+            this(code, severity, path, message, localizedMessage, args, null, null, List.of());
+        }
 
         public ApiIssue {
             args = args == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(args));
+            related = related == null ? List.of() : List.copyOf(related);
         }
     }
 }

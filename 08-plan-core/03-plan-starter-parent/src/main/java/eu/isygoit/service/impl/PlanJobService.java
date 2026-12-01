@@ -23,6 +23,7 @@ import eu.isygoit.dto.response.*;
 import eu.isygoit.enums.IEnumJobStatusCode;
 import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.enums.IEnumSolverStatus;
+import eu.isygoit.enums.ErrorCodes;
 import eu.isygoit.exception.*;
 import eu.isygoit.model.AppNextCode;
 import eu.isygoit.model.PlanJob;
@@ -398,14 +399,14 @@ public class PlanJobService
                 ? new SolveAgainRequest(null, null, null, null)
                 : options;
         if (solveAgain.maxTimeSeconds() != null && solveAgain.maxTimeSeconds() < 1) {
-            throw new InvalidRequestException("INVALID_MAX_TIME_SECONDS",
+            throw new InvalidRequestException(ErrorCodes.INVALID_MAX_TIME_SECONDS,
                     "maxTimeSeconds must be positive");
         }
 
         Long seedJobId = solveAgain.seedFrom() == null ? id : solveAgain.seedFrom();
         SolveResult seedResult = getResult(tenant, seedJobId);
         if (seedResult.solution() == null) {
-            throw new InvalidRequestException("SOLVE_AGAIN_SEED_RESULT_REQUIRED",
+            throw new InvalidRequestException(ErrorCodes.SOLVE_AGAIN_SEED_RESULT_REQUIRED,
                     "A solve-again request requires a prior result containing a solution");
         }
 
@@ -420,7 +421,7 @@ public class PlanJobService
         Set<String> lockedTaskIds = new HashSet<>();
         for (InitialAssignment locked : solveAgain.lockedAssignments()) {
             if (locked.taskId() == null || locked.taskId().isBlank() || !lockedTaskIds.add(locked.taskId())) {
-                throw new InvalidRequestException("INVALID_LOCKED_ASSIGNMENTS",
+                throw new InvalidRequestException(ErrorCodes.INVALID_LOCKED_ASSIGNMENTS,
                         "Locked assignments must have unique, non-blank task ids");
             }
             assignments.put(locked.taskId(),
@@ -429,14 +430,14 @@ public class PlanJobService
 
         String profile = blankToNull(solveAgain.profile());
         if (profile != null && profile.length() > SchemaConstantSize.PLAN_PROFILE) {
-            throw new InvalidRequestException("INVALID_PROFILE",
+            throw new InvalidRequestException(ErrorCodes.INVALID_PROFILE,
                     "profile must not exceed " + SchemaConstantSize.PLAN_PROFILE + " characters");
         }
         if (profile == null) {
             profile = sourceJob.getProfile();
         }
         PlanningRequest request = withSolveAgainOptions(sourceRequest, solveAgain.maxTimeSeconds(),
-                List.copyOf(assignments.values()));
+                List.copyOf(assignments.values()), solveAgain.clientRef());
         return submitInternal(tenant, request, sourceJob.getScenarioId(), profile);
     }
 
@@ -498,13 +499,17 @@ public class PlanJobService
     }
 
     private static PlanningRequest withSolveAgainOptions(
-            PlanningRequest source, Integer maxTimeSeconds, List<InitialAssignment> assignments) {
+            PlanningRequest source, Integer maxTimeSeconds, List<InitialAssignment> assignments, String clientRef) {
         PlanningMeta meta = source.meta();
         if (meta == null) {
             throw new InvalidRequestException("INVALID_STORED_REQUEST",
                     "The stored planning request has no metadata");
         }
-        PlanningMeta nextMeta = new PlanningMeta("solve-again-" + UUID.randomUUID(), meta.version(),
+        String nextClientRef = blankToNull(clientRef);
+        if (nextClientRef == null) {
+            nextClientRef = "solve-again-" + UUID.randomUUID();
+        }
+        PlanningMeta nextMeta = new PlanningMeta(nextClientRef, meta.version(),
                 meta.domainName(), meta.locale(), meta.timezone());
         SolverOptions options = source.solverOptions();
         if (maxTimeSeconds != null) {

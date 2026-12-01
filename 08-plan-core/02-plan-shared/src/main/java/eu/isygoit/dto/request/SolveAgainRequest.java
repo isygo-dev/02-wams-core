@@ -16,7 +16,13 @@ public record SolveAgainRequest(
         String profile,
         Integer maxTimeSeconds,
         Long seedFrom,
-        List<InitialAssignment> lockedAssignments) {
+        List<InitialAssignment> lockedAssignments,
+        String clientRef) {
+
+    public SolveAgainRequest(String profile, Integer maxTimeSeconds, Long seedFrom,
+                             List<InitialAssignment> lockedAssignments) {
+        this(profile, maxTimeSeconds, seedFrom, lockedAssignments, null);
+    }
 
     public SolveAgainRequest {
         lockedAssignments = CollectionCopies.list(lockedAssignments);
