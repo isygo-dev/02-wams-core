@@ -7,6 +7,7 @@ import eu.isygoit.com.rest.controller.impl.tenancy.MappedCrudTenantController;
 import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
+import eu.isygoit.dto.data.PlanJobStatusDto;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.response.CapabilitiesDto;
 import eu.isygoit.dto.response.JobDashboardSummary;
@@ -28,12 +29,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * CRUD + lifecycle controller for {@link PlanJob}.
@@ -141,6 +146,16 @@ public class PlanJobController
     public ResponseEntity<SolveResult> getResult(Long id) {
         try {
             return ResponseEntity.ok(planJobs().getResult(tenant(), id));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PlanJobStatusDto> getStatus(Long id) {
+        try {
+            return ResponseEntity.ok(planJobs().getStatus(tenant(), id));
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
             return getBackExceptionResponse(e);
@@ -289,6 +304,30 @@ public class PlanJobController
      */
     protected IPlanJobService planJobs() {
         return crudService();
+    }
+
+    @Override
+    public PlanJobDto afterFindById(PlanJobDto dto) {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
+            return dto;
+        }
+        String include = attributes.getRequest().getParameter("include");
+        if (include == null || include.isBlank()) {
+            return dto;
+        }
+        Set<String> includes = new LinkedHashSet<>();
+        for (String value : include.split(",")) {
+            String normalized = value.trim().toLowerCase(Locale.ROOT);
+            if (!Set.of("request", "result", "diagnostics").contains(normalized)) {
+                throw new InvalidRequestException("INVALID_PAYLOAD_INCLUDE",
+                        "include supports only request, result, and diagnostics");
+            }
+            includes.add(normalized);
+        }
+        if (!includes.isEmpty()) {
+            planJobs().populatePayloads(tenant(), dto.getId(), dto, includes);
+        }
+        return dto;
     }
 
     /**

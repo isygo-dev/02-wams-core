@@ -3,6 +3,7 @@ package eu.isygoit.service.impl;
 import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobStatusView;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.data.domain.PageRequest;
@@ -42,11 +43,13 @@ public class JobDispatchRecovery {
     private final PlanJobRepository jobRepository;
     private final JobDispatchService dispatchService;
     private final JobCancellationRegistry cancellationRegistry;
+    private final PlanJobTerminalEventPublisher terminalEventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final int batchSize;
     private final int staleJobGraceSeconds;
     private final int redispatchGraceSeconds;
     private final int maxDispatchAttempts;
+    private final int maxRunAttempts;
     private final AtomicBoolean sweeping = new AtomicBoolean();
 
     /**
@@ -56,14 +59,32 @@ public class JobDispatchRecovery {
             PlanJobRepository jobRepository,
             JobDispatchService dispatchService,
             JobCancellationRegistry cancellationRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher,
             PlatformTransactionManager transactionManager,
             @Value("${app.plan.execution.recovery-batch-size:100}") int batchSize,
             @Value("${app.plan.execution.stale-job-grace-seconds:240}") int staleJobGraceSeconds,
             @Value("${app.plan.execution.redispatch-grace-seconds:300}") int redispatchGraceSeconds,
             @Value("${app.plan.execution.max-dispatch-attempts:5}") int maxDispatchAttempts) {
+        this(jobRepository, dispatchService, cancellationRegistry, terminalEventPublisher, transactionManager,
+                batchSize, staleJobGraceSeconds, redispatchGraceSeconds, maxDispatchAttempts, 2);
+    }
+
+    @Autowired
+    public JobDispatchRecovery(
+            PlanJobRepository jobRepository,
+            JobDispatchService dispatchService,
+            JobCancellationRegistry cancellationRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher,
+            PlatformTransactionManager transactionManager,
+            @Value("${app.plan.execution.recovery-batch-size:100}") int batchSize,
+            @Value("${app.plan.execution.stale-job-grace-seconds:240}") int staleJobGraceSeconds,
+            @Value("${app.plan.execution.redispatch-grace-seconds:300}") int redispatchGraceSeconds,
+            @Value("${app.plan.execution.max-dispatch-attempts:5}") int maxDispatchAttempts,
+            @Value("${app.plan.execution.max-run-attempts:2}") int maxRunAttempts) {
         this.jobRepository = jobRepository;
         this.dispatchService = dispatchService;
         this.cancellationRegistry = cancellationRegistry;
+        this.terminalEventPublisher = terminalEventPublisher;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         if (batchSize < 1 || batchSize > MAX_BATCH_SIZE) {
             throw new IllegalArgumentException("recovery batch size must be between 1 and " + MAX_BATCH_SIZE);
@@ -77,10 +98,14 @@ public class JobDispatchRecovery {
         if (maxDispatchAttempts < 1) {
             throw new IllegalArgumentException("max dispatch attempts must be at least 1");
         }
+        if (maxRunAttempts < 1) {
+            throw new IllegalArgumentException("max run attempts must be at least 1");
+        }
         this.batchSize = batchSize;
         this.staleJobGraceSeconds = staleJobGraceSeconds;
         this.redispatchGraceSeconds = redispatchGraceSeconds;
         this.maxDispatchAttempts = maxDispatchAttempts;
+        this.maxRunAttempts = maxRunAttempts;
     }
 
     /**
@@ -96,12 +121,40 @@ public class JobDispatchRecovery {
             return;
         }
         try {
+            runStep("expired worker leases", this::recoverExpiredLeases);
             runStep("expired processing jobs", this::failExpiredProcessingJobs);
             runStep("expired stopping jobs", this::cancelExpiredStoppingJobs);
             runStep("exhausted dispatches", this::failExhaustedDispatches);
             runStep("created job dispatch", this::redispatchCreatedJobs);
         } finally {
             sweeping.set(false);
+        }
+    }
+
+    private void recoverExpiredLeases() {
+        List<Long> expired = transactionTemplate.execute(status -> {
+            List<Long> candidates = jobRepository.findExpiredLeaseJobIds(batchSize);
+            List<Long> changed = new java.util.ArrayList<>();
+            for (Long jobId : candidates) {
+                if (jobRepository.recoverExpiredLease(jobId, maxRunAttempts) > 0) {
+                    changed.add(jobId);
+                }
+            }
+            return changed;
+        });
+        for (Long jobId : expired == null ? List.<Long>of() : expired) {
+            try {
+                PlanJobStatusView recovered = jobRepository.findStatusViewById(jobId).orElse(null);
+                if (recovered != null && recovered.getStatus() == eu.isygoit.enums.IEnumJobStatusCode.Types.FAILED) {
+                    terminalEventPublisher.publish(jobId);
+                    log.warn("Marked planning job {} as failed after worker loss and {} run attempts",
+                            jobId, maxRunAttempts);
+                } else {
+                    log.warn("Re-queued planning job {} after its worker lease expired", jobId);
+                }
+            } catch (RuntimeException exception) {
+                log.error("Could not recover expired worker lease for planning job {}", jobId, exception);
+            }
         }
     }
 
@@ -126,6 +179,7 @@ public class JobDispatchRecovery {
             try {
                 if (update(() -> jobRepository.failExpiredProcessing(
                         jobId, staleJobGraceSeconds, STALE_JOB_ERROR_CODE, STALE_JOB_MESSAGE))) {
+                    terminalEventPublisher.publish(jobId);
                     log.warn("Marked planning job {} as failed after its solver time limit and {}s recovery grace",
                             jobId, staleJobGraceSeconds);
                 }
@@ -141,6 +195,7 @@ public class JobDispatchRecovery {
             try {
                 if (update(() -> jobRepository.cancelExpiredStopping(
                         jobId, staleJobGraceSeconds, STALE_STOP_MESSAGE))) {
+                    terminalEventPublisher.publish(jobId);
                     log.warn("Marked stopping planning job {} as cancelled: no worker acknowledged the stop "
                             + "within {}s", jobId, staleJobGraceSeconds);
                 }
@@ -156,6 +211,7 @@ public class JobDispatchRecovery {
         List<Long> failed = transactionTemplate.execute(status -> jobRepository.failExhaustedDispatch(
                 staleBefore, maxDispatchAttempts, DISPATCH_FAILED_ERROR_CODE, message, batchSize));
         for (Long jobId : failed == null ? List.<Long>of() : failed) {
+            terminalEventPublisher.publish(jobId);
             log.warn("Marked planning job {} as failed: {} dispatch attempts exhausted", jobId, maxDispatchAttempts);
         }
     }
@@ -185,7 +241,7 @@ public class JobDispatchRecovery {
                     releaseQuietly(jobId, false);
                     continue;
                 }
-                dispatchService.dispatch(jobId, job.get().getTenant());
+                dispatchService.dispatch(jobId, job.get().getTenant(), job.get().getAttempt());
             } catch (TaskRejectedException exception) {
                 // Executor full: defer this and every remaining claimed job to the next sweep; a deferral
                 // is not a failed attempt.

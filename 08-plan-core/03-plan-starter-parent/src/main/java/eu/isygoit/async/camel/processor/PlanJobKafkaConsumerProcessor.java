@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /**
  * Consumes one {@link PlanJobMessage} per exchange: the job id is read from the JSON body (when the body is blank, the
  * record key, which is the job id as a string, is used instead) and the persisted request is processed by
- * {@link JobProcessor#process(Long)}. The Kafka offset is committed manually ONLY after the processor returned
+ * {@link JobProcessor#process(Long, int, String)}. The Kafka offset is committed manually ONLY after the processor returned
  * (terminal state persisted). Failures propagate to the route onException blocks (bounded retry, then dead-letter
  * topic + commit, see plan-job-camel-routes.xml); a missing/invalid job id is a {@link PoisonMessageException}.
  */
@@ -27,21 +27,31 @@ public class PlanJobKafkaConsumerProcessor implements Processor {
 
     @Override
     public void process(Exchange exchange) throws Exception {
-        Long jobId = readJobId(exchange);
+        PlanJobMessage message = readMessage(exchange);
+        Long jobId = message == null
+                ? PlanKafkaKeys.jobIdOf(PlanKafkaKeys.keyOf(exchange.getIn().getHeader(KafkaConstants.KEY)))
+                : message.jobId();
         if (jobId == null) {
             throw new PoisonMessageException("Plan job message has no job id");
         }
-        jobProcessor.process(jobId);
+        if (message == null) {
+            jobProcessor.process(jobId);
+        } else {
+            jobProcessor.process(jobId, message.attempt(), message.tenant());
+        }
 
         PlanKafkaCommit.commit(exchange);
     }
 
-    private Long readJobId(Exchange exchange) throws Exception {
+    private PlanJobMessage readMessage(Exchange exchange) throws Exception {
         String body = exchange.getIn().getBody(String.class);
         if (body == null || body.isBlank()) {
-            return PlanKafkaKeys.jobIdOf(PlanKafkaKeys.keyOf(exchange.getIn().getHeader(KafkaConstants.KEY)));
+            return null;
         }
         PlanJobMessage message = objectMapper.readValue(body, PlanJobMessage.class);
-        return message == null ? null : message.jobId();
+        if (message == null) {
+            throw new PoisonMessageException("Plan job message has no job id");
+        }
+        return message;
     }
 }

@@ -3,6 +3,7 @@ package eu.isygoit.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.isygoit.config.PlanLimitsProperties;
 import eu.isygoit.dto.data.LogEntry;
+import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.request.PlanningMeta;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.request.SolverOptions;
@@ -14,6 +15,7 @@ import eu.isygoit.exception.*;
 import eu.isygoit.model.PlanJob;
 import eu.isygoit.model.schema.SchemaColumnConstantName;
 import eu.isygoit.repository.PlanJobRepository;
+import eu.isygoit.repository.PlanJobPayloadRepository;
 import eu.isygoit.repository.PlanJobStatusCount;
 import eu.isygoit.repository.PlanJobStatusView;
 import eu.isygoit.service.IPlanLogService;
@@ -55,6 +57,9 @@ class PlanJobServiceTest {
     private final IPlanLogService logService = mock(IPlanLogService.class);
     private final JobDispatchService dispatchService = mock(JobDispatchService.class);
     private final PlanJobRepository repository = mock(PlanJobRepository.class);
+    private final PlanJobPayloadRepository payloadRepository = mock(PlanJobPayloadRepository.class);
+    private final JobProgressRegistry progressRegistry = new JobProgressRegistry();
+    private final PlanJobTerminalEventPublisher terminalEventPublisher = mock(PlanJobTerminalEventPublisher.class);
     private final IRemoteNextCodeService remoteNextCode = mock(IRemoteNextCodeService.class);
     private final SolverEngine timefold = mock(SolverEngine.class);
     private final CpSatSolverEngine cpSat = mock(CpSatSolverEngine.class);
@@ -83,6 +88,9 @@ class PlanJobServiceTest {
         when(timefold.name()).thenReturn("timefold");
         when(cpSat.name()).thenReturn("cp_sat");
         when(cpSat.isAvailable()).thenReturn(false);
+        when(payloadRepository.findRequestJson(anyLong())).thenReturn(Optional.empty());
+        when(payloadRepository.findResultJson(anyLong())).thenReturn(Optional.empty());
+        when(payloadRepository.findDiagnosticsJson(anyLong())).thenReturn(Optional.empty());
 
         service = newService(List.of(family("min_rest", ScopeKind.RESOURCES, "minRestTicks"),
                         family("no_overlap", ScopeKind.GROUPS, "groupByTagPrefix")),
@@ -95,7 +103,7 @@ class PlanJobServiceTest {
         PlanJobService created = new PlanJobService(planningService, requestValidator, logService, dispatchService,
                 new ConstraintFamilyRegistry(constraintFamilies), new ObjectiveFamilyRegistry(objectiveFamilies),
                 new SolverRegistry(List.of(cpSat, timefold)), new PlanLimitsProperties(), objectMapper,
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class), payloadRepository, progressRegistry, terminalEventPublisher);
         ReflectionTestUtils.setField(created, "repository", repository);
         ReflectionTestUtils.setField(created, "remoteNextCodeService", remoteNextCode);
         when(remoteNextCode.generateNextCode(anyString(), anyString())).thenReturn(ResponseEntity.ok("PLN-000001"));
@@ -128,7 +136,7 @@ class PlanJobServiceTest {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
         when(repository.findByTenantAndClientRef(TENANT, "ref-1")).thenReturn(Optional.empty());
         when(repository.insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), eq("cp_sat"),
-                any(Instant.class), anyString(), anyString(), eq("plan-service"))).thenReturn(Optional.of(5L));
+                any(Instant.class), anyString(), eq(30), anyString(), eq("plan-service"))).thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
 
         PlanJob result = service.submit(TENANT, request("ref-1"));
@@ -144,17 +152,17 @@ class PlanJobServiceTest {
     void submitStoresTheCanonicalEngineIdWhateverTheAlias() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
         when(repository.findByTenantAndClientRef(TENANT, "ref-1")).thenReturn(Optional.empty());
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
 
         service.submit(TENANT, request("ref-1", "TimeFold"));
         verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), eq("timefold"),
-                any(Instant.class), anyString(), anyString(), eq("plan-service"));
+                any(Instant.class), anyString(), eq(30), anyString(), eq("plan-service"));
 
         service.submit(TENANT, request("ref-1", "cp-sat"));
         verify(repository).insertCreatedIfAbsent(eq(TENANT), eq("PLN-000001"), eq("ref-1"), eq("cp_sat"),
-                any(Instant.class), anyString(), anyString(), eq("plan-service"));
+                any(Instant.class), anyString(), eq(30), anyString(), eq("plan-service"));
     }
 
     @Test
@@ -166,7 +174,7 @@ class PlanJobServiceTest {
                 () -> service.submit(TENANT, request("ref-1", "timefold")));
 
         assertEquals("ENGINE_UNSUPPORTED_FEATURE", error.code());
-        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
         verify(dispatchService, never()).dispatch(any(PlanJob.class));
     }
 
@@ -178,7 +186,7 @@ class PlanJobServiceTest {
         PlanJob result = service.submit(TENANT, request("ref-1"));
 
         assertSame(existing, result);
-        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
         verify(remoteNextCode, never()).generateNextCode(any(), any());
         verify(dispatchService, never()).dispatch(any(PlanJob.class));
     }
@@ -186,7 +194,7 @@ class PlanJobServiceTest {
     @Test
     void submitWithoutClientReferenceDoesNotLookForAnExistingJob() {
         PlanJob stored = job(6L, TENANT, IEnumJobStatusCode.Types.CREATED);
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(6L));
         when(repository.findById(6L)).thenReturn(Optional.of(stored));
 
@@ -201,7 +209,7 @@ class PlanJobServiceTest {
         PlanJob winner = job(9L, TENANT, IEnumJobStatusCode.Types.CREATED);
         when(repository.findByTenantAndClientRef(TENANT, "ref-1"))
                 .thenReturn(Optional.empty(), Optional.of(winner));
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.empty());
 
         assertSame(winner, service.submit(TENANT, request("ref-1")));
@@ -216,13 +224,13 @@ class PlanJobServiceTest {
                 () -> service.submit(" ", request("ref-1")));
 
         assertEquals("TENANT_REQUIRED", error.code());
-        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(repository, never()).insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any());
     }
 
     @Test
     void submitLeavesTheJobCreatedAndReleasesTheClaimWhenDispatchFails() {
         PlanJob stored = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
-        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(repository.insertCreatedIfAbsent(any(), any(), any(), any(), any(), any(), anyInt(), any(), any()))
                 .thenReturn(Optional.of(5L));
         when(repository.findById(5L)).thenReturn(Optional.of(stored));
         doThrow(new IllegalStateException("broker unavailable")).when(dispatchService).dispatch(stored);
@@ -252,10 +260,50 @@ class PlanJobServiceTest {
     @Test
     void getRequestReturnsTheStoredRequestWhateverTheStatus() throws Exception {
         PlanJob finished = job(5L, TENANT, IEnumJobStatusCode.Types.SUCCEEDED);
-        finished.setRequestJson(objectMapper.writeValueAsString(request("ref-1")));
         owns(finished);
+        when(payloadRepository.findRequestJson(5L))
+                .thenReturn(Optional.of(objectMapper.writeValueAsString(request("ref-1"))));
 
         assertEquals("ref-1", service.getRequest(TENANT, 5L).meta().clientRef());
+    }
+
+    @Test
+    void statusIsLightweightAndIncludesOnlyTheLocalProgressSnapshot() {
+        PlanJobStatusView statusView = view(5L, IEnumJobStatusCode.Types.SUCCEEDED, T8, T9);
+        when(statusView.getCode()).thenReturn("PLN-000005");
+        when(statusView.getEngine()).thenReturn("cp_sat");
+        when(statusView.getSubmittedAt()).thenReturn(T8);
+        when(statusView.getResultStatus()).thenReturn("OPTIMAL");
+        when(statusView.getObjective()).thenReturn(42.0);
+        when(statusView.getAttempt()).thenReturn(2);
+        when(repository.findStatusViewById(5L)).thenReturn(Optional.of(statusView));
+        progressRegistry.update(5L, new eu.isygoit.solver.SolveProgress(250, 3, 42.0, 40.0, 0.05, 1, "SEARCH"));
+
+        var status = service.getStatus(TENANT, 5L);
+
+        assertEquals(5L, status.id());
+        assertEquals("PLN-000005", status.code());
+        assertTrue(status.resultAvailable());
+        assertEquals(2, status.attempt());
+        assertEquals(3, status.progress().solutions());
+        assertEquals(250, status.progress().elapsedMs());
+        verify(payloadRepository, never()).findResultJson(anyLong());
+    }
+
+    @Test
+    void defaultPayloadLookupRemainsLightweightAndRequestedIncludesAreLoaded() throws Exception {
+        PlanJob job = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
+        owns(job);
+        PlanJobDto dto = PlanJobDto.builder().id(5L).build();
+        PlanningRequest request = request("ref-1");
+        when(payloadRepository.findRequestJson(5L))
+                .thenReturn(Optional.of(objectMapper.writeValueAsString(request)));
+
+        service.populatePayloads(TENANT, 5L, dto, Set.of("request"));
+
+        assertEquals("ref-1", dto.getRequest().meta().clientRef());
+        assertNull(dto.getResult());
+        assertNull(dto.getDiagnostics());
     }
 
     @Test
@@ -265,8 +313,9 @@ class PlanJobServiceTest {
                 new InfeasibilityCore(false, "PRESOLVE_ANALYSIS",
                         List.of(new CoreItem("TASK", "task-1", "NO_ELIGIBLE_RESOURCE", "no resource"))),
                 List.of(), Map.of());
-        infeasible.setDiagnosticsJson(objectMapper.writeValueAsString(diagnostics));
         owns(infeasible);
+        when(payloadRepository.findDiagnosticsJson(5L))
+                .thenReturn(Optional.of(objectMapper.writeValueAsString(diagnostics)));
 
         SolveResult result = service.getResult(TENANT, 5L);
 
@@ -280,10 +329,10 @@ class PlanJobServiceTest {
     @Test
     void getResultReturnsTheIncumbentOfAStoppedJob() throws Exception {
         PlanJob stopped = job(5L, TENANT, IEnumJobStatusCode.Types.CANCELLED);
-        stopped.setResultJson(objectMapper.writeValueAsString(
+        when(payloadRepository.findResultJson(5L)).thenReturn(Optional.of(objectMapper.writeValueAsString(
                 new SolveResult(IEnumSolverStatus.Types.STOPPED_FEASIBLE,
                         new PlanningSolution(List.of(), List.of(), List.of(), List.of(), List.of(), 0.5),
-                        List.of(), null, null)));
+                        List.of(), null, null))));
         owns(stopped);
 
         SolveResult result = service.getResult(TENANT, 5L);
@@ -344,7 +393,7 @@ class PlanJobServiceTest {
                         List.of(), Map.of()),
                 metrics);
         PlanJob job = job(5L, TENANT, IEnumJobStatusCode.Types.SUCCEEDED);
-        job.setResultJson(objectMapper.writeValueAsString(result));
+        when(payloadRepository.findResultJson(5L)).thenReturn(Optional.of(objectMapper.writeValueAsString(result)));
         owns(job);
         return job;
     }
@@ -416,8 +465,8 @@ class PlanJobServiceTest {
     @Test
     void exportOfAResultWithoutSolutionGivesHeaderOnlySections() throws Exception {
         PlanJob job = job(5L, TENANT, IEnumJobStatusCode.Types.FAILED);
-        job.setResultJson(objectMapper.writeValueAsString(
-                new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(), null, null)));
+        when(payloadRepository.findResultJson(5L)).thenReturn(Optional.of(objectMapper.writeValueAsString(
+                new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(), null, null))));
         owns(job);
 
         for (String section : PlanJobService.CSV_SECTIONS) {
@@ -447,17 +496,18 @@ class PlanJobServiceTest {
         owns(job(5L, TENANT, IEnumJobStatusCode.Types.SOLVING));
 
         assertThrows(ConflictException.class, () -> service.updateRequest(TENANT, 5L, request(null)));
-        verify(repository, never()).updateCreatedRequest(any(), any());
+        verify(payloadRepository, never()).updateRequest(any(), anyInt(), any());
     }
 
     @Test
     void updateRequestReplacesTheRequestOfACreatedJob() {
         PlanJob created = job(5L, TENANT, IEnumJobStatusCode.Types.CREATED);
         owns(created);
-        when(repository.updateCreatedRequest(eq(5L), anyString())).thenReturn(1);
+        when(payloadRepository.updateRequest(eq(5L), anyInt(), anyString())).thenReturn(1);
 
         assertSame(created, service.updateRequest(TENANT, 5L, request(null)));
         verify(planningService).compile(eq(5L), any(PlanningRequest.class), isNull());
+        verify(payloadRepository).updateRequest(eq(5L), eq(30), anyString());
     }
 
     @Test
@@ -481,6 +531,7 @@ class PlanJobServiceTest {
 
         verify(repository).stopIfProcessing(5L);
         verify(repository).cancelIfRunning(5L);
+        verify(terminalEventPublisher).publish(5L);
     }
 
     @Test

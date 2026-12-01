@@ -6,7 +6,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class JobWorkerShutdownTest {
@@ -24,7 +24,7 @@ class JobWorkerShutdownTest {
 
         assertTrue(registry.isShuttingDown());
         assertTrue(registration.token().isCancellationRequested());
-        verify(jobRepository).releaseClaim(jobId, JobWorkerShutdown.RELEASE_MESSAGE);
+        verify(jobRepository).releaseClaim(eq(jobId), anyString(), eq(JobWorkerShutdown.RELEASE_MESSAGE));
     }
 
     @Test
@@ -38,7 +38,7 @@ class JobWorkerShutdownTest {
 
         shutdown.stop();
 
-        verify(jobRepository, never()).releaseClaim(any(), any());
+        verify(jobRepository, never()).releaseClaim(any(), anyString(), any());
     }
 
     @Test

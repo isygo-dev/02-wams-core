@@ -24,6 +24,12 @@ public interface SchemaColumnConstantName extends ComSchemaColumnConstantName {
     String C_RESULT_JSON = "result_json";
     String C_REQUEST_JSON = "request_json";
     String C_DIAGNOSTICS_JSON = "diagnostics_json";
+    String C_RESULT_STATUS = "result_status";
+    String C_OBJECTIVE = "objective";
+    String C_ATTEMPT = "attempt";
+    String C_WORKER_ID = "worker_id";
+    String C_LEASE_UNTIL = "lease_until";
+    String C_MAX_TIME_SECONDS = "max_time_seconds";
     String C_BUCKET_START = "bucket_start";
     String C_EVENT_TIME = "event_time";
     String C_EVENT_ID = "event_id";

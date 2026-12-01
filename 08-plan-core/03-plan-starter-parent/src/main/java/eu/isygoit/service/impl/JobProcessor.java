@@ -2,6 +2,7 @@ package eu.isygoit.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PreDestroy;
 import eu.isygoit.async.kafka.PlanLogKafkaProducer;
 import eu.isygoit.dto.data.LogBucket;
 import eu.isygoit.dto.data.LogEntry;
@@ -17,13 +18,18 @@ import eu.isygoit.exception.InfeasibleException;
 import eu.isygoit.exception.InvalidRequestException;
 import eu.isygoit.exception.SolverBusyException;
 import eu.isygoit.repository.PlanJobRepository;
+import eu.isygoit.repository.PlanJobPayloadRepository;
 import eu.isygoit.repository.PlanJobStatusView;
 import eu.isygoit.service.impl.planning.PlanStageMetrics;
 import eu.isygoit.service.impl.planning.PlanningService;
 import eu.isygoit.solver.SolveListener;
 import eu.isygoit.solver.SolveProgress;
+import eu.isygoit.solver.SolverCancellationToken;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,6 +41,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 
 /**
@@ -60,11 +71,19 @@ public class JobProcessor {
     static final long PROGRESS_MIN_INTERVAL_NANOS = 1_000_000_000L;
     private final PlanningService planningService;
     private final PlanJobRepository jobRepository;
+    private final PlanJobPayloadRepository jobPayloadRepository;
     private final PlanLogKafkaProducer logProducer;
     private final ObjectMapper objectMapper;
     private final JobCancellationRegistry cancellationRegistry;
     private final TransactionTemplate transactionTemplate;
     private final PlanStageMetrics planStageMetrics;
+    private final JobProgressRegistry progressRegistry;
+    private final PlanJobTerminalEventPublisher terminalEventPublisher;
+    private final WorkerIdentity workerIdentity;
+    private final int leaseSeconds;
+    private final int hardTimeoutGraceSeconds;
+    private final ScheduledExecutorService watchdogExecutor = Executors.newScheduledThreadPool(
+            2, new DaemonThreadFactory());
 
     /**
      * Creates the processor.
@@ -72,18 +91,63 @@ public class JobProcessor {
     public JobProcessor(
             PlanningService planningService,
             PlanJobRepository jobRepository,
+            PlanJobPayloadRepository jobPayloadRepository,
             PlanLogKafkaProducer logProducer,
             ObjectMapper objectMapper,
             JobCancellationRegistry cancellationRegistry,
             PlatformTransactionManager transactionManager,
-            PlanStageMetrics planStageMetrics) {
+            PlanStageMetrics planStageMetrics,
+            JobProgressRegistry progressRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher) {
+        this(planningService, jobRepository, jobPayloadRepository, logProducer, objectMapper, cancellationRegistry,
+                transactionManager, planStageMetrics, progressRegistry, terminalEventPublisher, new WorkerIdentity(),
+                60, 60);
+    }
+
+    @Autowired
+    public JobProcessor(
+            PlanningService planningService,
+            PlanJobRepository jobRepository,
+            PlanJobPayloadRepository jobPayloadRepository,
+            PlanLogKafkaProducer logProducer,
+            ObjectMapper objectMapper,
+            JobCancellationRegistry cancellationRegistry,
+            PlatformTransactionManager transactionManager,
+            PlanStageMetrics planStageMetrics,
+            JobProgressRegistry progressRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher,
+            WorkerIdentity workerIdentity,
+            @Value("${app.plan.execution.lease-seconds:60}") int leaseSeconds,
+            @Value("${app.plan.execution.hard-timeout-grace-seconds:60}") int hardTimeoutGraceSeconds) {
+        if (leaseSeconds < 1) {
+            throw new IllegalArgumentException("worker lease must be at least one second");
+        }
+        if (hardTimeoutGraceSeconds < 0) {
+            throw new IllegalArgumentException("hard timeout grace must not be negative");
+        }
         this.planningService = planningService;
         this.jobRepository = jobRepository;
+        this.jobPayloadRepository = jobPayloadRepository;
         this.logProducer = logProducer;
         this.objectMapper = objectMapper;
         this.cancellationRegistry = cancellationRegistry;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.planStageMetrics = planStageMetrics;
+        this.progressRegistry = progressRegistry;
+        this.terminalEventPublisher = terminalEventPublisher;
+        this.workerIdentity = workerIdentity;
+        this.leaseSeconds = leaseSeconds;
+        this.hardTimeoutGraceSeconds = hardTimeoutGraceSeconds;
+    }
+
+    @PreDestroy
+    void stopWatchdogExecutor() {
+        watchdogExecutor.shutdownNow();
+    }
+
+    private static Double objective(SolveResult result) {
+        return result.metrics() == null || result.metrics().search() == null
+                ? null : result.metrics().search().objective();
     }
 
     /**
@@ -111,6 +175,17 @@ public class JobProcessor {
      * @param jobId the database id of the plan job
      */
     public void process(Long jobId) {
+        processInternal(jobId, null, null);
+    }
+
+    /**
+     * Processes a queue message carrying the attempt and tenant captured at dispatch time.
+     */
+    public void process(Long jobId, int messageAttempt, String messageTenant) {
+        processInternal(jobId, messageAttempt, messageTenant);
+    }
+
+    private void processInternal(Long jobId, Integer messageAttempt, String messageTenant) {
         if (cancellationRegistry.isShuttingDown()) {
             // Leave the job CREATED: the dispatch recovery sweep of a live instance re-publishes it.
             log.info("Not starting planning job {}: instance is shutting down", jobId);
@@ -120,11 +195,27 @@ public class JobProcessor {
         if (current == null || isTerminal(current.getStatus())) {
             return;
         }
+        if (messageTenant != null && !messageTenant.equals(current.getTenant())) {
+            log.warn("Ignoring planning job {} message for tenant {}; persisted tenant is {}",
+                    jobId, messageTenant, current.getTenant());
+            return;
+        }
+        if (messageAttempt != null && messageAttempt.intValue() != current.getAttempt()) {
+            log.info("Ignoring stale or unexpected planning job {} message attempt {}; persisted attempt is {}",
+                    jobId, messageAttempt, current.getAttempt());
+            return;
+        }
         String tenant = current.getTenant();
         String engine = current.getEngine();
+        withDiagnosticContext(jobId, tenant, () -> processClaimed(jobId, current, tenant, engine));
+    }
+
+    private void processClaimed(Long jobId, PlanJobStatusView current, String tenant, String engine) {
+        String ownerId = workerIdentity.id();
 
         Instant startedAt = Instant.now();
-        if (!update(() -> jobRepository.claimForProcessing(jobId, startedAt))) {
+        if (!update(() -> jobRepository.claimForProcessing(
+                jobId, startedAt, ownerId, leaseSeconds, current.getAttempt()))) {
             return;
         }
         try (JobCancellationRegistry.Registration registration = cancellationRegistry.register(jobId)) {
@@ -138,29 +229,39 @@ public class JobProcessor {
             if (request == null) {
                 String message = "The stored planning request is missing or unreadable";
                 long persistStartedNanos = System.nanoTime();
-                if (update(() -> jobRepository.failIfNotTerminal(jobId, "REQUEST_UNAVAILABLE", message))) {
+                if (update(() -> jobRepository.failIfNotTerminal(
+                        jobId, ownerId, "REQUEST_UNAVAILABLE", message))) {
+                    terminalEventPublisher.publish(jobId);
                     logTerminalMetrics(jobId, tenant, engine, "FAILED", current.getSubmittedAt(), startedAt,
                             elapsedNanosMillis(persistStartedNanos));
                 }
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR, "LOAD", message, elapsedMillis(startedAt));
                 return;
             }
-            if (!update(() -> jobRepository.markSolving(jobId, "Solving"))) {
-                finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
+            if (!update(() -> jobRepository.markSolving(jobId, ownerId, "Solving"))) {
+                finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
 
             SolveResult result;
             ProgressLogger progress = new ProgressLogger(jobId, tenant, engine);
+            int maxTimeSeconds = request.solverOptions() == null
+                    ? SolverOptions.DEFAULT_MAX_TIME_SECONDS : request.solverOptions().maxTimeSeconds();
+            ScheduledFuture<?> hardTimeout = watchdogExecutor.schedule(
+                    () -> enforceHardTimeout(jobId, ownerId, tenant, engine, current.getSubmittedAt(), startedAt,
+                            registration.token()),
+                    (long) maxTimeSeconds + hardTimeoutGraceSeconds, TimeUnit.SECONDS);
             try {
                 result = planningService.solve(jobId, request, registration.token(), progress);
             } catch (InfeasibleException exception) {
                 String diagnostics = serialize(exception.diagnostics());
                 long persistStartedNanos = System.nanoTime();
-                if (!update(() -> jobRepository.markInfeasibleIfSolving(jobId, exception.getMessage(), diagnostics))) {
-                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
+                if (!update(() -> jobPayloadRepository.completeInfeasible(
+                        jobId, ownerId, exception.getMessage(), diagnostics))) {
+                    finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                terminalEventPublisher.publish(jobId);
                 logTerminalMetrics(jobId, tenant, engine, "INFEASIBLE", current.getSubmittedAt(), startedAt,
                         elapsedNanosMillis(persistStartedNanos));
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.WARN,
@@ -168,10 +269,12 @@ public class JobProcessor {
                 return;
             } catch (InvalidRequestException exception) {
                 long persistStartedNanos = System.nanoTime();
-                if (!update(() -> jobRepository.markFailedIfSolving(jobId, exception.code(), exception.getMessage()))) {
-                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
+                if (!update(() -> jobRepository.markFailedIfSolving(
+                        jobId, ownerId, exception.code(), exception.getMessage()))) {
+                    finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                terminalEventPublisher.publish(jobId);
                 logTerminalMetrics(jobId, tenant, engine, "FAILED", current.getSubmittedAt(), startedAt,
                         elapsedNanosMillis(persistStartedNanos));
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR,
@@ -179,33 +282,37 @@ public class JobProcessor {
                 return;
             } catch (SolverBusyException exception) {
                 log.info("Solver busy for planning job {}: {}", jobId, exception.getMessage());
-                releaseForRedispatch(jobId, "Solver busy; the job will be dispatched again", tenant, engine,
+                releaseForRedispatch(current, "Solver busy; the job will be dispatched again", tenant, engine,
                         current.getSubmittedAt(), startedAt);
                 return;
             } catch (RuntimeException exception) {
                 if (cancellationRegistry.isShuttingDown()) {
-                    releaseForRedispatch(jobId, "Released on instance shutdown; the job will be dispatched again",
+                    releaseForRedispatch(current, "Released on instance shutdown; the job will be dispatched again",
                             tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
                 log.error("Unexpected solver failure for planning job {}", jobId, exception);
                 String message = "Planning job failed unexpectedly";
                 long persistStartedNanos = System.nanoTime();
-                if (!update(() -> jobRepository.markFailedIfSolving(jobId, "JOB_PROCESSING_FAILED", message))) {
-                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
+                if (!update(() -> jobRepository.markFailedIfSolving(
+                        jobId, ownerId, "JOB_PROCESSING_FAILED", message))) {
+                    finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                terminalEventPublisher.publish(jobId);
                 logTerminalMetrics(jobId, tenant, engine, "FAILED", current.getSubmittedAt(), startedAt,
                         elapsedNanosMillis(persistStartedNanos));
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR,
                         "SOLVE", message, elapsedMillis(startedAt));
                 return;
+            } finally {
+                hardTimeout.cancel(false);
             }
 
             if (cancellationRegistry.isShuttingDown() && registration.token().isCancellationRequested()) {
                 // Interrupted by the shutdown: the (possibly partial) result is discarded and the job is
                 // given back so another instance solves it from scratch.
-                releaseForRedispatch(jobId, "Released on instance shutdown; the job will be dispatched again",
+                releaseForRedispatch(current, "Released on instance shutdown; the job will be dispatched again",
                         tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
@@ -219,12 +326,15 @@ public class JobProcessor {
                 String stoppedJson = serialize(result);
                 String stoppedStatus = result.status().name();
                 Instant stoppedAt = Instant.now();
-                if (!update(() -> jobRepository.completeStoppedWithResult(
-                        jobId, stoppedJson, stoppedAt, stoppedStatus, persistStartedAt))) {
+                Double stoppedObjective = objective(result);
+                if (!update(() -> jobPayloadRepository.completeStoppedWithResult(
+                        jobId, ownerId, stoppedJson, stoppedStatus, stoppedObjective, stoppedAt, stoppedStatus,
+                        persistStartedAt))) {
                     // The stop was already completed meanwhile (expired STOPPING sweep): same fallback as every path.
-                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
+                    finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                terminalEventPublisher.publish(jobId);
                 long persistMillis = elapsedNanosMillis(persistStartedNanos);
                 result = withPersistMetric(result, persistMillis);
                 planStageMetrics.recordStage("persist", engine, persistMillis);
@@ -244,11 +354,14 @@ public class JobProcessor {
             String resultJson = serialize(result);
             String resultStatus = result.status().name();
             Instant finishedAt = Instant.now();
-            if (!update(() -> jobRepository.completeSolving(
-                    jobId, finalStatus.name(), resultJson, finishedAt, errorCode, resultStatus, persistStartedAt))) {
-                finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
+            Double resultObjective = objective(result);
+            if (!update(() -> jobPayloadRepository.completeResult(
+                    jobId, ownerId, finalStatus.name(), resultJson, resultStatus, resultObjective, finishedAt,
+                    errorCode, resultStatus, persistStartedAt))) {
+                finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
+            terminalEventPublisher.publish(jobId);
             long persistMillis = elapsedNanosMillis(persistStartedNanos);
             result = withPersistMetric(result, persistMillis);
             planStageMetrics.recordStage("persist", engine, persistMillis);
@@ -258,8 +371,33 @@ public class JobProcessor {
         }
     }
 
+    private void withDiagnosticContext(Long jobId, String tenant, Runnable task) {
+        String previousTenant = MDC.get("tenant");
+        String previousJobId = MDC.get("jobId");
+        if (tenant == null) {
+            MDC.remove("tenant");
+        } else {
+            MDC.put("tenant", tenant);
+        }
+        MDC.put("jobId", String.valueOf(jobId));
+        try {
+            task.run();
+        } finally {
+            restoreMdc("tenant", previousTenant);
+            restoreMdc("jobId", previousJobId);
+        }
+    }
+
+    private void restoreMdc(String key, String previousValue) {
+        if (previousValue == null) {
+            MDC.remove(key);
+        } else {
+            MDC.put(key, previousValue);
+        }
+    }
+
     private PlanningRequest loadRequest(Long jobId) {
-        String json = jobRepository.findRequestJson(jobId);
+        String json = jobPayloadRepository.findRequestJson(jobId).orElse(null);
         if (json == null) {
             return null;
         }
@@ -280,22 +418,53 @@ public class JobProcessor {
         return Boolean.TRUE.equals(changed);
     }
 
+    private void enforceHardTimeout(
+            Long jobId,
+            String ownerId,
+            String tenant,
+            String engine,
+            Instant submittedAt,
+            Instant startedAt,
+            SolverCancellationToken token) {
+        String message = "Solver exceeded the hard timeout";
+        long persistStartedNanos = System.nanoTime();
+        try {
+            boolean failed = update(
+                    () -> jobRepository.markFailedIfSolving(jobId, ownerId, "SOLVER_OVERRUN", message));
+            token.cancel();
+            if (failed) {
+                terminalEventPublisher.publish(jobId);
+                logTerminalMetrics(jobId, tenant, engine, "FAILED", submittedAt, startedAt,
+                        elapsedNanosMillis(persistStartedNanos));
+                log.error("SOLVER_OVERRUN for planning job {} after maxTimeSeconds plus {}s grace",
+                        jobId, hardTimeoutGraceSeconds);
+            }
+        } finally {
+            token.cancel();
+        }
+    }
+
     /**
      * Gives the claim back (NORMALIZING/SOLVING -> CREATED, dispatch attempts unchanged). When the state moved on
      * meanwhile (a user stop), the regular stop completion applies.
      */
-    private void releaseForRedispatch(Long jobId, String message, String tenant, String engine,
+    private void releaseForRedispatch(PlanJobStatusView job, String message, String tenant, String engine,
                                       Instant submittedAt, Instant startedAt) {
-        if (update(() -> jobRepository.releaseClaim(jobId, message))) {
+        Long jobId = job.getId();
+        if (update(() -> jobRepository.releaseClaim(jobId, workerIdentity.id(), message))) {
             log.info("Released the claim of planning job {}: {}", jobId, message);
             return;
         }
-        finishStopOrThrow(jobId, tenant, engine, submittedAt, startedAt);
+        finishStopOrThrow(job, tenant, engine, submittedAt, startedAt);
     }
 
-    private void finishStopOrThrow(Long jobId, String tenant, String engine, Instant submittedAt, Instant startedAt) {
+    private void finishStopOrThrow(
+            PlanJobStatusView job, String tenant, String engine, Instant submittedAt, Instant startedAt) {
+        Long jobId = job.getId();
         long persistStartedNanos = System.nanoTime();
-        if (update(() -> jobRepository.completeStopped(jobId))) {
+        String ownerId = workerIdentity.id();
+        if (update(() -> jobRepository.completeStopped(jobId, ownerId))) {
+            terminalEventPublisher.publish(jobId);
             logTerminalMetrics(jobId, tenant, engine, "CANCELLED", submittedAt, startedAt,
                     elapsedNanosMillis(persistStartedNanos));
             return;
@@ -304,6 +473,11 @@ public class JobProcessor {
                 .orElseThrow(() -> new IllegalStateException(
                         "Planning job disappeared while processing: " + jobId));
         if (isTerminal(current.getStatus())) {
+            return;
+        }
+        if (!ownerId.equals(current.getWorkerId()) || !jobRepository.ownsActiveLease(jobId, ownerId)) {
+            log.warn("Worker {} lost ownership of planning job {}; dropping its result",
+                    ownerId, jobId);
             return;
         }
         throw new IllegalStateException(
@@ -411,6 +585,15 @@ public class JobProcessor {
                 || status == IEnumJobStatusCode.Types.CANCELLED;
     }
 
+    private static final class DaemonThreadFactory implements ThreadFactory {
+        @Override
+        public Thread newThread(Runnable task) {
+            Thread thread = new Thread(task, "plan-job-hard-timeout");
+            thread.setDaemon(true);
+            return thread;
+        }
+    }
+
     /**
      * Throttled progress publisher handed to the engine: at most one {@code PROGRESS} INFO entry per
      * {@link #PROGRESS_MIN_INTERVAL_NANOS}, every event is remembered so the final log line can carry the last
@@ -437,6 +620,7 @@ public class JobProcessor {
                 return;
             }
             latest = progress;
+            progressRegistry.update(jobId, progress);
             try {
                 long now = System.nanoTime();
                 synchronized (this) {

@@ -28,12 +28,12 @@ import java.util.Collection;
  * an objective or a contributor is therefore "add a {@code @Component}": this class is never edited. A duplicate or
  * blank type fails the application start (the registries fail fast with a message naming both classes).
  * <p>
- * Also binds the configuration properties {@link PlanLimitsProperties} ({@code app.plan.limits.*}) and
- * {@link CpSatProperties} ({@code app.plan.cpsat.*}); both carry safe defaults so the service starts without any
- * configuration. Thread-safety: the beans are immutable singletons.
+ * Also binds the planning limits, Kafka sizing ({@link PlanKafkaProperties}), and CP-SAT configuration properties.
+ * The properties carry safe defaults so the service starts without any configuration. Thread-safety: the beans are
+ * immutable singletons.
  */
 @Configuration
-@EnableConfigurationProperties({PlanLimitsProperties.class, CpSatProperties.class})
+@EnableConfigurationProperties({PlanLimitsProperties.class, PlanKafkaProperties.class, CpSatProperties.class})
 public class PlanningEngineConfiguration {
 
     /**

@@ -9,8 +9,7 @@ import lombok.experimental.SuperBuilder;
 /**
  * Planning job full representation: the minimal fields plus the typed request, result and diagnostics.
  * <p>
- * Mirrors {@link eu.isygoit.model.PlanJob} (the entity stores the three payloads as jsonb strings; the mapper
- * converts them).
+ * Payload fields are populated only by explicit payload reads; ordinary job lookups remain lightweight.
  */
 @Data
 @SuperBuilder

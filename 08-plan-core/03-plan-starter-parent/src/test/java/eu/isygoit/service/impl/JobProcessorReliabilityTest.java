@@ -14,6 +14,7 @@ import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.exception.InfeasibleException;
 import eu.isygoit.exception.SolverBusyException;
 import eu.isygoit.repository.PlanJobRepository;
+import eu.isygoit.repository.PlanJobPayloadRepository;
 import eu.isygoit.repository.PlanJobStatusView;
 import eu.isygoit.service.impl.planning.PlanStageMetrics;
 import eu.isygoit.service.impl.planning.PlanningService;
@@ -39,12 +40,15 @@ class JobProcessorReliabilityTest {
 
     private final PlanningService planningService = mock(PlanningService.class);
     private final PlanJobRepository jobRepository = mock(PlanJobRepository.class);
+    private final PlanJobPayloadRepository payloadRepository = mock(PlanJobPayloadRepository.class);
     private final PlanLogKafkaProducer logProducer = mock(PlanLogKafkaProducer.class);
+    private final PlanJobTerminalEventPublisher terminalEventPublisher = mock(PlanJobTerminalEventPublisher.class);
     private final JobCancellationRegistry cancellationRegistry = new JobCancellationRegistry();
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final JobProcessor jobProcessor = new JobProcessor(
-            planningService, jobRepository, logProducer, objectMapper, cancellationRegistry,
-            mock(PlatformTransactionManager.class), mock(PlanStageMetrics.class));
+            planningService, jobRepository, payloadRepository, logProducer, objectMapper, cancellationRegistry,
+            mock(PlatformTransactionManager.class), mock(PlanStageMetrics.class), new JobProgressRegistry(),
+            terminalEventPublisher);
 
     private static SolveResult stoppedResult() {
         return new SolveResult(IEnumSolverStatus.Types.STOPPED_FEASIBLE,
@@ -59,19 +63,20 @@ class JobProcessorReliabilityTest {
         when(view.getEngine()).thenReturn("cp_sat");
         when(view.getStatus()).thenReturn(IEnumJobStatusCode.Types.CREATED);
         when(jobRepository.findStatusViewById(JOB_ID)).thenReturn(Optional.of(view));
-        when(jobRepository.findRequestJson(JOB_ID)).thenReturn(objectMapper.writeValueAsString(request()));
+        when(payloadRepository.findRequestJson(JOB_ID)).thenReturn(Optional.of(objectMapper.writeValueAsString(request())));
     }
 
     @Test
     void doesNotProcessJobWhenAnotherWorkerOwnsTheClaim() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(0);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(0);
 
         jobProcessor.process(JOB_ID);
 
         verify(planningService, never()).solve(any(Long.class), any(), any(SolverCancellationToken.class), any(SolveListener.class));
-        verify(jobRepository, never()).markSolving(any(), any());
-        verify(jobRepository, never()).markFailedIfSolving(any(), any(), any());
+        verify(jobRepository, never()).markSolving(any(), anyString(), any());
+        verify(jobRepository, never()).markFailedIfSolving(any(), anyString(), any(), any());
     }
 
     @Test
@@ -83,34 +88,57 @@ class JobProcessorReliabilityTest {
         when(jobRepository.findStatusViewById(7L)).thenReturn(Optional.of(done));
         jobProcessor.process(7L);
 
-        verify(jobRepository, never()).claimForProcessing(any(), any());
+        verify(jobRepository, never()).claimForProcessing(any(), any(), anyString(), anyInt(), anyInt());
+    }
+
+    @Test
+    void ignoresMessagesFromAnOlderRunAttempt() throws Exception {
+        jobIsCreated();
+
+        jobProcessor.process(JOB_ID, 1, "test-tenant");
+
+        verify(jobRepository, never()).claimForProcessing(any(), any(), anyString(), anyInt(), anyInt());
+        verify(planningService, never()).solve(any(Long.class), any(), any(), any());
+    }
+
+    @Test
+    void ignoresMessagesForAnotherTenant() throws Exception {
+        jobIsCreated();
+
+        jobProcessor.process(JOB_ID, 0, "other-tenant");
+
+        verify(jobRepository, never()).claimForProcessing(any(), any(), anyString(), anyInt(), anyInt());
+        verify(planningService, never()).solve(any(Long.class), any(), any(), any());
     }
 
     @Test
     void completesStopRequestBeforeStartingTheSolver() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(1);
-        when(jobRepository.markSolving(eq(JOB_ID), any())).thenReturn(0);
-        when(jobRepository.completeStopped(JOB_ID)).thenReturn(1);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.markSolving(eq(JOB_ID), anyString(), any())).thenReturn(0);
+        when(jobRepository.completeStopped(eq(JOB_ID), anyString())).thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
         verify(planningService, never()).solve(any(Long.class), any(), any(SolverCancellationToken.class), any(SolveListener.class));
-        verify(jobRepository).completeStopped(JOB_ID);
+        verify(jobRepository).completeStopped(eq(JOB_ID), anyString());
     }
 
     @Test
     void marksUnexpectedSolverFailureAsTerminalJobFailure() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(1);
-        when(jobRepository.markSolving(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.markSolving(eq(JOB_ID), anyString(), any())).thenReturn(1);
         doThrow(new IllegalStateException("solver crashed"))
                 .when(planningService).solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class), any(SolveListener.class));
-        when(jobRepository.markFailedIfSolving(eq(JOB_ID), eq("JOB_PROCESSING_FAILED"), any())).thenReturn(1);
+        when(jobRepository.markFailedIfSolving(
+                eq(JOB_ID), anyString(), eq("JOB_PROCESSING_FAILED"), any())).thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).markFailedIfSolving(JOB_ID, "JOB_PROCESSING_FAILED",
+        verify(jobRepository).markFailedIfSolving(eq(JOB_ID), anyString(), eq("JOB_PROCESSING_FAILED"),
                 "Planning job failed unexpectedly");
         verify(logProducer).publish(org.mockito.ArgumentMatchers.argThat(
                 (LogEntry entry) -> JOB_ID.equals(entry.jobId()) && "test-tenant".equals(entry.tenant())));
@@ -119,16 +147,17 @@ class JobProcessorReliabilityTest {
     @Test
     void solverBusyReleasesTheClaimInsteadOfFailingTheJob() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(1);
-        when(jobRepository.markSolving(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.markSolving(eq(JOB_ID), anyString(), any())).thenReturn(1);
         doThrow(new SolverBusyException(2, 30))
                 .when(planningService).solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class), any(SolveListener.class));
-        when(jobRepository.releaseClaim(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.releaseClaim(eq(JOB_ID), anyString(), any())).thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).releaseClaim(eq(JOB_ID), any());
-        verify(jobRepository, never()).markFailedIfSolving(any(), any(), any());
+        verify(jobRepository).releaseClaim(eq(JOB_ID), anyString(), any());
+        verify(jobRepository, never()).markFailedIfSolving(any(), anyString(), any(), any());
     }
 
     @Test
@@ -137,15 +166,16 @@ class JobProcessorReliabilityTest {
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository, never()).claimForProcessing(any(), any());
+        verify(jobRepository, never()).claimForProcessing(any(), any(), anyString(), anyInt(), anyInt());
     }
 
     @Test
     void solveInterruptedByShutdownIsReleasedNotCompleted() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(1);
-        when(jobRepository.markSolving(eq(JOB_ID), any())).thenReturn(1);
-        when(jobRepository.releaseClaim(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.markSolving(eq(JOB_ID), anyString(), any())).thenReturn(1);
+        when(jobRepository.releaseClaim(eq(JOB_ID), anyString(), any())).thenReturn(1);
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class)))
                 .thenAnswer(invocation -> {
@@ -156,26 +186,29 @@ class JobProcessorReliabilityTest {
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).releaseClaim(eq(JOB_ID), any());
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
+        verify(jobRepository).releaseClaim(eq(JOB_ID), anyString(), any());
+        verify(payloadRepository, never()).completeResult(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void successfulSolvePersistsTheResultAndPublishesALog() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(1);
-        when(jobRepository.markSolving(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.markSolving(eq(JOB_ID), anyString(), any())).thenReturn(1);
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class)))
                 .thenReturn(new SolveResult(IEnumSolverStatus.Types.OPTIMAL, null, List.of(), null, null));
-        when(jobRepository.completeSolving(
-                eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("OPTIMAL"), any()))
+        when(payloadRepository.completeResult(
+                eq(JOB_ID), anyString(), eq("SUCCEEDED"), any(), eq("OPTIMAL"), any(), any(),
+                any(), eq("OPTIMAL"), any()))
                 .thenReturn(1);
-
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(),
+        verify(payloadRepository).completeResult(eq(JOB_ID), anyString(), eq("SUCCEEDED"), any(), eq("OPTIMAL"), any(),
                 any(Instant.class), org.mockito.ArgumentMatchers.isNull(), eq("OPTIMAL"), any(Instant.class));
+        verify(terminalEventPublisher).publish(JOB_ID);
         verify(logProducer).publish(any(LogEntry.class));
     }
 
@@ -184,18 +217,20 @@ class JobProcessorReliabilityTest {
         jobIsSolving();
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class))).thenReturn(stoppedResult());
-        when(jobRepository.completeStoppedWithResult(
-                eq(JOB_ID), any(), any(Instant.class), eq("STOPPED_FEASIBLE"), any()))
+        when(payloadRepository.completeStoppedWithResult(
+                eq(JOB_ID), anyString(), any(), eq("STOPPED_FEASIBLE"), any(), any(Instant.class),
+                eq("STOPPED_FEASIBLE"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
-        verify(jobRepository).completeStoppedWithResult(eq(JOB_ID), json.capture(),
-                any(Instant.class), eq("STOPPED_FEASIBLE"), any(Instant.class));
+        verify(payloadRepository).completeStoppedWithResult(eq(JOB_ID), anyString(), json.capture(),
+                eq("STOPPED_FEASIBLE"), any(), any(Instant.class), eq("STOPPED_FEASIBLE"), any(Instant.class));
         assertTrue(json.getValue().contains("STOPPED_FEASIBLE"), "the incumbent result is what is stored");
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
-        verify(jobRepository, never()).completeStopped(any());
+        verify(payloadRepository, never()).completeResult(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(jobRepository, never()).completeStopped(any(), anyString());
         verify(logProducer).publish(any(LogEntry.class));
     }
 
@@ -204,20 +239,21 @@ class JobProcessorReliabilityTest {
         jobIsSolving();
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class))).thenReturn(stoppedResult());
-        when(jobRepository.completeStoppedWithResult(
-                eq(JOB_ID), any(), any(Instant.class), any(), any())).thenReturn(0);
-        when(jobRepository.completeStopped(JOB_ID)).thenReturn(1);
+        when(payloadRepository.completeStoppedWithResult(
+                eq(JOB_ID), anyString(), any(), any(), any(), any(Instant.class), any(), any())).thenReturn(0);
+        when(jobRepository.completeStopped(eq(JOB_ID), anyString())).thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeStopped(JOB_ID);
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
+        verify(jobRepository).completeStopped(eq(JOB_ID), anyString());
+        verify(payloadRepository, never()).completeResult(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void stoppedFeasibleInterruptedByShutdownIsReleasedNotPersisted() throws Exception {
         jobIsSolving();
-        when(jobRepository.releaseClaim(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.releaseClaim(eq(JOB_ID), anyString(), any())).thenReturn(1);
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class))).thenAnswer(invocation -> {
             cancellationRegistry.beginShutdown();
@@ -227,8 +263,9 @@ class JobProcessorReliabilityTest {
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).releaseClaim(eq(JOB_ID), any());
-        verify(jobRepository, never()).completeStoppedWithResult(any(), any(), any(), any(), any());
+        verify(jobRepository).releaseClaim(eq(JOB_ID), anyString(), any());
+        verify(payloadRepository, never()).completeStoppedWithResult(
+                any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -237,15 +274,17 @@ class JobProcessorReliabilityTest {
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class)))
                 .thenReturn(new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(), null, null));
-        when(jobRepository.completeSolving(
-                eq(JOB_ID), eq("FAILED"), any(), any(), eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any()))
+        when(payloadRepository.completeResult(
+                eq(JOB_ID), anyString(), eq("FAILED"), any(), eq("UNKNOWN"), any(), any(),
+                eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeSolving(eq(JOB_ID), eq("FAILED"), any(),
+        verify(payloadRepository).completeResult(eq(JOB_ID), anyString(), eq("FAILED"), any(), eq("UNKNOWN"), any(),
                 any(Instant.class), eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any(Instant.class));
-        verify(jobRepository, never()).completeStoppedWithResult(any(), any(), any(), any(), any());
+        verify(payloadRepository, never()).completeStoppedWithResult(
+                any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -254,14 +293,16 @@ class JobProcessorReliabilityTest {
         doThrow(new InfeasibleException(new Diagnostics("No feasible plan", List.of(), null, List.of(), null)))
                 .when(planningService).solve(eq(JOB_ID), any(PlanningRequest.class),
                         any(SolverCancellationToken.class), any(SolveListener.class));
-        when(jobRepository.markInfeasibleIfSolving(eq(JOB_ID), any(), any())).thenReturn(1);
+        when(payloadRepository.completeInfeasible(eq(JOB_ID), anyString(), any(), any())).thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
         ArgumentCaptor<String> diagnostics = ArgumentCaptor.forClass(String.class);
-        verify(jobRepository).markInfeasibleIfSolving(eq(JOB_ID), eq("No feasible plan"), diagnostics.capture());
+        verify(payloadRepository).completeInfeasible(
+                eq(JOB_ID), anyString(), eq("No feasible plan"), diagnostics.capture());
         assertTrue(diagnostics.getValue().contains("No feasible plan"));
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
+        verify(payloadRepository, never()).completeResult(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -275,8 +316,9 @@ class JobProcessorReliabilityTest {
             listener.onProgress(new SolveProgress(200, 2, 11.0, null, null, 0, "SEARCH"));
             return new SolveResult(IEnumSolverStatus.Types.OPTIMAL, null, List.of(), null, null);
         });
-        when(jobRepository.completeSolving(
-                eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("OPTIMAL"), any()))
+        when(payloadRepository.completeResult(
+                eq(JOB_ID), anyString(), eq("SUCCEEDED"), any(), eq("OPTIMAL"), any(), any(),
+                any(), eq("OPTIMAL"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
@@ -303,15 +345,16 @@ class JobProcessorReliabilityTest {
             listener.onProgress(new SolveProgress(100, 1, 12.0, 10.0, 0.1, 0, "SEARCH"));
             return new SolveResult(IEnumSolverStatus.Types.FEASIBLE, null, List.of(), null, null);
         });
-        when(jobRepository.completeSolving(
-                eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("FEASIBLE"), any()))
+        when(payloadRepository.completeResult(
+                eq(JOB_ID), anyString(), eq("SUCCEEDED"), any(), eq("FEASIBLE"), any(), any(),
+                any(), eq("FEASIBLE"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(),
+        verify(payloadRepository).completeResult(eq(JOB_ID), anyString(), eq("SUCCEEDED"), any(), eq("FEASIBLE"), any(),
                 any(Instant.class), any(), eq("FEASIBLE"), any(Instant.class));
-        verify(jobRepository, never()).markFailedIfSolving(any(), any(), any());
+        verify(jobRepository, never()).markFailedIfSolving(any(), anyString(), any(), any());
     }
 
     @Test
@@ -328,7 +371,8 @@ class JobProcessorReliabilityTest {
 
     private void jobIsSolving() throws Exception {
         jobIsCreated();
-        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class))).thenReturn(1);
-        when(jobRepository.markSolving(eq(JOB_ID), any())).thenReturn(1);
+        when(jobRepository.claimForProcessing(eq(JOB_ID), any(Instant.class), anyString(), anyInt(), anyInt()))
+                .thenReturn(1);
+        when(jobRepository.markSolving(eq(JOB_ID), anyString(), any())).thenReturn(1);
     }
 }

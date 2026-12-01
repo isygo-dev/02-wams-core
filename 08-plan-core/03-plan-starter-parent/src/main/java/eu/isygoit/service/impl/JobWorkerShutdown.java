@@ -2,6 +2,7 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.repository.PlanJobRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
@@ -19,9 +20,8 @@ import java.util.concurrent.TimeUnit;
  *   <li>waits up to {@code app.plan.execution.shutdown-wait-seconds} (keep it below
  *       {@code spring.lifecycle.timeout-per-shutdown-phase}) for the solves to return;</li>
  *   <li>the claims of jobs still running after the wait are released (NORMALIZING/SOLVING -> CREATED,
- *       {@code dispatched_at} cleared) so that another instance re-claims them through the dispatch recovery
- *       instead of waiting for the stale sweep. Claims carry no owner: only job ids registered on this very
- *       instance are released.</li>
+ *       {@code dispatched_at}, worker owner and lease cleared) so that another instance re-claims them through the
+ *       dispatch recovery instead of waiting for the stale sweep. Releases are conditional on this instance's owner id.
  * </ol>
  */
 @Component
@@ -33,6 +33,7 @@ public class JobWorkerShutdown implements SmartLifecycle {
     private final JobCancellationRegistry cancellationRegistry;
     private final PlanJobRepository jobRepository;
     private final TransactionTemplate transactionTemplate;
+    private final WorkerIdentity workerIdentity;
     private final int shutdownWaitSeconds;
     private volatile boolean running;
 
@@ -41,6 +42,16 @@ public class JobWorkerShutdown implements SmartLifecycle {
             PlanJobRepository jobRepository,
             PlatformTransactionManager transactionManager,
             @Value("${app.plan.execution.shutdown-wait-seconds:20}") int shutdownWaitSeconds) {
+        this(cancellationRegistry, jobRepository, transactionManager, shutdownWaitSeconds, new WorkerIdentity());
+    }
+
+    @Autowired
+    public JobWorkerShutdown(
+            JobCancellationRegistry cancellationRegistry,
+            PlanJobRepository jobRepository,
+            PlatformTransactionManager transactionManager,
+            @Value("${app.plan.execution.shutdown-wait-seconds:20}") int shutdownWaitSeconds,
+            WorkerIdentity workerIdentity) {
         if (shutdownWaitSeconds < 0) {
             throw new IllegalArgumentException("shutdown wait must not be negative");
         }
@@ -48,6 +59,7 @@ public class JobWorkerShutdown implements SmartLifecycle {
         this.jobRepository = jobRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.shutdownWaitSeconds = shutdownWaitSeconds;
+        this.workerIdentity = workerIdentity;
     }
 
     @Override
@@ -89,7 +101,7 @@ public class JobWorkerShutdown implements SmartLifecycle {
         for (Long jobId : cancellationRegistry.activeJobIds()) {
             try {
                 if (Boolean.TRUE.equals(transactionTemplate.execute(
-                        status -> jobRepository.releaseClaim(jobId, RELEASE_MESSAGE) > 0))) {
+                        status -> jobRepository.releaseClaim(jobId, workerIdentity.id(), RELEASE_MESSAGE) > 0))) {
                     log.info("Released the claim of planning job {} still running at shutdown", jobId);
                 }
             } catch (RuntimeException exception) {

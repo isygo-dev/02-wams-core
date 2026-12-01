@@ -19,7 +19,7 @@
         mark the job FAILED and commits the offset.
     -->
     <route id="plan-job-consumer" autoStartup="{{app.plan.execution.kafka-enabled:true}}">
-        <from uri="kafka:{{spring.kafka.topics.plan-jobs}}?groupId={{spring.kafka.consumer.group-id}}&amp;autoCommitEnable=false&amp;allowManualCommit=true&amp;consumersCount=1&amp;maxPollRecords=1&amp;maxPollIntervalMs={{app.plan.kafka.max-poll-interval-ms:900000}}&amp;breakOnFirstError=true&amp;autoOffsetReset=earliest"/>
+        <from uri="kafka:{{spring.kafka.topics.plan-jobs}}?groupId={{spring.kafka.consumer.group-id}}&amp;autoCommitEnable=false&amp;allowManualCommit=true&amp;consumersCount={{app.plan.kafka.consumers}}&amp;maxPollRecords=1&amp;maxPollIntervalMs={{app.plan.kafka.max-poll-interval-ms}}&amp;breakOnFirstError=true&amp;autoOffsetReset=earliest"/>
         <onException>
             <exception>com.fasterxml.jackson.core.JsonProcessingException</exception>
             <exception>eu.isygoit.async.camel.processor.PoisonMessageException</exception>

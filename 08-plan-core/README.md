@@ -55,6 +55,8 @@ reading only (see `IMPLEMENTATION_PLAN.md`).
 P0 audit and benchmark artifacts: `docs/audit/inventory.md`, `docs/audit/edyra-integration-flow.md`,
 `docs/audit/findings.md`, and `docs/optimization/benchmarks.md`. The `bench` host profile runs the synthetic corpus
 directly through `PlanningService`; its baseline remains unmeasured pending the owner-run build and execution.
+P3 §3.3.1 consumer sizing and §3.3.4 payload/status/event changes are implemented in source; they remain unverified
+until the modules are built and the service is exercised.
 
 ## Identity model
 
@@ -70,31 +72,36 @@ Every read and write is scoped to the tenant of the caller; a job of another ten
 ## Flow
 
 1. `POST /api/v1/private/plan/job/submit` validates the request against the configured limits, resolves the solver,
-   allocates the code and persists a `CREATED` job row with the request JSON, then returns `202 Accepted` with the
+   allocates the code and persists a `CREATED` job row plus its request in `plan_job_payload`, then returns `202 Accepted` with the
    `PlanJobDto` (`id`, `code`, `status`, ...). With `app.plan.execution.kafka-enabled=true` the job is dispatched
    to Kafka (see Messaging) and the Kafka consumer processes it sequentially. With the property set to `false`, a
    bounded in-process executor runs the same job processor without using Kafka for job dispatch.
 2. Clients poll `GET /{id}` until a terminal status (`SUCCEEDED`, `INFEASIBLE`, `FAILED`, `CANCELLED`), then fetch the
    persisted result with `GET /{id}/result`. The worker claims the job (`CREATED` to processing) so a duplicate delivery
-   never solves it twice, loads the persisted request by id, solves, and stores the terminal state and result. In Kafka
-   mode the offset is committed only after that. A recovery sweep redispatches `CREATED` jobs whose last dispatch is
-   older than `redispatch-grace-seconds` (at most `max-dispatch-attempts`, then `DISPATCH_FAILED`) and marks jobs
-   still in `NORMALIZING` or `SOLVING` as failed when the solver time limit plus
-   `app.plan.execution.stale-job-grace-seconds` (default 240 seconds) has elapsed. On shutdown the worker waits up to
-   `shutdown-wait-seconds` for the running solve.
+   never solves it twice, loads the    persisted request by id, solves, and stores the terminal state and result. A worker claim increments `attempt` and
+   carries a worker ID plus an expiring lease; heartbeats renew active leases, and terminal writes require the current
+   owner. Recovery requeues expired leases up to `max-run-attempts` (then `WORKER_LOST`). The legacy
+   `maxTimeSeconds + stale-job-grace-seconds` failure is retained only for processing rows without a lease. A hard
+   watchdog fails an overrun at `maxTimeSeconds + hard-timeout-grace-seconds`. In Kafka mode the offset is committed
+   only after processing returns. A separate recovery sweep redispatches `CREATED` jobs whose last dispatch is older
+   than `redispatch-grace-seconds` (at most `max-dispatch-attempts`, then `DISPATCH_FAILED`). On shutdown the worker
+   waits up to `shutdown-wait-seconds` for the running solve and releases only claims owned by this instance.
 3. Job logs are published best-effort and asynchronously to the plan-logs topic; a separate sequential Camel route
    writes them to Cassandra and commits only after the write succeeds.
-4. PostgreSQL is the single source of truth for status and result. There is no status cache: every read goes to the
-   database.
+4. PostgreSQL stores lifecycle metadata in `plan_job` and request/result/diagnostics in `plan_job_payload`.
+   `GET /{id}` omits those payloads unless `?include=request,result,diagnostics` is supplied.
+   `GET /{id}/status` reads lightweight lifecycle fields without loading payload JSON; its progress snapshot is
+   instance-local and may be absent when another instance ran the job.
 
 ### Messaging
 
 | Topic (`spring.kafka.topics.*`) | Key            | Body                               | Producer / consumer                                      |
 |---------------------------------|----------------|------------------------------------|----------------------------------------------------------|
-| `isygo.plan.jobs` (`plan-jobs`) | job id (UTF-8) | `{"jobId":123,"tenant":"acme"}`    | `PlanJobKafkaProducer` / `PlanJobKafkaConsumerProcessor` |
-| `isygo.plan.logs` (`plan-logs`) | job id         | JSON `LogEntry`                    | `PlanLogKafkaProducer` / `PlanLogKafkaConsumerProcessor` |
-| `isygo.plan.jobs.dlq`           | original key   | original payload + failure headers | `PlanJobDeadLetterProcessor`                             |
-| `isygo.plan.logs.dlq`           | original key   | original payload + failure headers | `PlanLogDeadLetterProcessor`                             |
+| `isygo.plan.jobs` (`plan-jobs`)       | job id (UTF-8) | `{"jobId":123,"tenant":"acme","attempt":0}` | `PlanJobKafkaProducer` / `PlanJobKafkaConsumerProcessor` |
+| `isygo.plan.jobs.events`              | job id (UTF-8) | JSON `PlanJobEvent` (no result body) | `PlanJobTerminalEventPublisher`                        |
+| `isygo.plan.logs` (`plan-logs`)       | job id         | JSON `LogEntry`                      | `PlanLogKafkaProducer` / `PlanLogKafkaConsumerProcessor` |
+| `isygo.plan.jobs.dlq`                 | original key   | original payload + failure headers   | `PlanJobDeadLetterProcessor`                             |
+| `isygo.plan.logs.dlq`                 | original key   | original payload + failure headers   | `PlanLogDeadLetterProcessor`                             |
 
 The job message is only a pointer: the planning request is never put on the wire, the worker loads the persisted
 request by `jobId`. The key is the job id so a job always lands on the same partition and the id can be recovered from
@@ -103,18 +110,26 @@ the key when the body is unreadable. Failures are redelivered with bounded expon
 (`camel/plan-job-camel-routes.xml`, `camel/plan-log-camel-routes.xml`, `camel/email-camel-routes.xml` in the host) are
 consumer routes only: producers are plain Spring beans extending the stack producer types, there are no publisher
 routes.
-The `plan-jobs` topic has one partition: jobs are processed strictly sequentially.
+The `plan-jobs` consumer count defaults to the effective concurrent-solve limit
+(`max(1, availableProcessors / max-workers)` when not explicitly configured). Set
+`app.plan.kafka.jobs-topic-partitions` to at least the consumer count per instance; the topic is created with eight
+partitions by default. Each partition remains sequential, while different partitions can run jobs concurrently. See
+[`docs/operations/configuration.md`](docs/operations/configuration.md) for sizing guidance and
+[`docs/operations/deployment.md`](docs/operations/deployment.md) before increasing partitions on an existing topic.
 
 ### Schema
 
-PostgreSQL schema `plan` (tables `plan_job`, `app_next_code`, ...) is created and updated by Hibernate
+PostgreSQL schema `plan` (tables `plan_job` including denormalized `max_time_seconds`, `plan_job_payload`,
+`plan_job_migration`, `app_next_code`, ...) is created and updated by Hibernate
 (`ddl-auto: update`; the schema itself by the Hikari `connection-init-sql`). Spring Data creates the Cassandra keyspace
 and the `plan_log_entries` table (`create-if-not-exists`). There are no SQL, CQL or Flyway scripts. `plan_job` has
 unique constraints on `(tenant, code)` and `(tenant, client_ref)`. The Cassandra log partition key is
 `(tenant, job_id, bucket_start)`; `event_time` and `event_id` are descending clustering columns. Six-hour buckets bound
 partition growth and tenant is required when reading logs. Log retention is 30 days, applied on every write as a
-Cassandra TTL (`InsertOptions`); log-range reads clamp to the retained window. A migration tool (Flyway) will be
-introduced before the first production deployment.
+Cassandra TTL (`InsertOptions`); log-range reads clamp to the retained window. `PlanJobPayloadMigration` copies legacy
+JSON columns into `plan_job_payload`, clears the old values, backfills `max_time_seconds`, and records completion in
+`plan_job_migration` so subsequent startups skip the table scans. A migration tool (Flyway) will be introduced before
+the first production deployment.
 
 ## Supported planning semantics
 
@@ -171,13 +186,13 @@ Compose builds `09-docker/core-plan.Dockerfile` with `02-wams-core` as build con
 plus `target/uploads` and `target/camel` produced by the host POM; glibc `eclipse-temurin:17-jre`
 base because the OR-Tools natives do not run on Alpine). It starts PostgreSQL (empty database `isygo_plan`; the schema
 `plan` and its tables are created by the application), a single-node KRaft Kafka with a one-shot `kafka-init`
-that creates `isygo.plan.jobs`, `isygo.plan.jobs.dlq`, `isygo.plan.logs` and `isygo.plan.logs.dlq`, and Cassandra
+that creates `isygo.plan.jobs`, `isygo.plan.jobs.events`, `isygo.plan.jobs.dlq`, `isygo.plan.logs` and `isygo.plan.logs.dlq`, and Cassandra
 (keyspace `isygoit` and tables created by the application). Data lives in named volumes (`docker compose down -v`
 resets it). The plan container waits for all dependencies to be healthy and exposes its own `/actuator/health`
 healthcheck.
 
-Configuration: there is no `local` profile file. The service reads `plan-service.yml`, which the Config server serves
-from `10-edyra/09-docker/config-files/plan-service.yml` (the host `application.yml` imports
+Configuration: there is no `local` profile file. The service reads `plan-service.yml`, maintained at `00-root/01-docker/config-files/plan-service.yml` and served
+by the Config server (the host `application.yml` imports
 `optional:configserver:...`). Compose does not run the config service: it mounts that file at
 `/config/plan-service.yml`, sets `SPRING_CONFIG_IMPORT=optional:file:/config/plan-service.yml`, disables the config
 client and overrides the connection settings (datasource, Kafka, Cassandra) through environment variables. To
@@ -188,7 +203,7 @@ file: the pilot infrastructure keys (`spring.hazelcast.config`, `spring.cache.jc
 sends mail through Kafka to MMS), `ddl-auto: update` with `connection-init-sql: CREATE SCHEMA IF NOT EXISTS plan`,
 Cassandra
 `schema-action: create-if-not-exists` with `create-keyspace: true`, the plan topics (`spring.kafka.topics.plan-jobs`,
-`plan-logs`, `plan-jobs-dlq`, `plan-logs-dlq`), `app.plan.kafka.*` (poll intervals, send timeout, retry/backoff),
+`plan-jobs-events`, `plan-logs`, `plan-jobs-dlq`, `plan-logs-dlq`), `app.plan.kafka.*` (poll intervals, send timeout, retry/backoff),
 `app.plan.execution.*` (`kafka-enabled` from `PLAN_KAFKA_ENABLED`, default `true`; `false` dispatches jobs to the
 in-process executor, the plan-log routes still use Kafka; recovery, redispatch, stop-poll and shutdown settings),
 `app.plan.limits.*` and `app.security.cors-allowed-origins`. The host `application-prod.yml` (profile `prod`) only

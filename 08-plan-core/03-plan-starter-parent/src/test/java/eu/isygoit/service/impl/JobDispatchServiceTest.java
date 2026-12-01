@@ -21,11 +21,11 @@ class JobDispatchServiceTest {
 
     @Test
     void kafkaModePublishesTheSmallJobMessage() {
-        PlanJob job = PlanJob.builder().id(5L).tenant("t1").build();
+        PlanJob job = PlanJob.builder().id(5L).tenant("t1").attempt(2).build();
 
         service(true).dispatch(job);
 
-        verify(producer).dispatch(new PlanJobMessage(5L, "t1"));
+        verify(producer).dispatch(new PlanJobMessage(5L, "t1", 2));
         verify(executor, never()).execute(any(Runnable.class));
     }
 
@@ -36,7 +36,7 @@ class JobDispatchServiceTest {
         org.mockito.ArgumentCaptor<Runnable> task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
         verify(executor).execute(task.capture());
         task.getValue().run();
-        verify(processor).process(5L);
+        verify(processor).process(5L, 0, "t1");
         verify(producer, never()).dispatch(any());
     }
 }

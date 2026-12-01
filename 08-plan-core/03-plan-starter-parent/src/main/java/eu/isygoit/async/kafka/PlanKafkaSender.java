@@ -38,11 +38,21 @@ public class PlanKafkaSender {
     public PlanKafkaSender(
             KafkaProperties kafkaProperties,
             PlanKafkaMetrics metrics,
-            @Value("${app.plan.kafka.max-block-ms:5000}") long maxBlockMs) {
+            @Value("${app.plan.kafka.max-block-ms:5000}") long maxBlockMs,
+            @Value("${app.plan.kafka.send-timeout-ms:15000}") long sendTimeoutMs,
+            @Value("${spring.kafka.producer.properties.delivery.timeout.ms:30000}") long deliveryTimeoutMs) {
+        if (deliveryTimeoutMs < sendTimeoutMs) {
+            throw new IllegalArgumentException(
+                    "Kafka delivery.timeout.ms must be at least app.plan.kafka.send-timeout-ms");
+        }
         this.metrics = metrics;
         Map<String, Object> props = kafkaProperties.buildProducerProperties(null);
         props.put("key.serializer", ByteArraySerializer.class);
         props.put("value.serializer", ByteArraySerializer.class);
+        props.putIfAbsent("acks", "all");
+        props.putIfAbsent("enable.idempotence", true);
+        props.putIfAbsent("max.in.flight.requests.per.connection", 5);
+        props.putIfAbsent("delivery.timeout.ms", deliveryTimeoutMs);
         props.putIfAbsent("max.block.ms", maxBlockMs);
         this.producerFactory = new DefaultKafkaProducerFactory<>(props);
         this.template = new KafkaTemplate<>(producerFactory);

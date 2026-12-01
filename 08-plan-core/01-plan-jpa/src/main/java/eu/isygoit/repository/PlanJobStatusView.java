@@ -30,4 +30,14 @@ public interface PlanJobStatusView {
     String getErrorCode();
 
     String getMessage();
+
+    String getResultStatus();
+
+    Double getObjective();
+
+    int getAttempt();
+
+    String getWorkerId();
+
+    Instant getLeaseUntil();
 }

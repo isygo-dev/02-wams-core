@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.isygoit.async.kafka.PlanDeadLetterProducer;
 import eu.isygoit.repository.PlanJobRepository;
+import eu.isygoit.service.impl.PlanJobTerminalEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -12,7 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Dead-letter handler of the plan-job consumer route. After the dead-letter publish it tries to move the job (when its
  * id can be read from the {@code PlanJobMessage} body or the record key) to FAILED through
- * {@link PlanJobRepository#failIfNotTerminal(Long, String, String)} so a client does not poll a job that will never
+ * {@link PlanJobRepository#failIfNotTerminal(Long, String, String, String)} so a client does not poll a job that will never
  * run. The update runs in its own transaction (the repository query is a modifying one) and the post-processing step
  * never throws.
  */
@@ -24,17 +25,20 @@ public class PlanJobDeadLetterProcessor extends AbstractPlanDeadLetterProcessor 
     private final PlanJobRepository jobRepository;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final PlanJobTerminalEventPublisher terminalEventPublisher;
 
     public PlanJobDeadLetterProcessor(
             PlanDeadLetterProducer deadLetterProducer,
             PlanJobRepository jobRepository,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
+            PlanJobTerminalEventPublisher terminalEventPublisher,
             @Value("${spring.kafka.topics.plan-jobs-dlq:isygo.plan.jobs.dlq}") String deadLetterTopic) {
         super(deadLetterProducer, deadLetterTopic, false);
         this.jobRepository = jobRepository;
         this.objectMapper = objectMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.terminalEventPublisher = terminalEventPublisher;
     }
 
     @Override
@@ -50,8 +54,10 @@ public class PlanJobDeadLetterProcessor extends AbstractPlanDeadLetterProcessor 
                 : "The planning job could not be processed after retries";
         try {
             Integer updated = transactionTemplate.execute(
-                    status -> jobRepository.failIfNotTerminal(jobId, code, message));
-            if (updated == null || updated <= 0) {
+                    status -> jobRepository.failIfNotTerminal(jobId, null, code, message));
+            if (updated != null && updated > 0) {
+                terminalEventPublisher.publish(jobId);
+            } else {
                 log.warn("Dead-lettered plan job {} was not marked FAILED (already terminal or missing); "
                         + "no state change", jobId);
             }

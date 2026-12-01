@@ -19,7 +19,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 /**
- * A planning job: one submitted {@code PlanningRequest} and its lifecycle (status, timings, result, diagnostics).
+ * A planning job lifecycle. Large request, result and diagnostics payloads are stored in {@link PlanJobPayload}.
  * <p>
  * Scoped per tenant. Primary key is a surrogate {@code Long} from {@code plan_job_sequence}; the business
  * {@code code} is unique per tenant; the optional {@code clientRef} is the client-chosen idempotency reference
@@ -47,7 +47,9 @@ import java.time.Instant;
                         columnList = SchemaColumnConstantName.C_TENANT + ", " + SchemaColumnConstantName.C_SUBMITTED_AT + " DESC"),
                 @Index(name = SchemaIndexConstantName.IDX_PLAN_JOB_STATUS_DISPATCHED_SUBMITTED,
                         columnList = SchemaColumnConstantName.C_STATUS + ", " + SchemaColumnConstantName.C_DISPATCHED_AT
-                                + ", " + SchemaColumnConstantName.C_SUBMITTED_AT)
+                                + ", " + SchemaColumnConstantName.C_SUBMITTED_AT),
+                @Index(name = SchemaIndexConstantName.IDX_PLAN_JOB_STATUS_LEASE,
+                        columnList = SchemaColumnConstantName.C_STATUS + ", " + SchemaColumnConstantName.C_LEASE_UNTIL)
         })
 @ToString(callSuper = true)
 public class PlanJob extends AuditableEntity<Long>
@@ -119,17 +121,25 @@ public class PlanJob extends AuditableEntity<Long>
     @Column(name = SchemaColumnConstantName.C_MESSAGE, length = SchemaConstantSize.PLAN_MESSAGE)
     private String message;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", name = SchemaColumnConstantName.C_REQUEST_JSON)
-    private String requestJson;
+    @Column(name = SchemaColumnConstantName.C_RESULT_STATUS, length = SchemaConstantSize.PLAN_RESULT_STATUS)
+    private String resultStatus;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", name = SchemaColumnConstantName.C_RESULT_JSON)
-    private String resultJson;
+    @Column(name = SchemaColumnConstantName.C_OBJECTIVE)
+    private Double objective;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", name = SchemaColumnConstantName.C_DIAGNOSTICS_JSON)
-    private String diagnosticsJson;
+    @ColumnDefault("0")
+    @Column(name = SchemaColumnConstantName.C_ATTEMPT, nullable = false)
+    private int attempt;
+
+    @Column(name = SchemaColumnConstantName.C_WORKER_ID, length = SchemaConstantSize.PLAN_WORKER_ID)
+    private String workerId;
+
+    @Column(name = SchemaColumnConstantName.C_LEASE_UNTIL)
+    private Instant leaseUntil;
+
+    @ColumnDefault("30")
+    @Column(name = SchemaColumnConstantName.C_MAX_TIME_SECONDS, nullable = false)
+    private int maxTimeSeconds;
 
     @Version
     @Column(name = SchemaColumnConstantName.C_VERSION, nullable = false)

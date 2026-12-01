@@ -9,7 +9,9 @@ import eu.isygoit.com.rest.service.tenancy.CodeAssignableTenantService;
 import eu.isygoit.config.PlanLimitsProperties;
 import eu.isygoit.constants.TenantConstants;
 import eu.isygoit.dto.data.LogEntry;
+import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
+import eu.isygoit.dto.data.PlanJobStatusDto;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.dto.response.*;
@@ -22,6 +24,7 @@ import eu.isygoit.model.PlanJob;
 import eu.isygoit.model.schema.SchemaColumnConstantName;
 import eu.isygoit.remote.kms.KmsIncrementalKeyService;
 import eu.isygoit.repository.PlanJobRepository;
+import eu.isygoit.repository.PlanJobPayloadRepository;
 import eu.isygoit.repository.PlanJobStatusCount;
 import eu.isygoit.repository.PlanJobStatusView;
 import eu.isygoit.service.IPlanJobService;
@@ -44,6 +47,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
@@ -105,6 +110,9 @@ public class PlanJobService
     private final PlanLimitsProperties limits;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final PlanJobPayloadRepository payloadRepository;
+    private final JobProgressRegistry progressRegistry;
+    private final PlanJobTerminalEventPublisher terminalEventPublisher;
 
     /**
      * Creates the service.
@@ -119,7 +127,10 @@ public class PlanJobService
             SolverRegistry solverRegistry,
             PlanLimitsProperties limits,
             ObjectMapper objectMapper,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            PlanJobPayloadRepository payloadRepository,
+            JobProgressRegistry progressRegistry,
+            PlanJobTerminalEventPublisher terminalEventPublisher) {
         this.planningService = planningService;
         this.requestValidator = requestValidator;
         this.logService = logService;
@@ -130,6 +141,9 @@ public class PlanJobService
         this.limits = limits;
         this.objectMapper = objectMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.payloadRepository = payloadRepository;
+        this.progressRegistry = progressRegistry;
+        this.terminalEventPublisher = terminalEventPublisher;
     }
 
     // ------------------------------------------------------------------------------------------ submission
@@ -359,7 +373,8 @@ public class PlanJobService
                 ? SolverOptions.DEFAULT_ENGINE
                 : SolverRegistry.canonicalId(request.solverOptions().engine());
         Optional<Long> insertedId = repository().insertCreatedIfAbsent(
-                tenant, code, clientRef, engine, Instant.now(), "Job created", requestJson, AUDIT_ACTOR);
+                tenant, code, clientRef, engine, Instant.now(), "Job created", maxTimeSeconds(request),
+                requestJson, AUDIT_ACTOR);
         if (insertedId.isEmpty()) {
             // Lost the idempotency race on (tenant, clientRef): the winner's job is the answer.
             return repository().findByTenantAndClientRef(tenant, clientRef)
@@ -406,25 +421,86 @@ public class PlanJobService
 
     @Override
     @Transactional(readOnly = true)
-    public PlanningRequest getRequest(String tenant, Long id) {
+    public PlanJobStatusDto getStatus(String tenant, Long id) {
+        TenantScope.requireTenant(tenant);
+        PlanJobStatusView job = repository().findStatusViewById(id)
+                .filter(view -> tenant.equals(view.getTenant()))
+                .orElseThrow(() -> new JobNotFoundException(id));
+        boolean resultAvailable = job.getStatus() == IEnumJobStatusCode.Types.SUCCEEDED
+                || job.getStatus() == IEnumJobStatusCode.Types.INFEASIBLE
+                || (job.getStatus() == IEnumJobStatusCode.Types.CANCELLED
+                && job.getResultStatus() != null && payloadRepository.hasResultPayload(id));
+        return new PlanJobStatusDto(
+                job.getId(),
+                job.getCode(),
+                job.getStatus(),
+                job.getEngine(),
+                job.getSubmittedAt(),
+                job.getStartedAt(),
+                job.getCompletedAt(),
+                job.getErrorCode(),
+                job.getMessage(),
+                resultAvailable,
+                job.getResultStatus(),
+                job.getObjective(),
+                progressRegistry.get(id),
+                job.getAttempt());
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public void populatePayloads(String tenant, Long id, PlanJobDto dto, Set<String> includes) {
         PlanJob job = getOwned(tenant, id);
-        if (job.getRequestJson() == null) {
-            throw new JobNotFoundException(id);
+        if (includes.contains("request")) {
+            payloadRepository.findRequestJson(id)
+                    .ifPresent(json -> dto.setRequest(readValue(json, PlanningRequest.class, "request")));
         }
-        return readValue(job.getRequestJson(), PlanningRequest.class, "request");
+        if (includes.contains("result")) {
+            Optional<String> resultJson = payloadRepository.findResultJson(id);
+            if (resultJson.isPresent()) {
+                dto.setResult(readValue(resultJson.get(), SolveResult.class, "result"));
+            } else if (job.getStatus() == IEnumJobStatusCode.Types.INFEASIBLE) {
+                dto.setResult(new SolveResult(IEnumSolverStatus.Types.INFEASIBLE, null, List.of(),
+                        loadDiagnostics(id), null));
+            }
+        }
+        if (includes.contains("diagnostics")) {
+            Diagnostics diagnostics = loadDiagnostics(id);
+            dto.setDiagnostics(diagnostics);
+            if (includes.contains("result") && dto.getResult() != null
+                    && dto.getResult().diagnostics() == null && diagnostics != null) {
+                SolveResult result = dto.getResult();
+                dto.setResult(new SolveResult(result.status(), result.solution(), result.relaxations(),
+                        diagnostics, result.metrics()));
+            }
+        }
+    }
+
+    private Diagnostics loadDiagnostics(Long id) {
+        return payloadRepository.findDiagnosticsJson(id)
+                .map(json -> readValue(json, Diagnostics.class, "diagnostics"))
+                .orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PlanningRequest getRequest(String tenant, Long id) {
+        getOwned(tenant, id);
+        return payloadRepository.findRequestJson(id)
+                .map(json -> readValue(json, PlanningRequest.class, "request"))
+                .orElseThrow(() -> new JobNotFoundException(id));
     }
 
     @Override
     @Transactional(readOnly = true)
     public SolveResult getResult(String tenant, Long id) {
         PlanJob job = getOwned(tenant, id);
-        if (job.getResultJson() != null) {
-            return readValue(job.getResultJson(), SolveResult.class, "result");
+        Optional<String> resultJson = payloadRepository.findResultJson(id);
+        if (resultJson.isPresent()) {
+            return readValue(resultJson.get(), SolveResult.class, "result");
         }
         if (job.getStatus() == IEnumJobStatusCode.Types.INFEASIBLE) {
-            Diagnostics diagnostics = job.getDiagnosticsJson() == null
-                    ? null
-                    : readValue(job.getDiagnosticsJson(), Diagnostics.class, "diagnostics");
+            Diagnostics diagnostics = loadDiagnostics(id);
             return new SolveResult(IEnumSolverStatus.Types.INFEASIBLE, null, List.of(), diagnostics, null);
         }
         throw new JobNotFoundException(id);
@@ -486,7 +562,7 @@ public class PlanJobService
         }
         String requestJson = writeJson(request);
         requestValidator.validateRequestBytes(requestJson.getBytes(StandardCharsets.UTF_8).length);
-        if (repository().updateCreatedRequest(id, requestJson) < 1) {
+        if (payloadRepository.updateRequest(id, maxTimeSeconds(request), requestJson) < 1) {
             throw new ConflictException("The job is no longer CREATED: its request was not replaced");
         }
         return getOwned(tenant, id);
@@ -509,6 +585,20 @@ public class PlanJobService
             throw new ConflictException("Only a job that has not started can be cancelled (status: "
                     + job.getStatus() + ")");
         }
+        publishTerminalEventAfterCommit(id);
+    }
+
+    private void publishTerminalEventAfterCommit(Long jobId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            terminalEventPublisher.publish(jobId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                terminalEventPublisher.publish(jobId);
+            }
+        });
     }
 
     /**
@@ -739,6 +829,12 @@ public class PlanJobService
             throw new InvalidRequestException(
                     "REQUEST_NOT_SERIALIZABLE", "The value could not be serialized", exception);
         }
+    }
+
+    private static int maxTimeSeconds(PlanningRequest request) {
+        return request.solverOptions() == null
+                ? SolverOptions.DEFAULT_MAX_TIME_SECONDS
+                : request.solverOptions().maxTimeSeconds();
     }
 
     private <V> V readValue(String json, Class<V> type, String what) {

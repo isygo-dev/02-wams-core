@@ -4,6 +4,7 @@ import eu.isygoit.com.rest.api.IMappedCrudApi;
 import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.data.PlanJobDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
+import eu.isygoit.dto.data.PlanJobStatusDto;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.response.CapabilitiesDto;
 import eu.isygoit.dto.response.JobDashboardSummary;
@@ -33,6 +34,15 @@ import java.util.List;
  * Inherited creation ({@code POST ""}, {@code POST /batch}) is not the way to create a job: use {@code POST /submit}.
  */
 public interface PlanJobServiceApi extends IMappedCrudApi<Long, PlanJobMinDto, PlanJobDto> {
+
+    @Operation(summary = "Get lightweight planning job status",
+            description = "Returns lifecycle metadata, the latest progress available on this instance and result "
+                    + "availability without loading the request, result or diagnostics payload.")
+    @ApiResponse(responseCode = "200", description = "Job status",
+            content = @Content(schema = @Schema(implementation = PlanJobStatusDto.class)))
+    @ApiResponse(responseCode = "404", description = "Job not found", content = @Content)
+    @GetMapping(path = "/{id}/status", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanJobStatusDto> getStatus(@PathVariable(name = "id") Long id);
 
     @Operation(summary = "Submit a planning request",
             description = "Validates the request, stores a new job (status CREATED) and queues it for solving. "

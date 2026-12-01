@@ -24,7 +24,7 @@ class PlanKafkaConsumerProcessorsTest {
         new PlanJobKafkaConsumerProcessor(jobProcessor, objectMapper).process(fixtures.exchange);
 
         InOrder order = inOrder(jobProcessor, fixtures.manualCommit);
-        order.verify(jobProcessor).process(123L);
+        order.verify(jobProcessor).process(123L, 0, "acme");
         order.verify(fixtures.manualCommit).commit();
     }
 
@@ -35,7 +35,7 @@ class PlanKafkaConsumerProcessorsTest {
 
         new PlanJobKafkaConsumerProcessor(jobProcessor, objectMapper).process(fixtures.exchange);
 
-        verify(jobProcessor).process(5L);
+        verify(jobProcessor).process(5L, 0, null);
     }
 
     @Test
@@ -53,7 +53,7 @@ class PlanKafkaConsumerProcessorsTest {
     @Test
     void jobOffsetIsNotCommittedWhenProcessingFails() {
         JobProcessor jobProcessor = mock(JobProcessor.class);
-        doThrow(new IllegalStateException("db down")).when(jobProcessor).process(123L);
+        doThrow(new IllegalStateException("db down")).when(jobProcessor).process(123L, 0, null);
         ExchangeFixtures fixtures = new ExchangeFixtures("{\"jobId\":123}", null, null);
 
         assertThrows(IllegalStateException.class,

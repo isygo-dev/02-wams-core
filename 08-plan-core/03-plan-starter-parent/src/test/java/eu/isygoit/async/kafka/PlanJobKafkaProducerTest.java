@@ -30,12 +30,20 @@ class PlanJobKafkaProducerTest {
         when(sender.send(eq("plan.jobs"), anyString(), any(byte[].class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
 
-        producer.dispatch(new PlanJobMessage(123L, "acme"));
+        producer.dispatch(new PlanJobMessage(123L, "acme", 2));
 
         ArgumentCaptor<byte[]> body = ArgumentCaptor.forClass(byte[].class);
         verify(sender).send(eq("plan.jobs"), eq("123"), body.capture());
         PlanJobMessage sent = new ObjectMapper().readValue(body.getValue(), PlanJobMessage.class);
-        assertEquals(new PlanJobMessage(123L, "acme"), sent);
+        assertEquals(new PlanJobMessage(123L, "acme", 2), sent);
+    }
+
+    @Test
+    void oldMessagesWithoutAnAttemptRemainCompatible() throws Exception {
+        PlanJobMessage message = new ObjectMapper().readValue(
+                "{\"jobId\":123,\"tenant\":\"acme\"}", PlanJobMessage.class);
+
+        assertEquals(new PlanJobMessage(123L, "acme", 0), message);
     }
 
     @Test

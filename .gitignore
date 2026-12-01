@@ -2,6 +2,7 @@
 *.iml
 *.class
 *.jar
+hs_err_pid*.log
 **/target
 **/logs
 /target/

@@ -9,9 +9,9 @@ import org.mapstruct.NullValueCheckStrategy;
 /**
  * Mapper for {@link PlanJob} ↔ {@link PlanJobMinDto}.
  * <p>
- * Lightweight representation (lists, lookups, dashboard): the json columns ({@code requestJson}, {@code resultJson},
- * {@code diagnosticsJson}) are never read nor written. In the DTO → entity direction only the {@code id} is taken
- * (needed by the inherited batch delete); every other field is owned by the job lifecycle and ignored.
+ * Lightweight representation (lists, lookups, dashboard): payload data is never read nor written. In the DTO → entity
+ * direction only the {@code id} is taken (needed by the inherited batch delete); every other field is owned by the
+ * job lifecycle and ignored.
  */
 @Mapper(nullValueCheckStrategy = NullValueCheckStrategy.ALWAYS, componentModel = "spring")
 public interface PlanJobMinMapper extends EntityMapper<PlanJob, PlanJobMinDto> {
@@ -29,9 +29,10 @@ public interface PlanJobMinMapper extends EntityMapper<PlanJob, PlanJobMinDto> {
     @Mapping(target = "completedAt", ignore = true)
     @Mapping(target = "errorCode", ignore = true)
     @Mapping(target = "message", ignore = true)
-    @Mapping(target = "requestJson", ignore = true)
-    @Mapping(target = "resultJson", ignore = true)
-    @Mapping(target = "diagnosticsJson", ignore = true)
+    @Mapping(target = "resultStatus", ignore = true)
+    @Mapping(target = "objective", ignore = true)
+    @Mapping(target = "attempt", ignore = true)
+    @Mapping(target = "maxTimeSeconds", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "createDate", ignore = true)
     @Mapping(target = "createdBy", ignore = true)

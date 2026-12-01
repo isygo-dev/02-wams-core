@@ -53,17 +53,24 @@ public class JobDispatchService {
      * @throws RuntimeException when the broker or the local executor refuses the job
      */
     public void dispatch(PlanJob job) {
-        dispatch(job.getId(), job.getTenant());
+        dispatch(job.getId(), job.getTenant(), job.getAttempt());
     }
 
     /**
      * Dispatches a job by id (recovery sweep, which has no entity at hand).
      */
     public void dispatch(Long jobId, String tenant) {
+        dispatch(jobId, tenant, 0);
+    }
+
+    /**
+     * Dispatches a job with its persisted worker attempt marker.
+     */
+    public void dispatch(Long jobId, String tenant, int attempt) {
         if (kafkaEnabled) {
-            kafkaProducer.dispatch(new PlanJobMessage(jobId, tenant));
+            kafkaProducer.dispatch(new PlanJobMessage(jobId, tenant, attempt));
         } else {
-            planJobExecutor.execute(() -> jobProcessor.process(jobId));
+            planJobExecutor.execute(() -> jobProcessor.process(jobId, attempt, tenant));
         }
     }
 

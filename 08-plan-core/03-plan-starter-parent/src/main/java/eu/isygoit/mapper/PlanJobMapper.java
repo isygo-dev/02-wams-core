@@ -9,21 +9,19 @@ import org.mapstruct.NullValueCheckStrategy;
 /**
  * Mapper for {@link PlanJob} ↔ {@link PlanJobDto}.
  * <p>
- * The entity stores the request, the result and the diagnostics as jsonb strings; the DTO carries them typed. The
- * conversion is done by {@link PlanJobJsonConverter} (Spring-managed {@code ObjectMapper}, null-safe) through the
- * qualified mappings below.
+ * The full DTO carries typed payloads, which are loaded explicitly by the service only when requested. The entity
+ * stores lifecycle metadata only.
  * <p>
  * In the DTO → entity direction only the {@code id} is taken (needed by the inherited batch delete); every other
- * field (code, tenant, status, timestamps, json columns, audit, version) is owned by the job lifecycle and ignored.
+ * field is owned by the job lifecycle and ignored.
  */
-@Mapper(nullValueCheckStrategy = NullValueCheckStrategy.ALWAYS, componentModel = "spring",
-        uses = PlanJobJsonConverter.class)
+@Mapper(nullValueCheckStrategy = NullValueCheckStrategy.ALWAYS, componentModel = "spring")
 public interface PlanJobMapper extends EntityMapper<PlanJob, PlanJobDto> {
 
     @Override
-    @Mapping(target = "request", source = "requestJson", qualifiedByName = "requestFromJson")
-    @Mapping(target = "result", source = "resultJson", qualifiedByName = "resultFromJson")
-    @Mapping(target = "diagnostics", source = "diagnosticsJson", qualifiedByName = "diagnosticsFromJson")
+    @Mapping(target = "request", ignore = true)
+    @Mapping(target = "result", ignore = true)
+    @Mapping(target = "diagnostics", ignore = true)
     PlanJobDto entityToDto(PlanJob object);
 
     @Override
@@ -39,9 +37,10 @@ public interface PlanJobMapper extends EntityMapper<PlanJob, PlanJobDto> {
     @Mapping(target = "completedAt", ignore = true)
     @Mapping(target = "errorCode", ignore = true)
     @Mapping(target = "message", ignore = true)
-    @Mapping(target = "requestJson", ignore = true)
-    @Mapping(target = "resultJson", ignore = true)
-    @Mapping(target = "diagnosticsJson", ignore = true)
+    @Mapping(target = "resultStatus", ignore = true)
+    @Mapping(target = "objective", ignore = true)
+    @Mapping(target = "attempt", ignore = true)
+    @Mapping(target = "maxTimeSeconds", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "createDate", ignore = true)
     @Mapping(target = "createdBy", ignore = true)

@@ -2,6 +2,8 @@ package eu.isygoit.service;
 
 import eu.isygoit.com.rest.service.tenancy.ICrudTenantServiceOperations;
 import eu.isygoit.dto.data.LogEntry;
+import eu.isygoit.dto.data.PlanJobDto;
+import eu.isygoit.dto.data.PlanJobStatusDto;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.response.CapabilitiesDto;
 import eu.isygoit.dto.response.JobDashboardSummary;
@@ -12,6 +14,7 @@ import eu.isygoit.model.PlanJob;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Service of {@link PlanJob}: the stack tenant CRUD plus the planning specific operations.
@@ -40,6 +43,16 @@ public interface IPlanJobService extends ICrudTenantServiceOperations<Long, Plan
      * @throws eu.isygoit.exception.JobNotFoundException when missing or owned by another tenant
      */
     PlanJob getOwned(String tenant, Long id);
+
+    /**
+     * Lightweight lifecycle and progress snapshot; it never loads job payloads.
+     */
+    PlanJobStatusDto getStatus(String tenant, Long id);
+
+    /**
+     * Adds only the explicitly requested payloads to a lightweight job DTO.
+     */
+    void populatePayloads(String tenant, Long id, PlanJobDto dto, Set<String> includes);
 
     /**
      * The stored planning request of the job, whatever its status.

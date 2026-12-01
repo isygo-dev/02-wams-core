@@ -65,7 +65,9 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + "where " + SchemaColumnConstantName.C_ID + " in (select " + SchemaColumnConstantName.C_ID
             + " from " + SchemaTableConstantName.T_PLAN_JOB
             + " where " + SchemaColumnConstantName.C_STATUS + " = 'CREATED' "
-            + "and " + SchemaColumnConstantName.C_REQUEST_JSON + " is not null "
+            + "and exists (select 1 from " + SchemaTableConstantName.T_PLAN_JOB_PAYLOAD + " p where p."
+            + SchemaColumnConstantName.C_JOB_ID + " = " + SchemaTableConstantName.T_PLAN_JOB + "."
+            + SchemaColumnConstantName.C_ID + " and p." + SchemaColumnConstantName.C_REQUEST_JSON + " is not null) "
             + "and (" + SchemaColumnConstantName.C_DISPATCHED_AT + " is null or "
             + SchemaColumnConstantName.C_DISPATCHED_AT + " < :staleBefore) "
             + "and " + SchemaColumnConstantName.C_DISPATCH_ATTEMPTS + " < :maxAttempts "
@@ -95,6 +97,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'FAILED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_ERROR_CODE + " = " + PlanJobSql.ERROR_CODE_PARAM + ", "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
@@ -121,25 +125,35 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'CREATED', "
             + SchemaColumnConstantName.C_STARTED_AT + " = null, "
             + SchemaColumnConstantName.C_DISPATCHED_AT + " = null, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING')",
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
             nativeQuery = true)
-    int releaseClaim(@Param("jobId") Long jobId, @Param("message") String message);
+    int releaseClaim(@Param("jobId") Long jobId, @Param("workerId") String workerId, @Param("message") String message);
 
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'FAILED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_ERROR_CODE + " = " + PlanJobSql.ERROR_CODE_PARAM + ", "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " in ('CREATED', 'NORMALIZING', 'SOLVING', 'STOPPING')",
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('CREATED', 'NORMALIZING', 'SOLVING', 'STOPPING') "
+            + "and ((:workerId is null and " + SchemaColumnConstantName.C_WORKER_ID + " is null) or "
+            + "(" + SchemaColumnConstantName.C_WORKER_ID + " = :workerId and "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp))",
             nativeQuery = true)
     int failIfNotTerminal(
             @Param("jobId") Long jobId,
+            @Param("workerId") String workerId,
             @Param("errorCode") String errorCode,
             @Param("message") String message);
 
@@ -155,6 +169,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'CANCELLED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
@@ -172,39 +188,89 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Query("select j.status as status, count(j) as total from PlanJob j group by j.status")
     List<PlanJobStatusCount> countGroupedByStatus();
 
-    @Query(value = "select cast(" + SchemaColumnConstantName.C_REQUEST_JSON + " as text)"
-            + " from " + SchemaTableConstantName.T_PLAN_JOB
-            + " where " + SchemaColumnConstantName.C_STATUS + " = 'CREATED' "
-            + "and " + SchemaColumnConstantName.C_REQUEST_JSON + " is not null "
-            + "order by " + SchemaColumnConstantName.C_SUBMITTED_AT + " asc",
+    @Query(value = "select cast(p." + SchemaColumnConstantName.C_REQUEST_JSON + " as text)"
+            + " from " + SchemaTableConstantName.T_PLAN_JOB + " j join "
+            + SchemaTableConstantName.T_PLAN_JOB_PAYLOAD + " p on p." + SchemaColumnConstantName.C_JOB_ID
+            + " = j." + SchemaColumnConstantName.C_ID
+            + " where j." + SchemaColumnConstantName.C_STATUS + " = 'CREATED' "
+            + "and p." + SchemaColumnConstantName.C_REQUEST_JSON + " is not null "
+            + "order by j." + SchemaColumnConstantName.C_SUBMITTED_AT + " asc",
             nativeQuery = true)
     List<String> findCreatedRequestJson(Pageable pageable);
 
-    @Query(value = "select " + SchemaColumnConstantName.C_ID
-            + " from " + SchemaTableConstantName.T_PLAN_JOB
-            + " where " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
-            + "and " + SchemaColumnConstantName.C_STARTED_AT + " is not null "
-            + "and " + SchemaColumnConstantName.C_STARTED_AT + " < current_timestamp - ("
-            + "coalesce(cast(nullif("
-            + SchemaColumnConstantName.C_REQUEST_JSON + " -> 'solverOptions' ->> 'maxTimeSeconds', '') "
-            + "as integer), 30) + :graceSeconds) * interval '1 second' "
-            + "order by " + SchemaColumnConstantName.C_STARTED_AT + " asc",
+    @Query(value = "select j." + SchemaColumnConstantName.C_ID
+            + " from " + SchemaTableConstantName.T_PLAN_JOB + " j "
+            + " where j." + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
+            + "and j." + SchemaColumnConstantName.C_STARTED_AT + " is not null "
+            + "and j." + SchemaColumnConstantName.C_LEASE_UNTIL + " is null "
+            + "and j." + SchemaColumnConstantName.C_STARTED_AT + " < current_timestamp - ("
+            + "j." + SchemaColumnConstantName.C_MAX_TIME_SECONDS + " + :graceSeconds) * interval '1 second' "
+            + "order by j." + SchemaColumnConstantName.C_STARTED_AT + " asc",
             nativeQuery = true)
     List<Long> findExpiredProcessingJobIds(
             @Param("graceSeconds") int graceSeconds,
             Pageable pageable);
 
-    @Query(value = "select cast(" + SchemaColumnConstantName.C_REQUEST_JSON + " as text)"
+    @Query(value = "select " + SchemaColumnConstantName.C_ID
             + " from " + SchemaTableConstantName.T_PLAN_JOB
-            + " where " + SchemaColumnConstantName.C_ID + " = :jobId",
+            + " where " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " < current_timestamp "
+            + "order by " + SchemaColumnConstantName.C_LEASE_UNTIL + " asc "
+            + "limit :limit for update skip locked",
             nativeQuery = true)
-    String findRequestJson(@Param("jobId") Long jobId);
+    List<Long> findExpiredLeaseJobIds(@Param("limit") int limit);
 
-    @Query(value = "select coalesce("
-            + SchemaColumnConstantName.C_REQUEST_JSON + " ->> 'tenant', "
+    @Modifying(clearAutomatically = true)
+    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
+            + " set " + SchemaColumnConstantName.C_STATUS + " = case when "
+            + SchemaColumnConstantName.C_ATTEMPT + " < :maxAttempts then 'CREATED' else 'FAILED' end, "
+            + SchemaColumnConstantName.C_STARTED_AT + " = null, "
+            + SchemaColumnConstantName.C_DISPATCHED_AT + " = null, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
+            + SchemaColumnConstantName.C_COMPLETED_AT + " = case when "
+            + SchemaColumnConstantName.C_ATTEMPT + " < :maxAttempts then null else current_timestamp end, "
+            + SchemaColumnConstantName.C_ERROR_CODE + " = case when "
+            + SchemaColumnConstantName.C_ATTEMPT + " < :maxAttempts then null else 'WORKER_LOST' end, "
+            + SchemaColumnConstantName.C_MESSAGE + " = case when "
+            + SchemaColumnConstantName.C_ATTEMPT + " < :maxAttempts then 'Worker lease expired; job re-queued' "
+            + "else 'Worker lease expired after maximum run attempts' end, "
+            + PlanJobSql.SET_AUDIT_AND_VERSION
+            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " < current_timestamp",
+            nativeQuery = true)
+    int recoverExpiredLease(@Param("jobId") Long jobId, @Param("maxAttempts") int maxAttempts);
+
+    @Modifying(clearAutomatically = true)
+    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
+            + " set " + SchemaColumnConstantName.C_LEASE_UNTIL
+            + " = current_timestamp + (:leaseSeconds * interval '1 second') "
+            + "where " + SchemaColumnConstantName.C_ID + " in (:jobIds) "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING', 'STOPPING') "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
+            nativeQuery = true)
+    int heartbeat(
+            @Param("jobIds") List<Long> jobIds,
+            @Param("workerId") String workerId,
+            @Param("leaseSeconds") int leaseSeconds);
+
+    @Query(value = "select exists (select 1 from " + SchemaTableConstantName.T_PLAN_JOB
+            + " where " + SchemaColumnConstantName.C_ID + " = :jobId "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING', 'STOPPING') "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp)",
+            nativeQuery = true)
+    boolean ownsActiveLease(@Param("jobId") Long jobId, @Param("workerId") String workerId);
+
+    @Query(value = "select coalesce(p."
+            + SchemaColumnConstantName.C_REQUEST_JSON + " ->> 'tenant', j."
             + SchemaColumnConstantName.C_TENANT + ")"
-            + " from " + SchemaTableConstantName.T_PLAN_JOB
-            + " where " + SchemaColumnConstantName.C_ID + " = :jobId",
+            + " from " + SchemaTableConstantName.T_PLAN_JOB + " j left join "
+            + SchemaTableConstantName.T_PLAN_JOB_PAYLOAD + " p on p." + SchemaColumnConstantName.C_JOB_ID
+            + " = j." + SchemaColumnConstantName.C_ID
+            + " where j." + SchemaColumnConstantName.C_ID + " = :jobId",
             nativeQuery = true)
     Optional<String> findTenantByJobId(@Param("jobId") Long jobId);
 
@@ -215,7 +281,7 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
      *
      * @return the new job id, or empty when the (tenant, client_ref) pair already exists
      */
-    @Query(value = "insert into " + SchemaTableConstantName.T_PLAN_JOB
+    @Query(value = "with inserted as (insert into " + SchemaTableConstantName.T_PLAN_JOB
             + " (" + SchemaColumnConstantName.C_ID
             + ", " + SchemaColumnConstantName.C_TENANT
             + ", " + SchemaColumnConstantName.C_CODE
@@ -224,7 +290,7 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + ", " + SchemaColumnConstantName.C_STATUS
             + ", " + SchemaColumnConstantName.C_SUBMITTED_AT
             + ", " + SchemaColumnConstantName.C_MESSAGE
-            + ", " + SchemaColumnConstantName.C_REQUEST_JSON
+            + ", " + SchemaColumnConstantName.C_MAX_TIME_SECONDS
             + ", " + SchemaColumnConstantName.C_DISPATCH_ATTEMPTS
             + ", " + SchemaColumnConstantName.C_VERSION
             + ", " + SchemaColumnConstantName.C_CREATE_DATE
@@ -232,11 +298,15 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + ", " + SchemaColumnConstantName.C_UPDATE_DATE
             + ", " + SchemaColumnConstantName.C_UPDATED_BY + ") "
             + "values (nextval('" + PlanJob.SEQUENCE_NAME + "'), :tenant, :code, cast(:clientRef as text), cast(:engine as text), 'CREATED', "
-            + ":submittedAt, " + PlanJobSql.MESSAGE_PARAM + ", "
-            + "cast(:requestJson as jsonb), 0, 0, localtimestamp, :actor, localtimestamp, :actor) "
+            + ":submittedAt, " + PlanJobSql.MESSAGE_PARAM + ", :maxTimeSeconds, "
+            + "0, 0, localtimestamp, :actor, localtimestamp, :actor) "
             + "on conflict (" + SchemaColumnConstantName.C_TENANT + ", " + SchemaColumnConstantName.C_CLIENT_REF
             + ") do nothing "
-            + "returning " + SchemaColumnConstantName.C_ID,
+            + "returning " + SchemaColumnConstantName.C_ID + ") "
+            + "insert into " + SchemaTableConstantName.T_PLAN_JOB_PAYLOAD
+            + " (" + SchemaColumnConstantName.C_JOB_ID + ", " + SchemaColumnConstantName.C_REQUEST_JSON + ") "
+            + "select " + SchemaColumnConstantName.C_ID + ", cast(:requestJson as jsonb) from inserted where true "
+            + "returning " + SchemaColumnConstantName.C_JOB_ID,
             nativeQuery = true)
     Optional<Long> insertCreatedIfAbsent(
             @Param("tenant") String tenant,
@@ -245,6 +315,7 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             @Param("engine") String engine,
             @Param("submittedAt") Instant submittedAt,
             @Param("message") String message,
+            @Param("maxTimeSeconds") int maxTimeSeconds,
             @Param("requestJson") String requestJson,
             @Param("actor") String actor);
 
@@ -257,22 +328,22 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'NORMALIZING', "
             + SchemaColumnConstantName.C_STARTED_AT + " = :startedAt, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = :workerId, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL
+            + " = current_timestamp + (:leaseSeconds * interval '1 second'), "
+            + SchemaColumnConstantName.C_ATTEMPT + " = " + SchemaColumnConstantName.C_ATTEMPT + " + 1, "
             + SchemaColumnConstantName.C_MESSAGE + " = 'Normalizing request', "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'CREATED'",
+            + "and " + SchemaColumnConstantName.C_STATUS + " = 'CREATED' "
+            + "and " + SchemaColumnConstantName.C_ATTEMPT + " = :expectedAttempt",
             nativeQuery = true)
-    int claimForProcessing(@Param("jobId") Long jobId, @Param("startedAt") Instant startedAt);
-
-    @Modifying(clearAutomatically = true)
-    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
-            + " set " + SchemaColumnConstantName.C_REQUEST_JSON + " = cast(:requestJson as jsonb), "
-            + SchemaColumnConstantName.C_MESSAGE + " = 'Job updated', "
-            + PlanJobSql.SET_AUDIT_AND_VERSION
-            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'CREATED'",
-            nativeQuery = true)
-    int updateCreatedRequest(@Param("jobId") Long jobId, @Param("requestJson") String requestJson);
+    int claimForProcessing(
+            @Param("jobId") Long jobId,
+            @Param("startedAt") Instant startedAt,
+            @Param("workerId") String workerId,
+            @Param("leaseSeconds") int leaseSeconds,
+            @Param("expectedAttempt") int expectedAttempt);
 
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
@@ -280,44 +351,29 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'NORMALIZING'",
+            + "and " + SchemaColumnConstantName.C_STATUS + " = 'NORMALIZING' "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
             nativeQuery = true)
-    int markSolving(@Param("jobId") Long jobId, @Param("message") String message);
+    int markSolving(@Param("jobId") Long jobId, @Param("workerId") String workerId, @Param("message") String message);
 
     @Modifying(clearAutomatically = true)
-    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
-            + " set " + SchemaColumnConstantName.C_STATUS + " = :status, "
-            + SchemaColumnConstantName.C_RESULT_JSON + " = jsonb_set(cast(:resultJson as jsonb), "
-            + "'{metrics,stagesMillis,persist}', to_jsonb(greatest(0, "
-            + "cast(floor(extract(epoch from (clock_timestamp() - :persistStartedAt)) * 1000) as bigint))), true), "
-            + SchemaColumnConstantName.C_COMPLETED_AT + " = :finishedAt, "
-            + SchemaColumnConstantName.C_ERROR_CODE + " = " + PlanJobSql.ERROR_CODE_PARAM + ", "
-            + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
-            + PlanJobSql.SET_AUDIT_AND_VERSION
-            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'SOLVING'",
-            nativeQuery = true)
-    int completeSolving(
-            @Param("jobId") Long jobId,
-            @Param("status") String status,
-            @Param("resultJson") String resultJson,
-            @Param("finishedAt") Instant finishedAt,
-            @Param("errorCode") String errorCode,
-            @Param("message") String message,
-            @Param("persistStartedAt") Instant persistStartedAt);
-
-    @Modifying(clearAutomatically = true)
-    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
-            + " set " + SchemaColumnConstantName.C_STATUS + " = 'FAILED', "
+    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB + " j "
+            + "set " + SchemaColumnConstantName.C_STATUS + " = 'FAILED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_ERROR_CODE + " = " + PlanJobSql.ERROR_CODE_PARAM + ", "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'SOLVING'",
+            + "and " + SchemaColumnConstantName.C_STATUS + " = 'SOLVING' "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
             nativeQuery = true)
     int markFailedIfSolving(
             @Param("jobId") Long jobId,
+            @Param("workerId") String workerId,
             @Param("errorCode") String errorCode,
             @Param("message") String message);
 
@@ -325,16 +381,17 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'FAILED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_ERROR_CODE + " = " + PlanJobSql.ERROR_CODE_PARAM + ", "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
-            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
-            + "and " + SchemaColumnConstantName.C_STARTED_AT + " is not null "
-            + "and " + SchemaColumnConstantName.C_STARTED_AT + " < current_timestamp - ("
-            + "coalesce(cast(nullif("
-            + SchemaColumnConstantName.C_REQUEST_JSON + " -> 'solverOptions' ->> 'maxTimeSeconds', '') "
-            + "as integer), 30) + :graceSeconds) * interval '1 second'",
+            + "where j." + SchemaColumnConstantName.C_ID + " = :jobId "
+            + "and j." + SchemaColumnConstantName.C_STATUS + " in ('NORMALIZING', 'SOLVING') "
+            + "and j." + SchemaColumnConstantName.C_STARTED_AT + " is not null "
+            + "and j." + SchemaColumnConstantName.C_STARTED_AT + " < current_timestamp - ("
+            + "j." + SchemaColumnConstantName.C_MAX_TIME_SECONDS + " + :graceSeconds) * interval '1 second' "
+            + "and j." + SchemaColumnConstantName.C_LEASE_UNTIL + " is null",
             nativeQuery = true)
     int failExpiredProcessing(
             @Param("jobId") Long jobId,
@@ -344,24 +401,10 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
 
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
-            + " set " + SchemaColumnConstantName.C_STATUS + " = 'INFEASIBLE', "
-            + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
-            + SchemaColumnConstantName.C_ERROR_CODE + " = 'INFEASIBLE', "
-            + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
-            + SchemaColumnConstantName.C_DIAGNOSTICS_JSON + " = cast(:diagnostics as jsonb), "
-            + PlanJobSql.SET_AUDIT_AND_VERSION
-            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'SOLVING'",
-            nativeQuery = true)
-    int markInfeasibleIfSolving(
-            @Param("jobId") Long jobId,
-            @Param("message") String message,
-            @Param("diagnostics") String diagnostics);
-
-    @Modifying(clearAutomatically = true)
-    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'CANCELLED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_MESSAGE + " = 'Cancelled', "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
@@ -390,36 +433,21 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = 'CANCELLED', "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = current_timestamp, "
+            + SchemaColumnConstantName.C_WORKER_ID + " = null, "
+            + SchemaColumnConstantName.C_LEASE_UNTIL + " = null, "
             + SchemaColumnConstantName.C_MESSAGE + " = 'Cancelled', "
             + PlanJobSql.SET_AUDIT_AND_VERSION
             + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = 'STOPPING'",
+            + "and " + SchemaColumnConstantName.C_STATUS + " = 'STOPPING' "
+            + "and " + SchemaColumnConstantName.C_WORKER_ID + " = :workerId "
+            + "and " + SchemaColumnConstantName.C_LEASE_UNTIL + " > current_timestamp",
             nativeQuery = true)
-    int completeStopped(@Param("jobId") Long jobId);
+    int completeStopped(@Param("jobId") Long jobId, @Param("workerId") String workerId);
 
     /**
      * Finishes a stopped job (STOPPING -> CANCELLED) while keeping the best solution found before the stop
      * (solver status STOPPED_FEASIBLE): the incumbent result is stored in the result column.
      */
-    @Modifying(clearAutomatically = true)
-    @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
-            + " set " + SchemaColumnConstantName.C_STATUS + " = CANCELLED, "
-            + SchemaColumnConstantName.C_RESULT_JSON + " = jsonb_set(cast(:resultJson as jsonb), "
-            + "'{metrics,stagesMillis,persist}', to_jsonb(greatest(0, "
-            + "cast(floor(extract(epoch from (clock_timestamp() - :persistStartedAt)) * 1000) as bigint))), true), "
-            + SchemaColumnConstantName.C_COMPLETED_AT + " = :finishedAt, "
-            + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
-            + PlanJobSql.SET_AUDIT_AND_VERSION
-            + "where " + SchemaColumnConstantName.C_ID + " = :jobId "
-            + "and " + SchemaColumnConstantName.C_STATUS + " = STOPPING",
-            nativeQuery = true)
-    int completeStoppedWithResult(
-            @Param("jobId") Long jobId,
-            @Param("resultJson") String resultJson,
-            @Param("finishedAt") Instant finishedAt,
-            @Param("message") String message,
-            @Param("persistStartedAt") Instant persistStartedAt);
-
     @Modifying(clearAutomatically = true)
     @Query(value = "delete from " + SchemaTableConstantName.T_PLAN_JOB
             + " where " + SchemaColumnConstantName.C_ID + " = :jobId "

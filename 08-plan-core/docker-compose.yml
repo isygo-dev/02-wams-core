@@ -58,7 +58,7 @@ services:
       start_period: 20s
 
   # One-shot topic bootstrap (names = spring.kafka.topics.plan-jobs / plan-logs and their -dlq dead-letter topics).
-  # plan-jobs has a single partition: jobs are processed strictly sequentially.
+  # plan-jobs partitions must be at least the derived consumer count; the local default is eight.
   kafka-init:
     image: apache/kafka:3.9.0
     depends_on:
@@ -69,7 +69,8 @@ services:
       - |
         set -e
         T=/opt/kafka/bin/kafka-topics.sh
-        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic isygo.plan.jobs --partitions 1 --replication-factor 1
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic isygo.plan.jobs --partitions 8 --replication-factor 1
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic isygo.plan.jobs.events --partitions 8 --replication-factor 1
         $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic isygo.plan.jobs.dlq --partitions 1 --replication-factor 1
         $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic isygo.plan.logs --partitions 1 --replication-factor 1
         $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic isygo.plan.logs.dlq --partitions 1 --replication-factor 1

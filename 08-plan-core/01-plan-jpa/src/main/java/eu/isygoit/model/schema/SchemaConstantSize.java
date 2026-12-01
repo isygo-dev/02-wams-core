@@ -12,4 +12,6 @@ public interface SchemaConstantSize extends ComSchemaConstantSize {
     int PLAN_MESSAGE = 1000;
     int PLAN_CLIENT_REF = 128;
     int PLAN_ENGINE = 64;
+    int PLAN_RESULT_STATUS = 64;
+    int PLAN_WORKER_ID = 96;
 }

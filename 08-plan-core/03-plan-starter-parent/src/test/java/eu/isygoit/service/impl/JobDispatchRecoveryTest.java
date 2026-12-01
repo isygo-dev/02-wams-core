@@ -19,9 +19,11 @@ class JobDispatchRecoveryTest {
     private final PlanJobRepository jobRepository = mock(PlanJobRepository.class);
     private final JobDispatchService dispatchService = mock(JobDispatchService.class);
     private final JobCancellationRegistry registry = new JobCancellationRegistry();
+    private final PlanJobTerminalEventPublisher terminalEventPublisher =
+            mock(PlanJobTerminalEventPublisher.class);
 
     private JobDispatchRecovery recovery() {
-        return new JobDispatchRecovery(jobRepository, dispatchService, registry,
+        return new JobDispatchRecovery(jobRepository, dispatchService, registry, terminalEventPublisher,
                 mock(PlatformTransactionManager.class), 100, 60, 300, 5);
     }
 
@@ -35,9 +37,14 @@ class JobDispatchRecoveryTest {
     }
 
     private void jobExists(long id, String tenant) {
+        jobExists(id, tenant, 0);
+    }
+
+    private void jobExists(long id, String tenant, int attempt) {
         PlanJobStatusView view = mock(PlanJobStatusView.class);
         when(view.getId()).thenReturn(id);
         when(view.getTenant()).thenReturn(tenant);
+        when(view.getAttempt()).thenReturn(attempt);
         when(jobRepository.findStatusViewById(id)).thenReturn(Optional.of(view));
     }
 
@@ -51,7 +58,7 @@ class JobDispatchRecoveryTest {
         Instant before = Instant.now();
         recovery().recoverCreatedJobs();
 
-        verify(dispatchService).dispatch(7L, "t1");
+        verify(dispatchService).dispatch(7L, "t1", 0);
         org.mockito.ArgumentCaptor<Instant> now = org.mockito.ArgumentCaptor.forClass(Instant.class);
         org.mockito.ArgumentCaptor<Instant> stale = org.mockito.ArgumentCaptor.forClass(Instant.class);
         verify(jobRepository).claimForDispatch(now.capture(), stale.capture(), eq(5), eq(100));
@@ -66,7 +73,7 @@ class JobDispatchRecoveryTest {
 
         recovery().recoverCreatedJobs();
 
-        verify(dispatchService, never()).dispatch(any(Long.class), any());
+        verify(dispatchService, never()).dispatch(any(Long.class), any(), anyInt());
     }
 
     @Test
@@ -76,7 +83,7 @@ class JobDispatchRecoveryTest {
 
         recovery().recoverCreatedJobs();
 
-        verify(dispatchService, never()).dispatch(any(Long.class), any());
+        verify(dispatchService, never()).dispatch(any(Long.class), any(), anyInt());
         verify(jobRepository).releaseDispatchClaim(9L, false);
     }
 
@@ -85,7 +92,7 @@ class JobDispatchRecoveryTest {
         kafka(true);
         jobExists(7L, "t1");
         when(jobRepository.claimForDispatch(any(), any(), anyInt(), anyInt())).thenReturn(List.of(7L));
-        doThrow(new IllegalStateException("broker down")).when(dispatchService).dispatch(7L, "t1");
+        doThrow(new IllegalStateException("broker down")).when(dispatchService).dispatch(7L, "t1", 0);
 
         recovery().recoverCreatedJobs();
 
@@ -103,6 +110,7 @@ class JobDispatchRecoveryTest {
 
         verify(jobRepository).failExhaustedDispatch(
                 any(Instant.class), eq(5), eq("DISPATCH_FAILED"), anyString(), eq(100));
+        verify(terminalEventPublisher).publish(3L);
     }
 
     @Test
@@ -129,14 +137,14 @@ class JobDispatchRecoveryTest {
         jobExists(1L, "t1");
         jobExists(2L, "t1");
         when(jobRepository.claimForDispatch(any(), any(), anyInt(), anyInt())).thenReturn(List.of(1L, 2L));
-        doThrow(new TaskRejectedException("full")).when(dispatchService).dispatch(1L, "t1");
+        doThrow(new TaskRejectedException("full")).when(dispatchService).dispatch(1L, "t1", 0);
 
         recovery().recoverCreatedJobs();
 
         verify(jobRepository).releaseDispatchClaim(1L, true);
         verify(jobRepository).releaseDispatchClaim(2L, true);
         verify(jobRepository, never()).releaseDispatchClaim(any(), eq(false));
-        verify(dispatchService, never()).dispatch(2L, "t1");
+        verify(dispatchService, never()).dispatch(2L, "t1", 0);
     }
 
     @Test
@@ -153,6 +161,40 @@ class JobDispatchRecoveryTest {
         verify(jobRepository).failExpiredProcessing(
                 4L, 60, "JOB_PROCESSING_TIMEOUT",
                 "Processing exceeded the solver time limit plus the recovery grace period");
+        verify(terminalEventPublisher).publish(4L);
+    }
+
+    @Test
+    void expiredLeaseIsRequeuedBeforeTheLegacyStaleJobFallback() {
+        kafka(true);
+        jobExists(13L, "t1", 1);
+        when(jobRepository.findExpiredLeaseJobIds(100)).thenReturn(List.of(13L));
+        when(jobRepository.recoverExpiredLease(13L, 2)).thenReturn(1);
+        when(jobRepository.claimForDispatch(any(Instant.class), any(Instant.class), eq(5), eq(100)))
+                .thenReturn(List.of(13L));
+
+        recovery().recoverCreatedJobs();
+
+        verify(jobRepository).recoverExpiredLease(13L, 2);
+        verify(jobRepository).findExpiredProcessingJobIds(eq(60), any());
+        verify(dispatchService).dispatch(13L, "t1", 1);
+        verify(terminalEventPublisher, never()).publish(13L);
+    }
+
+    @Test
+    void exhaustedWorkerAttemptsFailTheJobAndPublishATerminalEvent() {
+        kafka(true);
+        PlanJobStatusView failed = mock(PlanJobStatusView.class);
+        when(failed.getId()).thenReturn(14L);
+        when(failed.getStatus()).thenReturn(eu.isygoit.enums.IEnumJobStatusCode.Types.FAILED);
+        when(jobRepository.findStatusViewById(14L)).thenReturn(Optional.of(failed));
+        when(jobRepository.findExpiredLeaseJobIds(100)).thenReturn(List.of(14L));
+        when(jobRepository.recoverExpiredLease(14L, 2)).thenReturn(1);
+
+        recovery().recoverCreatedJobs();
+
+        verify(terminalEventPublisher).publish(14L);
+        verify(dispatchService, never()).dispatch(14L, null, 0);
     }
 
     @Test
@@ -164,6 +206,7 @@ class JobDispatchRecoveryTest {
         recovery().recoverCreatedJobs();
 
         verify(jobRepository).cancelExpiredStopping(5L, 60, JobDispatchRecovery.STALE_STOP_MESSAGE);
+        verify(terminalEventPublisher).publish(5L);
     }
 
     @Test
