@@ -1,0 +1,15 @@
+spring:
+  main:
+    web-application-type: none
+  config:
+    import: optional:classpath:bench.yml
+  kafka:
+    listener:
+      auto-startup: false
+camel:
+  springboot:
+    auto-startup: false
+app:
+  plan:
+    execution:
+      kafka-enabled: false

@@ -1,6 +1,7 @@
 # isygoPlan - Phase 3: Engine v2 - Detailed Design Specification
 
-Status: DESIGN ONLY (no code changed, nothing compiled or run). Audience: the implementation agents of Phase 3.
+Status: IMPLEMENTED IN SOURCE; BUILD AND RUNTIME VERIFICATION PENDING. This design remains the reference for the
+engine-v2 contracts and work packages; it is not evidence that the implementation has compiled or run.
 Authority: `README.md` and `IMPLEMENTATION_PLAN.md` of this module (`Authority: Edyra Pilot` wins for conventions:
 package layout, DTO/mapper/service patterns, exception + i18n mechanism, tenant scoping). Phase 0/1 behaviours (limits,
 solve guard, cancellation token, STOPPING flow, job state machine, tenant scoping, Kafka/DLQ) are NOT touched except

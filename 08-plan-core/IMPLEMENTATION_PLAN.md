@@ -20,12 +20,12 @@ solver/engine, the job/log Kafka-Camel pipeline and the Cassandra log store. Por
 | 0     | Make it run (host jar, Docker/Compose, central config aligned to the pilot, ports)                                                                 | Done (written, unverified) |
 | 1     | Safety / reliability (limits, solve guard, retry/DLQ, dispatch claims, graceful shutdown, tenant scoping)                                          | Done (written, unverified) |
 | 2     | Architecture refactor to the pilot (packages, base classes, DTO/mapper/service/controller, job identity, REST API, messaging, UI, docs; waves 1-4) | Done (written, unverified) |
-| 3     | Engine v2                                                                                                                                          | Todo                       |
+| 3     | Engine v2                                                                                                                                          | Implemented in source; unverified |
 | 4     | UI                                                                                                                                                 | Todo                       |
-| 5     | Tests / operations                                                                                                                                 | Todo                       |
+| 5     | Tests / operations                                                                                                                                | Partial: observability source added; verification pending |
 
-Nothing compiled yet: first build pending. Phases 0 to 2 were written by reading and editing sources only; no build,
-test, Docker or smoke run has happened.
+Engine v2 is present in source. No build, host startup, Docker or end-to-end smoke run has been recorded; the first build
+and runtime verification remain pending.
 
 ## Scope and constraints
 

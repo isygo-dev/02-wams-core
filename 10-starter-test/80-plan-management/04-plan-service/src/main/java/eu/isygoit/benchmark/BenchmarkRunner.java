@@ -1,0 +1,249 @@
+package eu.isygoit.benchmark;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.SolverOptions;
+import eu.isygoit.dto.response.Metrics;
+import eu.isygoit.dto.response.ModelStats;
+import eu.isygoit.dto.response.SearchStats;
+import eu.isygoit.dto.response.SolveResult;
+import eu.isygoit.exception.InfeasibleException;
+import eu.isygoit.exception.InvalidRequestException;
+import eu.isygoit.solver.SolverCancellationToken;
+import eu.isygoit.service.impl.planning.PlanningService;
+import eu.isygoit.solver.cpsat.CpSatProperties;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.YamlMapFactoryBean;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.Resource;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Runs a reproducible, offline benchmark matrix without dispatching jobs through Kafka.
+ */
+@Component
+@Profile("bench")
+@Slf4j
+public class BenchmarkRunner implements ApplicationRunner {
+    private static final List<String> STAGES = List.of(
+            "queue_wait", "validate", "normalize", "verify", "index", "presolve_analysis", "guard_wait",
+            "model_build", "cp_presolve", "search", "extract", "post_validate", "persist");
+    private static final List<String> COLUMNS = List.of(
+            "file", "config", "repeat", "total_ms", "queue_wait_ms", "validate_ms", "normalize_ms", "verify_ms",
+            "index_ms", "presolve_analysis_ms", "guard_wait_ms", "model_build_ms", "cp_presolve_ms", "search_ms",
+            "extract_ms", "post_validate_ms", "persist_ms", "vars", "constraints", "intervals", "terms", "status",
+            "objective", "bound", "gap", "heap_mb");
+
+    private final ObjectMapper objectMapper;
+    private final PlanningService planningService;
+    private final CpSatProperties cpSatProperties;
+    private final Resource configuration;
+    private final String outputPath;
+    private final ConfigurableApplicationContext applicationContext;
+
+    public BenchmarkRunner(
+            ObjectMapper objectMapper,
+            PlanningService planningService,
+            CpSatProperties cpSatProperties,
+            @Value("classpath:bench.yml") Resource configuration,
+            @Value("${app.plan.benchmark.output:build/benchmarks.csv}") String outputPath,
+            ConfigurableApplicationContext applicationContext) {
+        this.objectMapper = objectMapper;
+        this.planningService = planningService;
+        this.cpSatProperties = cpSatProperties;
+        this.configuration = configuration;
+        this.outputPath = outputPath;
+        this.applicationContext = applicationContext;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) throws Exception {
+        BenchmarkConfig benchmark = loadConfiguration();
+        Path output = Path.of(outputPath);
+        Path parent = output.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        boolean writeHeader = !Files.exists(output) || Files.size(output) == 0L;
+        try (var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            if (writeHeader) {
+                writer.write(String.join(",", COLUMNS));
+                writer.newLine();
+            }
+            for (String file : benchmark.inputs()) {
+                PlanningRequest request = readRequest(file);
+                for (BenchmarkCase benchmarkCase : benchmark.configurations()) {
+                    for (int repeat = 1; repeat <= benchmark.repeats(); repeat++) {
+                        Map<String, Object> originalProperties = new LinkedHashMap<>();
+                        SolveResult result = null;
+                        String status;
+                        try {
+                            try {
+                                applyOverrides(benchmarkCase.cpsatOverrides(), originalProperties);
+                                result = planningService.solve(null, withOptions(request, benchmarkCase),
+                                    new SolverCancellationToken());
+                                status = result.status() == null ? "UNKNOWN" : result.status().name();
+                            } catch (InfeasibleException exception) {
+                                status = "INFEASIBLE";
+                                log.info("Benchmark input {} with config {} is infeasible", file, benchmarkCase.name());
+                            } catch (InvalidRequestException exception) {
+                                status = "ERROR:" + exception.code();
+                                log.warn("Benchmark input {} with config {} failed validation: {}",
+                                        file, benchmarkCase.name(), exception.code());
+                            } catch (RuntimeException exception) {
+                                status = "ERROR:" + exception.getClass().getSimpleName();
+                                log.error("Benchmark input {} with config {} failed",
+                                        file, benchmarkCase.name(), exception);
+                            }
+                        } finally {
+                            restoreProperties(originalProperties);
+                        }
+                        writer.write(csvRow(file, benchmarkCase.name(), repeat, result, status));
+                        writer.newLine();
+                        writer.flush();
+                    }
+                }
+            }
+        }
+        System.exit(SpringApplication.exit(applicationContext));
+    }
+
+    private BenchmarkConfig loadConfiguration() throws IOException {
+        YamlMapFactoryBean yaml = new YamlMapFactoryBean();
+        yaml.setResources(configuration);
+        Map<String, Object> root = Objects.requireNonNull(yaml.getObject(), "bench.yml is empty");
+        Object config = root.get("bench");
+        if (config == null) {
+            throw new IllegalStateException("bench.yml must contain a 'bench' mapping");
+        }
+        BenchmarkConfig benchmark = objectMapper.convertValue(config, BenchmarkConfig.class);
+        if (benchmark.inputs().isEmpty() || benchmark.configurations().isEmpty() || benchmark.repeats() < 1) {
+            throw new IllegalStateException("bench.yml must define inputs, configurations, and positive repeats");
+        }
+        return benchmark;
+    }
+
+    private PlanningRequest readRequest(String file) throws IOException {
+        Resource input = new org.springframework.core.io.FileSystemResource(file);
+        if (!input.exists()) {
+            input = new org.springframework.core.io.ClassPathResource(file);
+        }
+        if (!input.exists()) {
+            throw new IllegalStateException("Benchmark input does not exist: " + file);
+        }
+        try (var stream = input.getInputStream()) {
+            return objectMapper.readValue(stream, PlanningRequest.class);
+        }
+    }
+
+    private void applyOverrides(Map<String, Object> overrides, Map<String, Object> original) {
+        BeanWrapper wrapper = new BeanWrapperImpl(cpSatProperties);
+        if (overrides == null) {
+            return;
+        }
+        for (Map.Entry<String, Object> override : overrides.entrySet()) {
+            String property = override.getKey();
+            if (!wrapper.isReadableProperty(property) || !wrapper.isWritableProperty(property)) {
+                throw new IllegalArgumentException("Unknown app.plan.cpsat override: " + property);
+            }
+            original.put(property, wrapper.getPropertyValue(property));
+            wrapper.setPropertyValue(property, override.getValue());
+        }
+    }
+
+    private void restoreProperties(Map<String, Object> original) {
+        BeanWrapper wrapper = new BeanWrapperImpl(cpSatProperties);
+        original.forEach(wrapper::setPropertyValue);
+    }
+
+    private static PlanningRequest withOptions(PlanningRequest request, BenchmarkCase benchmarkCase) {
+        SolverOptions original = request.solverOptions();
+        SolverOptions options = new SolverOptions(
+                benchmarkCase.engine(),
+                benchmarkCase.maxTimeSeconds(),
+                benchmarkCase.workers(),
+                benchmarkCase.seed(),
+                false,
+                original.relaxationLevels(),
+                true,
+                original.objectiveScale(),
+                original.gapTolerance(),
+                original.lexicographicMode(),
+                original.explainInfeasibility(),
+                original.explainTimeSeconds(),
+                original.keepIncumbentOnStop(),
+                false,
+                original.feasibilityMode(),
+                original.maxConflicts());
+        return new PlanningRequest(request.meta(), request.domain(), request.horizon(), request.slots(),
+                request.calendars(), request.setupMatrices(), request.resources(), request.tasks(),
+                request.constraints(), request.objectives(), options, request.initialSolution());
+    }
+
+    private static String csvRow(String file, String config, int repeat, SolveResult result, String status) {
+        Metrics metrics = result == null ? null : result.metrics();
+        Map<String, Long> stages = metrics == null ? Map.of() : metrics.stagesMillis();
+        ModelStats model = metrics == null ? null : metrics.model();
+        SearchStats search = metrics == null ? null : metrics.search();
+        List<String> values = new ArrayList<>();
+        values.add(file);
+        values.add(config);
+        values.add(Integer.toString(repeat));
+        values.add(metrics == null ? "" : Long.toString(metrics.durationMillis()));
+        for (String stage : STAGES) {
+            values.add(stages.containsKey(stage) ? Long.toString(stages.get(stage)) : "");
+        }
+        values.add(model == null ? "" : Long.toString((long) model.boolVars() + model.intVars()));
+        values.add(model == null ? "" : Long.toString(model.constraints()));
+        values.add(model == null ? "" : Long.toString(model.intervals()));
+        values.add(metrics == null || metrics.objectiveTerms() == null ? "" : metrics.objectiveTerms().toString());
+        values.add(status);
+        values.add(search == null || search.objective() == null ? "" : search.objective().toString());
+        values.add(search == null || search.bestBound() == null ? "" : search.bestBound().toString());
+        values.add(search == null || search.gap() == null ? "" : search.gap().toString());
+        values.add(metrics == null || metrics.usedHeapMb() == null ? "" : metrics.usedHeapMb().toString());
+        return values.stream().map(BenchmarkRunner::escapeCsv).reduce((left, right) -> left + "," + right).orElse("");
+    }
+
+    private static String escapeCsv(String value) {
+        if (value.indexOf(',') < 0 && value.indexOf('"') < 0 && value.indexOf('\n') < 0) {
+            return value;
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    private record BenchmarkConfig(List<String> inputs, List<BenchmarkCase> configurations, int repeats) {
+        private BenchmarkConfig {
+            inputs = inputs == null ? List.of() : List.copyOf(inputs);
+            configurations = configurations == null ? List.of() : List.copyOf(configurations);
+        }
+    }
+
+    private record BenchmarkCase(
+            String name,
+            String engine,
+            int workers,
+            int maxTimeSeconds,
+            long seed,
+            Map<String, Object> cpsatOverrides) {
+    }
+}

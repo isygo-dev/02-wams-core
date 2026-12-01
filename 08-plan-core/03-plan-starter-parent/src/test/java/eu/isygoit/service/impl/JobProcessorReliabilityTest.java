@@ -15,6 +15,7 @@ import eu.isygoit.exception.InfeasibleException;
 import eu.isygoit.exception.SolverBusyException;
 import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobStatusView;
+import eu.isygoit.service.impl.planning.PlanStageMetrics;
 import eu.isygoit.service.impl.planning.PlanningService;
 import eu.isygoit.solver.SolveListener;
 import eu.isygoit.solver.SolveProgress;
@@ -43,7 +44,7 @@ class JobProcessorReliabilityTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final JobProcessor jobProcessor = new JobProcessor(
             planningService, jobRepository, logProducer, objectMapper, cancellationRegistry,
-            mock(PlatformTransactionManager.class));
+            mock(PlatformTransactionManager.class), mock(PlanStageMetrics.class));
 
     private static SolveResult stoppedResult() {
         return new SolveResult(IEnumSolverStatus.Types.STOPPED_FEASIBLE,
@@ -156,7 +157,7 @@ class JobProcessorReliabilityTest {
         jobProcessor.process(JOB_ID);
 
         verify(jobRepository).releaseClaim(eq(JOB_ID), any());
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any());
+        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -167,13 +168,14 @@ class JobProcessorReliabilityTest {
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class)))
                 .thenReturn(new SolveResult(IEnumSolverStatus.Types.OPTIMAL, null, List.of(), null, null));
-        when(jobRepository.completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("OPTIMAL")))
+        when(jobRepository.completeSolving(
+                eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("OPTIMAL"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(), any(Instant.class),
-                org.mockito.ArgumentMatchers.isNull(), eq("OPTIMAL"));
+        verify(jobRepository).completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(),
+                any(Instant.class), org.mockito.ArgumentMatchers.isNull(), eq("OPTIMAL"), any(Instant.class));
         verify(logProducer).publish(any(LogEntry.class));
     }
 
@@ -182,16 +184,17 @@ class JobProcessorReliabilityTest {
         jobIsSolving();
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class))).thenReturn(stoppedResult());
-        when(jobRepository.completeStoppedWithResult(eq(JOB_ID), any(), any(Instant.class), eq("STOPPED_FEASIBLE")))
+        when(jobRepository.completeStoppedWithResult(
+                eq(JOB_ID), any(), any(Instant.class), eq("STOPPED_FEASIBLE"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
-        verify(jobRepository).completeStoppedWithResult(eq(JOB_ID), json.capture(), any(Instant.class),
-                eq("STOPPED_FEASIBLE"));
+        verify(jobRepository).completeStoppedWithResult(eq(JOB_ID), json.capture(),
+                any(Instant.class), eq("STOPPED_FEASIBLE"), any(Instant.class));
         assertTrue(json.getValue().contains("STOPPED_FEASIBLE"), "the incumbent result is what is stored");
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any());
+        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
         verify(jobRepository, never()).completeStopped(any());
         verify(logProducer).publish(any(LogEntry.class));
     }
@@ -201,13 +204,14 @@ class JobProcessorReliabilityTest {
         jobIsSolving();
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class))).thenReturn(stoppedResult());
-        when(jobRepository.completeStoppedWithResult(eq(JOB_ID), any(), any(Instant.class), any())).thenReturn(0);
+        when(jobRepository.completeStoppedWithResult(
+                eq(JOB_ID), any(), any(Instant.class), any(), any())).thenReturn(0);
         when(jobRepository.completeStopped(JOB_ID)).thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
         verify(jobRepository).completeStopped(JOB_ID);
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any());
+        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -224,7 +228,7 @@ class JobProcessorReliabilityTest {
         jobProcessor.process(JOB_ID);
 
         verify(jobRepository).releaseClaim(eq(JOB_ID), any());
-        verify(jobRepository, never()).completeStoppedWithResult(any(), any(), any(), any());
+        verify(jobRepository, never()).completeStoppedWithResult(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -233,14 +237,15 @@ class JobProcessorReliabilityTest {
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class)))
                 .thenReturn(new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(), null, null));
-        when(jobRepository.completeSolving(eq(JOB_ID), eq("FAILED"), any(), any(), eq("SOLVER_UNKNOWN"), eq("UNKNOWN")))
+        when(jobRepository.completeSolving(
+                eq(JOB_ID), eq("FAILED"), any(), any(), eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeSolving(eq(JOB_ID), eq("FAILED"), any(), any(Instant.class),
-                eq("SOLVER_UNKNOWN"), eq("UNKNOWN"));
-        verify(jobRepository, never()).completeStoppedWithResult(any(), any(), any(), any());
+        verify(jobRepository).completeSolving(eq(JOB_ID), eq("FAILED"), any(),
+                any(Instant.class), eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any(Instant.class));
+        verify(jobRepository, never()).completeStoppedWithResult(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -256,7 +261,7 @@ class JobProcessorReliabilityTest {
         ArgumentCaptor<String> diagnostics = ArgumentCaptor.forClass(String.class);
         verify(jobRepository).markInfeasibleIfSolving(eq(JOB_ID), eq("No feasible plan"), diagnostics.capture());
         assertTrue(diagnostics.getValue().contains("No feasible plan"));
-        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any());
+        verify(jobRepository, never()).completeSolving(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -270,7 +275,8 @@ class JobProcessorReliabilityTest {
             listener.onProgress(new SolveProgress(200, 2, 11.0, null, null, 0, "SEARCH"));
             return new SolveResult(IEnumSolverStatus.Types.OPTIMAL, null, List.of(), null, null);
         });
-        when(jobRepository.completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("OPTIMAL")))
+        when(jobRepository.completeSolving(
+                eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("OPTIMAL"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
@@ -297,13 +303,14 @@ class JobProcessorReliabilityTest {
             listener.onProgress(new SolveProgress(100, 1, 12.0, 10.0, 0.1, 0, "SEARCH"));
             return new SolveResult(IEnumSolverStatus.Types.FEASIBLE, null, List.of(), null, null);
         });
-        when(jobRepository.completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("FEASIBLE")))
+        when(jobRepository.completeSolving(
+                eq(JOB_ID), eq("SUCCEEDED"), any(), any(), any(), eq("FEASIBLE"), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
-        verify(jobRepository).completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(), any(Instant.class), any(),
-                eq("FEASIBLE"));
+        verify(jobRepository).completeSolving(eq(JOB_ID), eq("SUCCEEDED"), any(),
+                any(Instant.class), any(), eq("FEASIBLE"), any(Instant.class));
         verify(jobRepository, never()).markFailedIfSolving(any(), any(), any());
     }
 

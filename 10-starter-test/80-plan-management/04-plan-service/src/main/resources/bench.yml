@@ -1,0 +1,35 @@
+app:
+  plan:
+    benchmark:
+      output: build/benchmarks.csv
+bench:
+  repeats: 3
+  inputs:
+    - examples/bench/small.json
+    - examples/bench/medium.json
+    - examples/bench/large.json
+    - examples/bench/tight.json
+    - examples/bench/availability-heavy.json
+    - examples/bench/multi-objective.json
+  configurations:
+    - name: cp-sat-w1
+      engine: cp_sat
+      workers: 1
+      maxTimeSeconds: 30
+      seed: 0
+    - name: cp-sat-w4
+      engine: cp_sat
+      workers: 4
+      maxTimeSeconds: 30
+      seed: 0
+    - name: cp-sat-w8
+      engine: cp_sat
+      workers: 8
+      maxTimeSeconds: 30
+      seed: 0
+    - name: timefold-w1
+      engine: timefold
+      workers: 1
+      maxTimeSeconds: 30
+      seed: 0
+      cpsatOverrides: {}

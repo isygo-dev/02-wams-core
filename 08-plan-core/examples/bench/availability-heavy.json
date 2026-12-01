@@ -1,0 +1,28 @@
+{
+  "meta": {"clientRef": "bench-availability-heavy", "version": "2.0", "domainName": "synthetic-benchmark", "locale": "en-US", "timezone": "UTC"},
+  "horizon": {"start": "2026-09-07T08:00:00Z", "end": "2026-09-07T14:00:00Z", "tickSeconds": 3600},
+  "slots": [
+    {"id": "p1", "typeId": "period", "label": "P1", "start": "2026-09-07T08:00:00Z", "end": "2026-09-07T09:00:00Z"},
+    {"id": "p2", "typeId": "period", "label": "P2", "start": "2026-09-07T09:00:00Z", "end": "2026-09-07T10:00:00Z"},
+    {"id": "p3", "typeId": "period", "label": "P3", "start": "2026-09-07T10:00:00Z", "end": "2026-09-07T11:00:00Z"},
+    {"id": "p4", "typeId": "period", "label": "P4", "start": "2026-09-07T11:00:00Z", "end": "2026-09-07T12:00:00Z"},
+    {"id": "p5", "typeId": "period", "label": "P5", "start": "2026-09-07T12:00:00Z", "end": "2026-09-07T13:00:00Z"},
+    {"id": "p6", "typeId": "period", "label": "P6", "start": "2026-09-07T13:00:00Z", "end": "2026-09-07T14:00:00Z"}
+  ],
+  "resources": [
+    {"id": "r1", "typeId": "teacher", "name": "Resource 1", "capacity": 1, "skills": ["general"]},
+    {"id": "r2", "typeId": "teacher", "name": "Resource 2", "capacity": 1, "skills": ["general"]},
+    {"id": "r3", "typeId": "teacher", "name": "Resource 3", "capacity": 1, "skills": ["general"]}
+  ],
+  "tasks": [
+    {"id": "t1", "typeId": "lesson", "name": "Task 1", "startSlots": ["p1"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t2", "typeId": "lesson", "name": "Task 2", "startSlots": ["p1", "p2"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t3", "typeId": "lesson", "name": "Task 3", "startSlots": ["p2", "p3"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t4", "typeId": "lesson", "name": "Task 4", "startSlots": ["p3", "p4"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t5", "typeId": "lesson", "name": "Task 5", "startSlots": ["p4", "p5"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t6", "typeId": "lesson", "name": "Task 6", "startSlots": ["p5", "p6"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]}
+  ],
+  "constraints": [],
+  "objectives": [],
+  "solverOptions": {"engine": "cp_sat", "maxTimeSeconds": 15, "numWorkers": 4, "seed": 0, "deterministic": true}
+}

@@ -1,6 +1,7 @@
 package eu.isygoit.solver;
 
 import eu.isygoit.dto.request.SolverOptions;
+import eu.isygoit.service.impl.planning.StageTimer;
 
 /**
  * Per-solve invocation context handed to {@link SolverEngine#solve}.
@@ -14,6 +15,7 @@ import eu.isygoit.dto.request.SolverOptions;
  * @param startNanos          {@code System.nanoTime()} at the START of the whole request (build time counts against the budget)
  * @param attemptStartNanos   start of this engine attempt; used only when an attempt-specific budget is set
  * @param attemptBudgetMillis optional per-attempt limit, or a negative value to use only the request budget
+ * @param timer               per-solve pipeline stage timer
  */
 public record SolveContext(
         SolverOptions options,
@@ -21,7 +23,8 @@ public record SolveContext(
         SolveListener listener,
         long startNanos,
         long attemptStartNanos,
-        long attemptBudgetMillis) {
+        long attemptBudgetMillis,
+        StageTimer timer) {
 
     /**
      * Budget used when the options carry no {@code maxTimeSeconds}.
@@ -32,6 +35,17 @@ public record SolveContext(
         if (listener == null) {
             listener = SolveListener.NOOP;
         }
+        if (timer == null) {
+            timer = StageTimer.NOOP;
+        }
+    }
+
+    /**
+     * Backward-compatible context using the original full argument list.
+     */
+    public SolveContext(SolverOptions options, SolverCancellationToken cancellation, SolveListener listener,
+                        long startNanos, long attemptStartNanos, long attemptBudgetMillis) {
+        this(options, cancellation, listener, startNanos, attemptStartNanos, attemptBudgetMillis, StageTimer.NOOP);
     }
 
     /**
@@ -39,7 +53,12 @@ public record SolveContext(
      */
     public SolveContext(SolverOptions options, SolverCancellationToken cancellation, SolveListener listener,
                         long startNanos) {
-        this(options, cancellation, listener, startNanos, startNanos, -1L);
+        this(options, cancellation, listener, startNanos, startNanos, -1L, StageTimer.NOOP);
+    }
+
+    public SolveContext(SolverOptions options, SolverCancellationToken cancellation, SolveListener listener,
+                        long startNanos, StageTimer timer) {
+        this(options, cancellation, listener, startNanos, startNanos, -1L, timer);
     }
 
     /**

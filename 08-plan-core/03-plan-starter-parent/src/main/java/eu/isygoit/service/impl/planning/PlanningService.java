@@ -55,6 +55,7 @@ public class PlanningService {
     private final PlanningSolutionValidator solutionValidator;
     private final SolveConcurrencyGuard concurrencyGuard;
     private final PlanLimitsProperties limits;
+    private final PlanStageMetrics stageMetrics;
 
     /**
      * Spring constructor.
@@ -81,9 +82,28 @@ public class PlanningService {
             SolverRegistry solverRegistry,
             PlanningSolutionValidator solutionValidator,
             SolveConcurrencyGuard concurrencyGuard,
+            PlanLimitsProperties limits,
+            PlanStageMetrics stageMetrics) {
+        this(requestValidator, normalizer, verifier, estimator, constraintRegistry, objectiveRegistry, solverRegistry,
+                new PreSolveAnalyzer(), solutionValidator, concurrencyGuard, limits, stageMetrics);
+    }
+
+    /**
+     * Backward-compatible constructor for callers that do not provide Micrometer integration.
+     */
+    public PlanningService(
+            PlanningRequestValidator requestValidator,
+            DomainNormalizer normalizer,
+            ProblemVerifier verifier,
+            ModelCostEstimator estimator,
+            ConstraintFamilyRegistry constraintRegistry,
+            ObjectiveFamilyRegistry objectiveRegistry,
+            SolverRegistry solverRegistry,
+            PlanningSolutionValidator solutionValidator,
+            SolveConcurrencyGuard concurrencyGuard,
             PlanLimitsProperties limits) {
         this(requestValidator, normalizer, verifier, estimator, constraintRegistry, objectiveRegistry, solverRegistry,
-                new PreSolveAnalyzer(), solutionValidator, concurrencyGuard, limits);
+                new PreSolveAnalyzer(), solutionValidator, concurrencyGuard, limits, null);
     }
 
     /**
@@ -106,6 +126,23 @@ public class PlanningService {
             PlanningSolutionValidator solutionValidator,
             SolveConcurrencyGuard concurrencyGuard,
             PlanLimitsProperties limits) {
+        this(requestValidator, normalizer, verifier, estimator, constraintRegistry, objectiveRegistry, solverRegistry,
+                preSolveAnalyzer, solutionValidator, concurrencyGuard, limits, null);
+    }
+
+    private PlanningService(
+            PlanningRequestValidator requestValidator,
+            DomainNormalizer normalizer,
+            ProblemVerifier verifier,
+            ModelCostEstimator estimator,
+            ConstraintFamilyRegistry constraintRegistry,
+            ObjectiveFamilyRegistry objectiveRegistry,
+            SolverRegistry solverRegistry,
+            PreSolveAnalyzer preSolveAnalyzer,
+            PlanningSolutionValidator solutionValidator,
+            SolveConcurrencyGuard concurrencyGuard,
+            PlanLimitsProperties limits,
+            PlanStageMetrics stageMetrics) {
         this.requestValidator = requestValidator;
         this.normalizer = normalizer;
         this.verifier = verifier;
@@ -117,6 +154,7 @@ public class PlanningService {
         this.solutionValidator = solutionValidator;
         this.concurrencyGuard = concurrencyGuard;
         this.limits = limits;
+        this.stageMetrics = stageMetrics;
     }
 
     // ==================================================================================================
@@ -203,10 +241,14 @@ public class PlanningService {
         long startNanos = System.nanoTime();
         SolverCancellationToken token = cancellationToken == null ? new SolverCancellationToken() : cancellationToken;
         SolveListener progress = listener == null ? SolveListener.NOOP : listener;
+        StageTimer timer = new StageTimer();
         CompiledProblem compiled;
         try {
-            compiled = compile(jobId, request, null, token);
-            Optional<Diagnostics> core = preSolveAnalyzer.analyze(compiled);
+            compiled = compile(jobId, request, null, token, timer);
+            Optional<Diagnostics> core;
+            try (StageTimer.Scope ignored = timer.start("presolve_analysis")) {
+                core = preSolveAnalyzer.analyze(compiled);
+            }
             if (core.isPresent()) {
                 throw new InfeasibleException(core.get());
             }
@@ -222,10 +264,19 @@ public class PlanningService {
                 ? new SolveContext(options, token, progress, startNanos).remainingMillis(attemptStartNanos) / 2L
                 : -1L;
         SolveContext engineContext = fallbackEnabled
-                ? new SolveContext(options, token, progress, startNanos, attemptStartNanos, firstAttemptBudgetMillis)
-                : new SolveContext(options, token, progress, startNanos);
+                ? new SolveContext(options, token, progress, startNanos, attemptStartNanos, firstAttemptBudgetMillis,
+                timer)
+                : new SolveContext(options, token, progress, startNanos, timer);
         SolveResult result;
-        try (SolveConcurrencyGuard.Permit ignored = concurrencyGuard.acquire(token)) {
+        SolveConcurrencyGuard.Permit permit;
+        try {
+            try (StageTimer.Scope ignored = timer.start("guard_wait")) {
+                permit = concurrencyGuard.acquire(token);
+            }
+        } catch (SolveCancelledException exception) {
+            return stopped(exception);
+        }
+        try (SolveConcurrencyGuard.Permit ignored = permit) {
             result = engine.solve(compiled, engineContext);
             if (fallbackEnabled
                     && result.status() == IEnumSolverStatus.Types.UNKNOWN
@@ -242,7 +293,7 @@ public class PlanningService {
                 SolverOptions fallbackOptions = options.withEngineAndFallback(
                         SolverOptions.ENGINE_TIMEFOLD, false);
                 result = fallbackEngine.solve(compiled,
-                        new SolveContext(fallbackOptions, token, progress, startNanos));
+                        new SolveContext(fallbackOptions, token, progress, startNanos, timer));
                 result = withFallbackNotice(result);
             }
         } catch (SolveCancelledException exception) {
@@ -252,7 +303,23 @@ public class PlanningService {
             throw new InfeasibleException(result.diagnostics());
         }
         if (result.solution() != null) {
-            return solutionValidator.validateAndEnrich(compiled, result);
+            try (StageTimer.Scope ignored = timer.start("post_validate")) {
+                result = solutionValidator.validateAndEnrich(compiled, result);
+            }
+        }
+        Metrics currentMetrics = result.metrics();
+        if (currentMetrics != null) {
+            long usedHeapMb = Math.max(0L,
+                    (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024L * 1024L));
+            Map<String, Long> stages = new TreeMap<>(currentMetrics.stagesMillis());
+            stages.putAll(timer.snapshotMillis());
+            Metrics updatedMetrics = currentMetrics.withObservability(stages,
+                    currentMetrics.presolveMillis(), usedHeapMb, currentMetrics.objectiveTerms());
+            if (stageMetrics != null) {
+                stageMetrics.record(updatedMetrics, problem.options().engine());
+            }
+            return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(),
+                    updatedMetrics);
         }
         return result;
     }
@@ -299,35 +366,58 @@ public class PlanningService {
      */
     public CompiledProblem compile(Long jobId, PlanningRequest request, String engineOverride,
                                    SolverCancellationToken token) {
-        Prepared prepared = prepare(jobId, request, engineOverride);
-        CandidateIndex index = CandidateIndexBuilder.build(prepared.problem(), prepared.verified().constraints(),
-                limits, token);
-        ModelCost cost = estimator.estimate(index, prepared.verified().constraints(), prepared.verified().objectives());
+        return compile(jobId, request, engineOverride, token, StageTimer.NOOP);
+    }
+
+    private CompiledProblem compile(Long jobId, PlanningRequest request, String engineOverride,
+                                    SolverCancellationToken token, StageTimer timer) {
+        Prepared prepared = prepare(jobId, request, engineOverride, timer);
+        CandidateIndex index;
+        ModelCost cost;
+        try (StageTimer.Scope ignored = timer.start("index")) {
+            index = CandidateIndexBuilder.build(prepared.problem(), prepared.verified().constraints(), limits, token);
+            cost = estimator.estimate(index, prepared.verified().constraints(), prepared.verified().objectives());
+        }
         estimator.enforce(cost, index);
         return new CompiledProblem(prepared.problem(), index, cost, prepared.verified().constraints(),
                 prepared.verified().objectives());
     }
 
     private Prepared prepare(Long jobId, PlanningRequest request, String engineOverride) {
-        throwIfErrors(requestValidator.collect(request));
-        PlanningProblem problem = adjust(normalizer.normalize(jobId, request), engineOverride);
+        return prepare(jobId, request, engineOverride, StageTimer.NOOP);
+    }
+
+    private Prepared prepare(Long jobId, PlanningRequest request, String engineOverride, StageTimer timer) {
+        ValidationResult requestValidation;
+        try (StageTimer.Scope ignored = timer.start("validate")) {
+            requestValidation = requestValidator.collect(request);
+            throwIfErrors(requestValidation);
+        }
+        PlanningProblem problem;
+        try (StageTimer.Scope ignored = timer.start("normalize")) {
+            problem = adjust(normalizer.normalize(jobId, request), engineOverride);
+        }
         SolverEngine engine = solverRegistry.get(problem.options().engine());
-        ValidationResult result = new ValidationResult();
-        ProblemVerifier.Verified verified = verifier.verifySemantics(problem, result);
-        if (!result.hasErrors()) {
-            verifier.checkCapabilities(problem, engine.capabilities(), result);
-            if (Boolean.TRUE.equals(problem.options().fallbackToTimefold())) {
-                SolverEngine fallbackEngine = solverRegistry.find(SolverOptions.ENGINE_TIMEFOLD).orElse(null);
-                if (fallbackEngine == null) {
-                    result.error("UNKNOWN_SOLVER", "solverOptions.fallbackToTimefold",
-                            "Fallback solver 'timefold' is not supported",
-                            Map.of("engine", SolverOptions.ENGINE_TIMEFOLD));
-                } else {
-                    verifier.checkCapabilities(problem, fallbackEngine.capabilities(), result);
+        ValidationResult result;
+        ProblemVerifier.Verified verified;
+        try (StageTimer.Scope ignored = timer.start("verify")) {
+            result = new ValidationResult();
+            verified = verifier.verifySemantics(problem, result);
+            if (!result.hasErrors()) {
+                verifier.checkCapabilities(problem, engine.capabilities(), result);
+                if (Boolean.TRUE.equals(problem.options().fallbackToTimefold())) {
+                    SolverEngine fallbackEngine = solverRegistry.find(SolverOptions.ENGINE_TIMEFOLD).orElse(null);
+                    if (fallbackEngine == null) {
+                        result.error("UNKNOWN_SOLVER", "solverOptions.fallbackToTimefold",
+                                "Fallback solver 'timefold' is not supported",
+                                Map.of("engine", SolverOptions.ENGINE_TIMEFOLD));
+                    } else {
+                        verifier.checkCapabilities(problem, fallbackEngine.capabilities(), result);
+                    }
                 }
             }
+            throwIfErrors(result);
         }
-        throwIfErrors(result);
         if (!result.warnings().isEmpty()) {
             log.debug("Request validated with {} warning(s)", result.warnings().size());
         }

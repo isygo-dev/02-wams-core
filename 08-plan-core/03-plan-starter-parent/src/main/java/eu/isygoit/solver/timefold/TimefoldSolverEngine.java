@@ -18,6 +18,7 @@ import eu.isygoit.solver.index.CandidateIndex;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
 import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.registry.TimefoldContributorRegistry;
+import eu.isygoit.service.impl.planning.StageTimer;
 import eu.isygoit.util.ScaledMath;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -216,8 +217,9 @@ public class TimefoldSolverEngine implements SolverEngine {
             buildContext = new TimefoldBuildContext(problem, base);
             applyContributors(problem, buildContext, checkpoint);
             frozen = buildContext.freeze();
+        context.timer().recordNanos("model_build", Math.max(0L, System.nanoTime() - buildStartNanos));
         } catch (SolveCancelledException e) {
-            return unknown(e.getMessage(), problem, startNanos, buildStartNanos, 0, 0);
+        return unknown(e.getMessage(), problem, startNanos, buildStartNanos, 0, 0);
         }
 
         // A required task without any option cannot be scheduled: UNKNOWN here (INFEASIBLE is the pre-solve analyzer's job).
@@ -246,8 +248,10 @@ public class TimefoldSolverEngine implements SolverEngine {
                     frozen.optionCount(), entities.size());
         }
         if (entities.isEmpty()) {
-            return finished(IEnumSolverStatus.Types.FEASIBLE, problem, frozen, List.of(), 0L, startNanos,
-                    buildStartNanos, System.nanoTime(), tier, 0, null);
+            try (StageTimer.Scope ignored = context.timer().start("extract")) {
+                return finished(IEnumSolverStatus.Types.FEASIBLE, problem, frozen, List.of(), 0L, startNanos,
+                        buildStartNanos, System.nanoTime(), tier, 0, null);
+            }
         }
 
         SolverConfig config = solverConfig(options, remainingMillis, scoreBound);
@@ -281,7 +285,8 @@ public class TimefoldSolverEngine implements SolverEngine {
 
         long solveStartNanos = System.nanoTime();
         TimefoldPlan solved;
-        try (SolverCancellationToken.Registration ignored = token.onCancellation(solver::terminateEarly)) {
+        try (StageTimer.Scope stage = context.timer().start("search");
+             SolverCancellationToken.Registration ignored = token.onCancellation(solver::terminateEarly)) {
             solved = solver.solve(new TimefoldPlan(frozen, entities));
         }
         long solveEndNanos = System.nanoTime();
@@ -307,9 +312,11 @@ public class TimefoldSolverEngine implements SolverEngine {
             return unknown(SolveCancelledException.STOP_REQUESTED, problem, startNanos, buildStartNanos,
                     frozen.optionCount(), entities.size());
         }
-        return finished(status, problem, frozen, solved.getTasks(), -score.softScore(), startNanos, buildStartNanos,
-                solveEndNanos, tier, solutions.get(), firstSolutionMillis.get() < 0 ? null : firstSolutionMillis.get(),
-                solveStartNanos);
+        try (StageTimer.Scope ignored = context.timer().start("extract")) {
+            return finished(status, problem, frozen, solved.getTasks(), -score.softScore(), startNanos, buildStartNanos,
+                    solveEndNanos, tier, solutions.get(),
+                    firstSolutionMillis.get() < 0 ? null : firstSolutionMillis.get(), solveStartNanos);
+        }
     }
 
     private void applyContributors(CompiledProblem problem, TimefoldBuildContext ctx, Runnable checkpoint) {

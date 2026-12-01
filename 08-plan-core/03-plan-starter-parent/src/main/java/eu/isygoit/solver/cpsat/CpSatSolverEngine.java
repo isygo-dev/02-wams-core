@@ -13,6 +13,7 @@ import eu.isygoit.solver.*;
 import eu.isygoit.solver.cpsat.explain.CpSatExplainer;
 import eu.isygoit.solver.diag.CoreItems;
 import eu.isygoit.solver.registry.CpSatContributorRegistry;
+import eu.isygoit.service.impl.planning.StageTimer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -207,7 +208,7 @@ public class CpSatSolverEngine implements SolverEngine {
         SolverOptions options = context.options() != null ? context.options() : problem.problem().options();
 
         BuiltModel built;
-        try {
+        try (StageTimer.Scope ignored = context.timer().start("model_build")) {
             built = builder.build(problem, context, BuildMode.SOLVE);
         } catch (SolveCancelledException stop) {
             return unknown(problem, startNanos, stop.getMessage(), null);
@@ -232,8 +233,10 @@ public class CpSatSolverEngine implements SolverEngine {
             return unknown(problem, startNanos, SolveCancelledException.STOP_REQUESTED, built, outcome, buildMillis);
         }
 
-        SolutionExtractor.Extracted extracted =
-                SolutionExtractor.extract(built.context(), SolutionExtractor.Values.of(outcome.solver));
+        SolutionExtractor.Extracted extracted;
+        try (StageTimer.Scope ignored = context.timer().start("extract")) {
+            extracted = SolutionExtractor.extract(built.context(), SolutionExtractor.Values.of(outcome.solver));
+        }
         IEnumSolverStatus.Types status;
         if (outcome.status == CpSolverStatus.OPTIMAL) {
             status = IEnumSolverStatus.Types.OPTIMAL;
@@ -306,8 +309,17 @@ public class CpSatSolverEngine implements SolverEngine {
         int workers = outcome.workers > 0 ? outcome.workers : 1;
         SearchStats search = new SearchStats(outcome.branches, outcome.conflicts, outcome.solutions, outcome.objective,
                 outcome.bestBound, outcome.gap, outcome.tiersSolved);
+        Map<String, Long> stages = new TreeMap<>();
+        if (outcome.presolvedVariables != null) {
+            stages.put("presolved_vars", outcome.presolvedVariables);
+        }
+        if (outcome.presolvedConstraints != null) {
+            stages.put("presolved_constraints", outcome.presolvedConstraints);
+        }
         return new Metrics(duration, buildMillis, outcome.solveMillis, outcome.firstSolutionMillis, workers,
-                built.stats(), search, outcome.tiers);
+                built.stats(), search, outcome.tiers, stages,
+                outcome.presolveMeasured ? outcome.presolveMillis : null, null,
+                built.tiers() == null ? null : (long) built.tiers().termCount());
     }
 
     /**

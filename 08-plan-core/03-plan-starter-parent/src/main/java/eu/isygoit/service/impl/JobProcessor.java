@@ -7,6 +7,8 @@ import eu.isygoit.dto.data.LogBucket;
 import eu.isygoit.dto.data.LogEntry;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.request.SolverOptions;
+import eu.isygoit.dto.response.Metrics;
+import eu.isygoit.dto.response.ModelStats;
 import eu.isygoit.dto.response.SolveResult;
 import eu.isygoit.enums.IEnumJobStatusCode;
 import eu.isygoit.enums.IEnumLogLevel;
@@ -16,6 +18,7 @@ import eu.isygoit.exception.InvalidRequestException;
 import eu.isygoit.exception.SolverBusyException;
 import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobStatusView;
+import eu.isygoit.service.impl.planning.PlanStageMetrics;
 import eu.isygoit.service.impl.planning.PlanningService;
 import eu.isygoit.solver.SolveListener;
 import eu.isygoit.solver.SolveProgress;
@@ -27,7 +30,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.IntSupplier;
 
@@ -58,6 +64,7 @@ public class JobProcessor {
     private final ObjectMapper objectMapper;
     private final JobCancellationRegistry cancellationRegistry;
     private final TransactionTemplate transactionTemplate;
+    private final PlanStageMetrics planStageMetrics;
 
     /**
      * Creates the processor.
@@ -68,13 +75,15 @@ public class JobProcessor {
             PlanLogKafkaProducer logProducer,
             ObjectMapper objectMapper,
             JobCancellationRegistry cancellationRegistry,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            PlanStageMetrics planStageMetrics) {
         this.planningService = planningService;
         this.jobRepository = jobRepository;
         this.logProducer = logProducer;
         this.objectMapper = objectMapper;
         this.cancellationRegistry = cancellationRegistry;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.planStageMetrics = planStageMetrics;
     }
 
     /**
@@ -128,12 +137,16 @@ public class JobProcessor {
             }
             if (request == null) {
                 String message = "The stored planning request is missing or unreadable";
-                update(() -> jobRepository.failIfNotTerminal(jobId, "REQUEST_UNAVAILABLE", message));
+                long persistStartedNanos = System.nanoTime();
+                if (update(() -> jobRepository.failIfNotTerminal(jobId, "REQUEST_UNAVAILABLE", message))) {
+                    logTerminalMetrics(jobId, tenant, engine, "FAILED", current.getSubmittedAt(), startedAt,
+                            elapsedNanosMillis(persistStartedNanos));
+                }
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR, "LOAD", message, elapsedMillis(startedAt));
                 return;
             }
             if (!update(() -> jobRepository.markSolving(jobId, "Solving"))) {
-                finishStopOrThrow(jobId);
+                finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
 
@@ -143,36 +156,47 @@ public class JobProcessor {
                 result = planningService.solve(jobId, request, registration.token(), progress);
             } catch (InfeasibleException exception) {
                 String diagnostics = serialize(exception.diagnostics());
+                long persistStartedNanos = System.nanoTime();
                 if (!update(() -> jobRepository.markInfeasibleIfSolving(jobId, exception.getMessage(), diagnostics))) {
-                    finishStopOrThrow(jobId);
+                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                logTerminalMetrics(jobId, tenant, engine, "INFEASIBLE", current.getSubmittedAt(), startedAt,
+                        elapsedNanosMillis(persistStartedNanos));
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.WARN,
                         "SOLVE", exception.getMessage(), elapsedMillis(startedAt));
                 return;
             } catch (InvalidRequestException exception) {
+                long persistStartedNanos = System.nanoTime();
                 if (!update(() -> jobRepository.markFailedIfSolving(jobId, exception.code(), exception.getMessage()))) {
-                    finishStopOrThrow(jobId);
+                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                logTerminalMetrics(jobId, tenant, engine, "FAILED", current.getSubmittedAt(), startedAt,
+                        elapsedNanosMillis(persistStartedNanos));
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR,
                         "VALIDATE", exception.getMessage(), elapsedMillis(startedAt));
                 return;
             } catch (SolverBusyException exception) {
                 log.info("Solver busy for planning job {}: {}", jobId, exception.getMessage());
-                releaseForRedispatch(jobId, "Solver busy; the job will be dispatched again");
+                releaseForRedispatch(jobId, "Solver busy; the job will be dispatched again", tenant, engine,
+                        current.getSubmittedAt(), startedAt);
                 return;
             } catch (RuntimeException exception) {
                 if (cancellationRegistry.isShuttingDown()) {
-                    releaseForRedispatch(jobId, "Released on instance shutdown; the job will be dispatched again");
+                    releaseForRedispatch(jobId, "Released on instance shutdown; the job will be dispatched again",
+                            tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
                 log.error("Unexpected solver failure for planning job {}", jobId, exception);
                 String message = "Planning job failed unexpectedly";
+                long persistStartedNanos = System.nanoTime();
                 if (!update(() -> jobRepository.markFailedIfSolving(jobId, "JOB_PROCESSING_FAILED", message))) {
-                    finishStopOrThrow(jobId);
+                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                logTerminalMetrics(jobId, tenant, engine, "FAILED", current.getSubmittedAt(), startedAt,
+                        elapsedNanosMillis(persistStartedNanos));
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.ERROR,
                         "SOLVE", message, elapsedMillis(startedAt));
                 return;
@@ -181,20 +205,30 @@ public class JobProcessor {
             if (cancellationRegistry.isShuttingDown() && registration.token().isCancellationRequested()) {
                 // Interrupted by the shutdown: the (possibly partial) result is discarded and the job is
                 // given back so another instance solves it from scratch.
-                releaseForRedispatch(jobId, "Released on instance shutdown; the job will be dispatched again");
+                releaseForRedispatch(jobId, "Released on instance shutdown; the job will be dispatched again",
+                        tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
             if (result.status() == IEnumSolverStatus.Types.STOPPED_FEASIBLE) {
                 // A stop request met an incumbent: keep it. The job still ends CANCELLED (state machine untouched);
                 // the status name goes to the message column like every other result status.
+                result = withQueueWait(result, current.getSubmittedAt(), startedAt);
+                recordQueueWaitMetric(engine, result);
+                Instant persistStartedAt = Instant.now();
+                long persistStartedNanos = System.nanoTime();
                 String stoppedJson = serialize(result);
                 String stoppedStatus = result.status().name();
                 Instant stoppedAt = Instant.now();
-                if (!update(() -> jobRepository.completeStoppedWithResult(jobId, stoppedJson, stoppedAt, stoppedStatus))) {
+                if (!update(() -> jobRepository.completeStoppedWithResult(
+                        jobId, stoppedJson, stoppedAt, stoppedStatus, persistStartedAt))) {
                     // The stop was already completed meanwhile (expired STOPPING sweep): same fallback as every path.
-                    finishStopOrThrow(jobId);
+                    finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                long persistMillis = elapsedNanosMillis(persistStartedNanos);
+                result = withPersistMetric(result, persistMillis);
+                planStageMetrics.recordStage("persist", engine, persistMillis);
+                logSolveMetrics(jobId, tenant, engine, result, persistMillis);
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.INFO,
                         "SOLVE", stoppedStatus + progress.summarySuffix(), elapsedMillis(startedAt));
                 return;
@@ -203,14 +237,22 @@ public class JobProcessor {
                     ? IEnumJobStatusCode.Types.FAILED
                     : IEnumJobStatusCode.Types.SUCCEEDED;
             String errorCode = finalStatus == IEnumJobStatusCode.Types.FAILED ? "SOLVER_UNKNOWN" : null;
+            result = withQueueWait(result, current.getSubmittedAt(), startedAt);
+            recordQueueWaitMetric(engine, result);
+            Instant persistStartedAt = Instant.now();
+            long persistStartedNanos = System.nanoTime();
             String resultJson = serialize(result);
             String resultStatus = result.status().name();
             Instant finishedAt = Instant.now();
             if (!update(() -> jobRepository.completeSolving(
-                    jobId, finalStatus.name(), resultJson, finishedAt, errorCode, resultStatus))) {
-                finishStopOrThrow(jobId);
+                    jobId, finalStatus.name(), resultJson, finishedAt, errorCode, resultStatus, persistStartedAt))) {
+                finishStopOrThrow(jobId, tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
+            long persistMillis = elapsedNanosMillis(persistStartedNanos);
+            result = withPersistMetric(result, persistMillis);
+            planStageMetrics.recordStage("persist", engine, persistMillis);
+            logSolveMetrics(jobId, tenant, engine, result, persistMillis);
             publishLog(jobId, tenant, engine, IEnumLogLevel.Types.INFO,
                     "SOLVE", result.status().name(), elapsedMillis(startedAt));
         }
@@ -242,16 +284,20 @@ public class JobProcessor {
      * Gives the claim back (NORMALIZING/SOLVING -> CREATED, dispatch attempts unchanged). When the state moved on
      * meanwhile (a user stop), the regular stop completion applies.
      */
-    private void releaseForRedispatch(Long jobId, String message) {
+    private void releaseForRedispatch(Long jobId, String message, String tenant, String engine,
+                                      Instant submittedAt, Instant startedAt) {
         if (update(() -> jobRepository.releaseClaim(jobId, message))) {
             log.info("Released the claim of planning job {}: {}", jobId, message);
             return;
         }
-        finishStopOrThrow(jobId);
+        finishStopOrThrow(jobId, tenant, engine, submittedAt, startedAt);
     }
 
-    private void finishStopOrThrow(Long jobId) {
+    private void finishStopOrThrow(Long jobId, String tenant, String engine, Instant submittedAt, Instant startedAt) {
+        long persistStartedNanos = System.nanoTime();
         if (update(() -> jobRepository.completeStopped(jobId))) {
+            logTerminalMetrics(jobId, tenant, engine, "CANCELLED", submittedAt, startedAt,
+                    elapsedNanosMillis(persistStartedNanos));
             return;
         }
         PlanJobStatusView current = jobRepository.findStatusViewById(jobId)
@@ -262,6 +308,20 @@ public class JobProcessor {
         }
         throw new IllegalStateException(
                 "Could not complete the planning job after its state changed to " + current.getStatus());
+    }
+
+    private void logTerminalMetrics(Long jobId, String tenant, String engine, String status, Instant submittedAt,
+                                    Instant startedAt, long persistMillis) {
+        Map<String, Long> stages = new TreeMap<>();
+        if (submittedAt != null && startedAt != null) {
+            stages.put("queue_wait", Math.max(0L, ChronoUnit.MILLIS.between(submittedAt, startedAt)));
+        }
+        stages.put("persist", persistMillis);
+        stages.forEach((stage, duration) -> planStageMetrics.recordStage(stage, engine, duration));
+        log.info("Planning job metrics jobId={} tenant={} engine={} status={} durationMs={} stagesMs={} "
+                        + "persistMs={} vars={} constraints={} intervals={} objectiveTerms={} presolveMs={} heapMb={}",
+                jobId, tenant, engine, status, elapsedMillis(startedAt), stages, persistMillis,
+                null, null, null, null, null, null);
     }
 
     private void publishLog(Long jobId, String tenant, String engine, IEnumLogLevel.Types level, String step,
@@ -284,6 +344,64 @@ public class JobProcessor {
 
     private long elapsedMillis(Instant startedAt) {
         return ChronoUnit.MILLIS.between(startedAt, Instant.now());
+    }
+
+    private static long elapsedNanosMillis(long startedNanos) {
+        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
+    }
+
+    private static SolveResult withQueueWait(SolveResult result, Instant submittedAt, Instant startedAt) {
+        Metrics metrics = result.metrics();
+        Map<String, Long> stages = metrics == null ? new TreeMap<>() : new TreeMap<>(metrics.stagesMillis());
+        if (submittedAt != null && startedAt != null) {
+            stages.put("queue_wait", Math.max(0L, ChronoUnit.MILLIS.between(submittedAt, startedAt)));
+        }
+        stages.putIfAbsent("persist", 0L);
+        if (metrics == null) {
+            Metrics emptyMetrics = new Metrics(0L, 0L, 0L, null, 0, null, null, List.of(),
+                    stages, null, null, null);
+            return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(),
+                    emptyMetrics);
+        }
+        Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
+                metrics.objectiveTerms());
+        return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(), updated);
+    }
+
+    private static SolveResult withPersistMetric(SolveResult result, long persistMillis) {
+        Metrics metrics = result.metrics();
+        if (metrics == null) {
+            return result;
+        }
+        Map<String, Long> stages = new TreeMap<>(metrics.stagesMillis());
+        stages.put("persist", persistMillis);
+        Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
+                metrics.objectiveTerms());
+        return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(), updated);
+    }
+
+    private void recordQueueWaitMetric(String engine, SolveResult result) {
+        Metrics metrics = result.metrics();
+        if (metrics != null && metrics.stagesMillis().containsKey("queue_wait")) {
+            planStageMetrics.recordStage("queue_wait", engine, metrics.stagesMillis().get("queue_wait"));
+        }
+    }
+
+    private void logSolveMetrics(Long jobId, String tenant, String engine, SolveResult result, long persistMillis) {
+        Metrics metrics = result.metrics();
+        ModelStats model = metrics == null ? null : metrics.model();
+        log.info("Planning job metrics jobId={} tenant={} engine={} status={} durationMs={} stagesMs={} "
+                        + "persistMs={} vars={} constraints={} intervals={} objectiveTerms={} presolveMs={} heapMb={}",
+                jobId, tenant, engine, result.status(),
+                metrics == null ? null : metrics.durationMillis(),
+                metrics == null ? Map.of() : metrics.stagesMillis(),
+                persistMillis,
+                model == null ? null : (long) model.boolVars() + model.intVars(),
+                model == null ? null : model.constraints(),
+                model == null ? null : model.intervals(),
+                metrics == null ? null : metrics.objectiveTerms(),
+                metrics == null ? null : metrics.presolveMillis(),
+                metrics == null ? null : metrics.usedHeapMb());
     }
 
     private boolean isTerminal(IEnumJobStatusCode.Types status) {

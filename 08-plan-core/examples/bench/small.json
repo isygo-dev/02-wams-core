@@ -1,0 +1,21 @@
+{
+  "meta": {"clientRef": "bench-small", "version": "2.0", "domainName": "synthetic-benchmark", "locale": "en-US", "timezone": "UTC"},
+  "horizon": {"start": "2026-09-07T08:00:00Z", "end": "2026-09-07T11:00:00Z", "tickSeconds": 3600},
+  "slots": [
+    {"id": "p1", "typeId": "period", "label": "P1", "start": "2026-09-07T08:00:00Z", "end": "2026-09-07T09:00:00Z", "cost": 0},
+    {"id": "p2", "typeId": "period", "label": "P2", "start": "2026-09-07T09:00:00Z", "end": "2026-09-07T10:00:00Z", "cost": 1},
+    {"id": "p3", "typeId": "period", "label": "P3", "start": "2026-09-07T10:00:00Z", "end": "2026-09-07T11:00:00Z", "cost": 2}
+  ],
+  "resources": [
+    {"id": "r1", "typeId": "teacher", "name": "Resource 1", "capacity": 1, "skills": ["general"]},
+    {"id": "r2", "typeId": "teacher", "name": "Resource 2", "capacity": 1, "skills": ["general"]}
+  ],
+  "tasks": [
+    {"id": "t1", "typeId": "lesson", "name": "Task 1", "startSlots": ["p1", "p2", "p3"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t2", "typeId": "lesson", "name": "Task 2", "startSlots": ["p1", "p2", "p3"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
+    {"id": "t3", "typeId": "lesson", "name": "Task 3", "startSlots": ["p1", "p2", "p3"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]}
+  ],
+  "constraints": [],
+  "objectives": [{"id": "cheap-slot", "type": "minimize_slot_cost", "weight": 1}],
+  "solverOptions": {"engine": "cp_sat", "maxTimeSeconds": 10, "numWorkers": 2, "seed": 0, "deterministic": true}
+}

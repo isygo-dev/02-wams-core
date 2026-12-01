@@ -287,7 +287,9 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = :status, "
-            + SchemaColumnConstantName.C_RESULT_JSON + " = cast(:resultJson as jsonb), "
+            + SchemaColumnConstantName.C_RESULT_JSON + " = jsonb_set(cast(:resultJson as jsonb), "
+            + "'{metrics,stagesMillis,persist}', to_jsonb(greatest(0, "
+            + "cast(floor(extract(epoch from (clock_timestamp() - :persistStartedAt)) * 1000) as bigint))), true), "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = :finishedAt, "
             + SchemaColumnConstantName.C_ERROR_CODE + " = " + PlanJobSql.ERROR_CODE_PARAM + ", "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
@@ -301,7 +303,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             @Param("resultJson") String resultJson,
             @Param("finishedAt") Instant finishedAt,
             @Param("errorCode") String errorCode,
-            @Param("message") String message);
+            @Param("message") String message,
+            @Param("persistStartedAt") Instant persistStartedAt);
 
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
@@ -401,7 +404,9 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
     @Modifying(clearAutomatically = true)
     @Query(value = "update " + SchemaTableConstantName.T_PLAN_JOB
             + " set " + SchemaColumnConstantName.C_STATUS + " = CANCELLED, "
-            + SchemaColumnConstantName.C_RESULT_JSON + " = cast(:resultJson as jsonb), "
+            + SchemaColumnConstantName.C_RESULT_JSON + " = jsonb_set(cast(:resultJson as jsonb), "
+            + "'{metrics,stagesMillis,persist}', to_jsonb(greatest(0, "
+            + "cast(floor(extract(epoch from (clock_timestamp() - :persistStartedAt)) * 1000) as bigint))), true), "
             + SchemaColumnConstantName.C_COMPLETED_AT + " = :finishedAt, "
             + SchemaColumnConstantName.C_MESSAGE + " = " + PlanJobSql.MESSAGE_PARAM + ", "
             + PlanJobSql.SET_AUDIT_AND_VERSION
@@ -412,7 +417,8 @@ public interface PlanJobRepository extends JpaPagingAndSortingTenantAndCodeAssig
             @Param("jobId") Long jobId,
             @Param("resultJson") String resultJson,
             @Param("finishedAt") Instant finishedAt,
-            @Param("message") String message);
+            @Param("message") String message,
+            @Param("persistStartedAt") Instant persistStartedAt);
 
     @Modifying(clearAutomatically = true)
     @Query(value = "delete from " + SchemaTableConstantName.T_PLAN_JOB

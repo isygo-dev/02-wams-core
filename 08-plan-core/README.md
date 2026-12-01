@@ -44,12 +44,17 @@ Ports: plan-service `40417` (not `40414`, which is `scui.server.port` in the clo
 | 0     | Make it run (host jar, Docker/Compose, central config aligned to the pilot, ports)                                                                 | Done (written, unverified) |
 | 1     | Safety / reliability (limits, solve guard, retry/DLQ, dispatch claims, graceful shutdown, tenant scoping)                                          | Done (written, unverified) |
 | 2     | Architecture refactor to the pilot (packages, base classes, DTO/mapper/service/controller, job identity, REST API, messaging, UI, docs; waves 1-4) | Done (written, unverified) |
-| 3     | Engine v2 (solver improvements, new constraints/objectives)                                                                                        | Todo                       |
+| 3     | Engine v2 (solver improvements, new constraints/objectives)                                                                                        | Implemented in source; unverified |
 | 4     | UI (host the starter UI, plan-ui on 60607)                                                                                                         | Todo                       |
-| 5     | Tests / operations (unit and integration tests, CI, observability)                                                                                 | Todo                       |
+| 5     | Tests / operations (unit and integration tests, CI, observability)                                                                                 | Partial: observability source added; verification pending |
 
-Nothing has been compiled yet: the first build is pending. Phases 0 to 2 were written by reading only (see
-`IMPLEMENTATION_PLAN.md`).
+Engine v2 is present in source, including both solver engines and the planning pipeline. No build, host startup or
+end-to-end smoke run has been recorded yet; see `docs/audit/build-status.md`. Phases 0 to 2 were initially written by
+reading only (see `IMPLEMENTATION_PLAN.md`).
+
+P0 audit and benchmark artifacts: `docs/audit/inventory.md`, `docs/audit/edyra-integration-flow.md`,
+`docs/audit/findings.md`, and `docs/optimization/benchmarks.md`. The `bench` host profile runs the synthetic corpus
+directly through `PlanningService`; its baseline remains unmeasured pending the owner-run build and execution.
 
 ## Identity model
 

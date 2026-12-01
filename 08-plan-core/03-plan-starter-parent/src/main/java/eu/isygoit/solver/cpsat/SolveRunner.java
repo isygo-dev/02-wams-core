@@ -9,9 +9,15 @@ import eu.isygoit.dto.response.TierValue;
 import eu.isygoit.solver.SolveContext;
 import eu.isygoit.solver.SolveProgress;
 import eu.isygoit.solver.SolverCancellationToken;
+import eu.isygoit.service.impl.planning.StageTimer;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Runs the search of a {@link BuiltModel} (design 6.8, 6.11, 6.12): a single solve for the WEIGHTED / single-tier / no
@@ -69,6 +75,19 @@ public final class SolveRunner {
                 outcome.deterministicBroken = true;
             }
         }
+        LogSummary logSummary = attempt.logSummary();
+        if (logSummary != null) {
+            if (logSummary.presolveMillis() != null) {
+                outcome.presolveMillis += logSummary.presolveMillis();
+                outcome.presolveMeasured = true;
+            }
+            if (logSummary.presolvedVariables() != null) {
+                outcome.presolvedVariables = logSummary.presolvedVariables();
+            }
+            if (logSummary.presolvedConstraints() != null) {
+                outcome.presolvedConstraints = logSummary.presolvedConstraints();
+            }
+        }
     }
 
     /**
@@ -82,12 +101,17 @@ public final class SolveRunner {
         Outcome outcome = new Outcome();
         long started = System.nanoTime();
         TierObjectiveBuilder.Plan plan = built.plan();
-        if (plan != null && plan.mode() == SolverOptions.LexicographicMode.SEQUENTIAL && plan.tierCount() > 1) {
-            runSequential(built, context, plan, outcome);
-        } else {
-            runSingle(built, context, plan, outcome);
+        try (StageTimer.Scope ignored = context.timer().start("search")) {
+            if (plan != null && plan.mode() == SolverOptions.LexicographicMode.SEQUENTIAL && plan.tierCount() > 1) {
+                runSequential(built, context, plan, outcome);
+            } else {
+                runSingle(built, context, plan, outcome);
+            }
         }
         outcome.solveMillis = (System.nanoTime() - started) / 1_000_000L;
+        if (outcome.presolveMeasured) {
+            context.timer().recordNanos("cp_presolve", TimeUnit.MILLISECONDS.toNanos(outcome.presolveMillis));
+        }
         return outcome;
     }
 
@@ -246,14 +270,19 @@ public final class SolveRunner {
         CpModelContext ctx = built.context();
         SolverCancellationToken token = ctx.token;
         if (token.isCancellationRequested()) {
-            return new Attempt(CpSolverStatus.UNKNOWN, null, null, null, true, false);
+            return new Attempt(CpSolverStatus.UNKNOWN, null, null, null, true, false, null);
         }
         if (budgetMillis <= 0L) {
-            return new Attempt(CpSolverStatus.UNKNOWN, null, null, null, false, true);
+            return new Attempt(CpSolverStatus.UNKNOWN, null, null, null, false, true, null);
         }
         CpSolver solver = new CpSolver();
         CpSatParameters.Applied applied = CpSatParameters.apply(solver, ctx.options(), properties, ctx.limits,
                 budgetMillis, hints, gapTolerance, true);
+        BoundedLogCapture logCapture = new BoundedLogCapture();
+        solver.getParameters().setLogSearchProgress(true);
+        solver.getParameters().setLogToStdout(
+                Boolean.TRUE.equals(ctx.options().logSearch()) || properties.isLogSearchProgress());
+        solver.setLogCallback(logCapture::accept);
         ProgressCallback callback = new ProgressCallback(ctx, context.listener(), token, context.startNanos(), tier, phase,
                 properties, hasObjective);
         CpSolverStatus status;
@@ -261,11 +290,15 @@ public final class SolveRunner {
             // Re-check after the stop hook is registered: a stop issued during model building (or right before this
             // point) is honoured without starting the search.
             if (token.isCancellationRequested()) {
-                return new Attempt(CpSolverStatus.UNKNOWN, null, null, applied, true, false);
+                return new Attempt(CpSolverStatus.UNKNOWN, null, null, applied, true, false,
+                        logCapture == null ? null : logCapture.summary());
             }
             status = solver.solve(built.model(), callback);
+        } finally {
+            solver.clearLogCallback();
         }
-        return new Attempt(status, solver, callback, applied, token.isCancellationRequested(), false);
+        return new Attempt(status, solver, callback, applied, token.isCancellationRequested(), false,
+                logCapture.summary());
     }
 
     // ---------------------------------------------------------------------------------------------- attempt
@@ -331,6 +364,22 @@ public final class SolveRunner {
          */
         public long solveMillis;
         /**
+         * Presolve duration accumulated across CP-SAT search attempts, when logging is enabled.
+         */
+        public long presolveMillis;
+        /**
+         * True when the log contains both presolve and search start times.
+         */
+        public boolean presolveMeasured;
+        /**
+         * Variable count reported after presolve, when available.
+         */
+        public Long presolvedVariables;
+        /**
+         * Constraint count reported after presolve, when available.
+         */
+        public Long presolvedConstraints;
+        /**
          * Number of tiers whose value was obtained.
          */
         public int tiersSolved;
@@ -348,6 +397,90 @@ public final class SolveRunner {
     }
 
     private record Attempt(CpSolverStatus status, CpSolver solver, ProgressCallback callback,
-                           CpSatParameters.Applied applied, boolean cancelled, boolean timeUp) {
+                           CpSatParameters.Applied applied, boolean cancelled, boolean timeUp, LogSummary logSummary) {
+    }
+
+    private record LogSummary(Long presolveMillis, Long presolvedVariables, Long presolvedConstraints) {
+    }
+
+    private static final class BoundedLogCapture {
+        private static final int MAX_LINES = 256;
+        private static final int MAX_CHARS = 65_536;
+        private static final Pattern PRESOLVE_START =
+                Pattern.compile("Starting presolve at\\s*([0-9]+(?:\\.[0-9]+)?)s", Pattern.CASE_INSENSITIVE);
+        private static final Pattern SEARCH_START =
+                Pattern.compile("Starting (?:\\w+\\s+)?search at\\s*([0-9]+(?:\\.[0-9]+)?)s",
+                        Pattern.CASE_INSENSITIVE);
+        private static final Pattern VARIABLES =
+                Pattern.compile("#Variables:\\s*([0-9,]+)", Pattern.CASE_INSENSITIVE);
+        private static final Pattern CONSTRAINTS =
+                Pattern.compile("#Constraints:\\s*([0-9,]+)", Pattern.CASE_INSENSITIVE);
+        private static final Pattern MODEL_COUNTS =
+                Pattern.compile("#Model\\s+([0-9,]+)\\s+variables,\\s*([0-9,]+)\\s+constraints",
+                        Pattern.CASE_INSENSITIVE);
+        private static final Pattern CP_SAT_MODEL_COUNTS =
+                Pattern.compile("#Model\\s+[0-9]+(?:\\.[0-9]+)?s\\s+var:([0-9,]+)/[0-9,]+"
+                                + "\\s+constraints:([0-9,]+)/[0-9,]+",
+                        Pattern.CASE_INSENSITIVE);
+        private final Deque<String> lines = new ArrayDeque<>();
+        private int characters;
+        private Double presolveStart;
+        private Double searchStart;
+        private Long variables;
+        private Long constraints;
+
+        synchronized void accept(String line) {
+            if (line == null) {
+                return;
+            }
+            String bounded = line.length() > MAX_CHARS ? line.substring(0, MAX_CHARS) : line;
+            Matcher presolve = PRESOLVE_START.matcher(bounded);
+            if (presolve.find()) {
+                presolveStart = Double.valueOf(presolve.group(1));
+            }
+            Matcher search = SEARCH_START.matcher(bounded);
+            if (search.find()) {
+                searchStart = Double.valueOf(search.group(1));
+            }
+            Matcher model = CP_SAT_MODEL_COUNTS.matcher(bounded);
+            if (model.find()) {
+                variables = parseCount(model.group(1));
+                constraints = parseCount(model.group(2));
+            } else {
+                model = MODEL_COUNTS.matcher(bounded);
+            }
+            if (model.find()) {
+                variables = parseCount(model.group(1));
+                constraints = parseCount(model.group(2));
+            } else if (!CP_SAT_MODEL_COUNTS.matcher(bounded).find()) {
+                Matcher vars = VARIABLES.matcher(bounded);
+                if (vars.find()) {
+                    variables = parseCount(vars.group(1));
+                }
+                Matcher cons = CONSTRAINTS.matcher(bounded);
+                if (cons.find()) {
+                    constraints = parseCount(cons.group(1));
+                }
+            }
+            while (!lines.isEmpty() && (lines.size() >= MAX_LINES || characters + bounded.length() > MAX_CHARS)) {
+                characters -= lines.removeFirst().length();
+            }
+            lines.addLast(bounded);
+            characters += bounded.length();
+        }
+
+        synchronized LogSummary summary() {
+            Long presolveMillis = presolveStart == null || searchStart == null || searchStart < presolveStart
+                    ? null : Math.round((searchStart - presolveStart) * 1000.0d);
+            return new LogSummary(presolveMillis, variables, constraints);
+        }
+
+        private static Long parseCount(String count) {
+            try {
+                return Long.parseLong(count.replace(",", ""));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
     }
 }
