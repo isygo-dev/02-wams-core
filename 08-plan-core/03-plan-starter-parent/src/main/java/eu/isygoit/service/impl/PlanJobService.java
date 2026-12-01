@@ -986,6 +986,7 @@ public class PlanJobService
                     .type(type)
                     .description(family.descriptionKey())
                     .paramsHint(family.paramsHint() == null ? new ArrayList<>() : new ArrayList<>(family.paramsHint()))
+                    .paramsSchema(ParameterSchemaGenerator.schema(family.paramsType()))
                     .scopeKind(family.scopeKind() == null ? null : family.scopeKind().name())
                     .engines(engines)
                     .hardCapable(hard)
@@ -1007,6 +1008,7 @@ public class PlanJobService
                     .type(type)
                     .description(family.descriptionKey())
                     .params(family.paramsHint() == null ? new ArrayList<>() : new ArrayList<>(family.paramsHint()))
+                    .paramsSchema(ParameterSchemaGenerator.schema(family.paramsType()))
                     .reward(family.reward())
                     .engines(engines)
                     .build());

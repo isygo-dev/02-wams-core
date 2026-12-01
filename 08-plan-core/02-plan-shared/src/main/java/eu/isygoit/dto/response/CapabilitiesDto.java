@@ -106,6 +106,11 @@ public class CapabilitiesDto {
         @Builder.Default
         private List<String> paramsHint = new ArrayList<>();
         /**
+         * JSON Schema for the strictly typed parameter record.
+         */
+        @Builder.Default
+        private Map<String, Object> paramsSchema = new HashMap<>();
+        /**
          * Kind of scope the family expects: TASKS | RESOURCES | GROUPS | NONE.
          */
         private String scopeKind;
@@ -153,6 +158,11 @@ public class CapabilitiesDto {
          */
         @Builder.Default
         private List<String> params = new ArrayList<>();
+        /**
+         * JSON Schema for the strictly typed parameter record.
+         */
+        @Builder.Default
+        private Map<String, Object> paramsSchema = new HashMap<>();
         /**
          * {@code true} for a maximisation term (reported sign-normalised).
          */
