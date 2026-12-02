@@ -120,10 +120,10 @@ public final class SolveRunner {
     private void runSingle(BuiltModel built, SolveContext context, TierObjectiveBuilder.Plan plan, Outcome outcome) {
         CpModelContext ctx = built.context();
         SolverOptions options = ctx.options();
-        double gapTolerance = options.gapTolerance();
+        double gapTolerance = CpSatParameters.effectiveGap(options, properties, options.gapTolerance());
         long remaining = context.remainingMillis(System.nanoTime());
         int tier = plan == null || plan.tierCount() == 0 ? 0 : plan.tiers()[plan.tierCount() - 1];
-        Attempt attempt = attempt(built, context, tier, "SEARCH", remaining, gapTolerance, built.hasHints(),
+        Attempt attempt = attempt(built, context, tier, "SEARCH", remaining, gapTolerance, false, built.hasHints(),
                 built.hasObjective());
         accumulate(outcome, attempt);
         if (attempt.solver() == null) {
@@ -173,7 +173,7 @@ public final class SolveRunner {
     private void runSequential(BuiltModel built, SolveContext context, TierObjectiveBuilder.Plan plan, Outcome outcome) {
         CpModelContext ctx = built.context();
         CpModel model = ctx.model();
-        double gapTolerance = ctx.options().gapTolerance();
+        double gapTolerance = CpSatParameters.effectiveGap(ctx.options(), properties, ctx.options().gapTolerance());
         int[] tiers = plan.tiers();
         int count = tiers.length;
         String[] statuses = new String[count];
@@ -197,7 +197,7 @@ public final class SolveRunner {
             model.clearObjective();
             model.minimize(expr);
             boolean lastTier = i == count - 1;
-            Attempt attempt = attempt(built, context, tiers[i], "SEARCH", budget, lastTier ? gapTolerance : 0.0d, hints,
+            Attempt attempt = attempt(built, context, tiers[i], "SEARCH", budget, gapTolerance, !lastTier, hints,
                     true);
             accumulate(outcome, attempt);
             if (attempt.solver() == null) {
@@ -266,7 +266,7 @@ public final class SolveRunner {
     }
 
     private Attempt attempt(BuiltModel built, SolveContext context, int tier, String phase, long budgetMillis,
-                            double gapTolerance, boolean hints, boolean hasObjective) {
+                            double gapTolerance, boolean exactGap, boolean hints, boolean hasObjective) {
         CpModelContext ctx = built.context();
         SolverCancellationToken token = ctx.token;
         if (token.isCancellationRequested()) {
@@ -277,7 +277,7 @@ public final class SolveRunner {
         }
         CpSolver solver = new CpSolver();
         CpSatParameters.Applied applied = CpSatParameters.apply(solver, ctx.options(), properties, ctx.limits,
-                budgetMillis, hints, gapTolerance, true);
+                budgetMillis, hints, gapTolerance, hasObjective, exactGap);
         BoundedLogCapture logCapture = new BoundedLogCapture();
         solver.getParameters().setLogSearchProgress(true);
         solver.getParameters().setLogToStdout(

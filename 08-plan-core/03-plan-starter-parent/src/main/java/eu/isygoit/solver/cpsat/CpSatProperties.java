@@ -140,4 +140,26 @@ public class CpSatProperties {
      * Default: {@code true}.
      */
     private boolean interleaveSearchOnDeterministic = true;
+
+    /**
+     * Builds a constructive (greedy) schedule and gives it to CP-SAT as a hint when the request carries no initial
+     * solution. It gives large requests a first incumbent quickly; it never changes the set of valid plans.
+     * <p>
+     * Default: {@code true}.
+     */
+    private boolean greedyHint = true;
+
+    /**
+     * Smallest number of tasks for which the greedy hint is built (tiny models are solved instantly without it).
+     * <p>
+     * Default: {@code 100}.
+     */
+    private int greedyHintMinTasks = 100;
+
+    /**
+     * Wall-clock budget of the greedy construction, in milliseconds (it stops and keeps what it placed).
+     * <p>
+     * Default: {@code 3000}.
+     */
+    private long greedyHintMillis = 3000L;
 }

@@ -72,3 +72,22 @@ bench:
       seed: 0
       skipInputs: ["school-m.json", "school-l.json", "school-xl.json"]
       cpsatOverrides: { logSearchProgress: false }
+    # --- diagnostic sweep for the scaled schools that return UNKNOWN in 30 s: is it the time budget or the search? ---
+    - name: cp-sat-fast-w8-90s
+      engine: cp_sat
+      workers: 8
+      maxTimeSeconds: 90
+      seed: 0
+      profile: FAST_FEASIBLE
+      feasibilityMode: FORCE_FEASIBLE
+      onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
+      cpsatOverrides: { logSearchProgress: false }
+    - name: cp-sat-balanced-w8-90s-feasible
+      engine: cp_sat
+      workers: 8
+      maxTimeSeconds: 90
+      seed: 0
+      profile: BALANCED
+      feasibilityMode: FORCE_FEASIBLE
+      onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
+      cpsatOverrides: { logSearchProgress: false }

@@ -459,6 +459,7 @@ public final class CpModelBuilder {
         boolean hasHints = false;
         if (effective == BuildMode.SOLVE) {                        // 13
             hasHints = HintApplier.applyInitial(ctx, factory.relaxLiterals());
+            hasHints |= applyGreedyHint(ctx, problem);
         } else {
             ctx.assumptions.install();
         }
@@ -466,6 +467,38 @@ public final class CpModelBuilder {
         ctx.relaxLiterals = factory.relaxLiterals().size();
         return new BuiltModel(ctx, effective, tiers, plan, factory.softInstances(), factory.relaxLiterals(),
                 explainSkipped, hasHints, hasObjective, System.nanoTime() - started);
+    }
+
+    /**
+     * Step 13b: a constructive hint for large requests that carry no initial solution of their own (see
+     * {@link GreedyConstructor}). Failures of the heuristic never fail the build: the solver then simply starts without it.
+     */
+    private boolean applyGreedyHint(CpModelContext ctx, CompiledProblem problem) {
+        CandidateIndex index = ctx.index;
+        InitialSolution initial = problem.problem().initialSolution();
+        if (!properties.isGreedyHint() || index.taskCount() < properties.getGreedyHintMinTasks()
+                || initial != null && !initial.assignments().isEmpty()) {
+            return false;
+        }
+        try {
+            long started = System.nanoTime();
+            GreedyConstructor.Plan plan = new GreedyConstructor(index, problem.constraints(),
+                    properties.getGreedyHintMillis()).run();
+            boolean applied = plan.placed() > 0 && HintApplier.applyGreedy(ctx, plan);
+            if (applied) {
+                ctx.checkpoint();
+            }
+            org.slf4j.LoggerFactory.getLogger(CpModelBuilder.class).info(
+                    "greedy hint: placed {}/{} tasks in {} ms", plan.placed(), index.taskCount(),
+                    (System.nanoTime() - started) / 1_000_000L);
+            return applied;
+        } catch (eu.isygoit.solver.SolveCancelledException cancelled) {
+            throw cancelled;
+        } catch (RuntimeException failure) {
+            org.slf4j.LoggerFactory.getLogger(CpModelBuilder.class)
+                    .warn("greedy hint skipped: {}", failure.toString());
+            return false;
+        }
     }
 
     // ============================================================================================ step 6

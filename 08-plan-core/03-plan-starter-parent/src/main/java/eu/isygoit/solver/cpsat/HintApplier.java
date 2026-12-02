@@ -84,6 +84,47 @@ public final class HintApplier {
     }
 
     /**
+     * Hints a greedy plan ({@link GreedyConstructor}): for every placed task the presence, the start (and the slot choice
+     * literal when the task uses slot starts) and, per requirement, the chosen candidates true and the others false.
+     * Tasks the heuristic could not place are not hinted at all (the solver decides them freely).
+     *
+     * @param ctx  the model context
+     * @param plan the greedy plan
+     * @return true when at least one hint was added
+     */
+    static boolean applyGreedy(CpModelContext ctx, GreedyConstructor.Plan plan) {
+        CpModel model = ctx.model();
+        CandidateIndex index = ctx.index();
+        Set<Integer> hinted = new HashSet<>();
+        boolean any = false;
+        for (int t = 0; t < index.taskCount(); t++) {
+            int start = plan.start()[t];
+            int[] picks = plan.chosen()[t];
+            if (start < 0 || picks == null) {
+                continue;
+            }
+            model.addHint(ctx.start(t), start);
+            any = true;
+            any |= hint(ctx, hinted, ctx.presence(t), true);
+            java.util.Set<Integer> picked = new HashSet<>();
+            for (int c : picks) {
+                picked.add(c);
+            }
+            for (int c = index.candidateBegin(t); c < index.candidateEnd(t); c++) {
+                any |= hint(ctx, hinted, ctx.cand(c), picked.contains(c));
+            }
+            Literal[] choices = ctx.startChoices[t];
+            long[] values = ctx.slotValues[t];
+            if (choices != null && values != null && choices.length == values.length && choices.length > 1) {
+                for (int i = 0; i < values.length; i++) {
+                    any |= hint(ctx, hinted, choices[i], values[i] == start);
+                }
+            }
+        }
+        return any;
+    }
+
+    /**
      * Replaces the hints by the incumbent of a solver (used between the tiers of the SEQUENTIAL mode).
      *
      * @param ctx    the model context

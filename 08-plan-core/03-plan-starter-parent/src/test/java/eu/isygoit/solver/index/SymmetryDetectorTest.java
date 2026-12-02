@@ -94,12 +94,21 @@ class SymmetryDetectorTest {
     }
 
     @Test
-    void initialSolutionTasksAreExcluded() {
+    void lockedInitialSolutionTasksAreExcluded() {
+        CandidateIndex ix = build(problem(100).resource(resource("r0")).resource(resource("r1"))
+                .task(task("a").duration(10)).task(task("b").duration(10)).task(task("c").duration(10))
+                .initial(new InitialAssignment("a", null, List.of("r0"), true)));
+        assertThat(ix.taskSymmetryClass).containsExactly(-1, 0, 0);
+        assertThat(ix.resourceSymmetryClass).containsExactly(-1, -1);
+    }
+
+    @Test
+    void unlockedHintsDoNotExcludeTasksOrResources() {
         CandidateIndex ix = build(problem(100).resource(resource("r0")).resource(resource("r1"))
                 .task(task("a").duration(10)).task(task("b").duration(10)).task(task("c").duration(10))
                 .initial(new InitialAssignment("a", null, List.of("r0"), false)));
-        assertThat(ix.taskSymmetryClass).containsExactly(-1, 0, 0);
-        assertThat(ix.resourceSymmetryClass).containsExactly(-1, -1);
+        assertThat(ix.taskSymmetryClass).containsExactly(0, 0, 0);
+        assertThat(ix.resourceSymmetryClass).containsExactly(0, 0);
     }
 
     @Test

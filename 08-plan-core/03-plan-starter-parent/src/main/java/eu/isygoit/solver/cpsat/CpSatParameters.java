@@ -75,6 +75,42 @@ public final class CpSatParameters {
                                 boolean hasHints,
                                 double gapTolerance,
                                 boolean hasObjective) {
+        return apply(solver, options, properties, limits, budgetMillis, hasHints, gapTolerance, hasObjective, false);
+    }
+
+    /**
+     * The relative gap that {@link #apply} sets for a given request tolerance: an explicit tolerance wins, otherwise
+     * {@code 0} (proof of optimality) for {@code OPTIMAL_QUALITY} and the deployment default for the other profiles.
+     * Callers that interpret the final status (OPTIMAL versus "stopped on the gap") must use THIS value, not the raw
+     * request tolerance, because {@code 0} on the request means "use the default", not "exact".
+     *
+     * @param options      per-request options
+     * @param properties   deployment defaults (nullable)
+     * @param gapTolerance caller-supplied relative gap ({@code <= 0} = default)
+     * @return the effective relative gap, {@code >= 0}
+     */
+    public static double effectiveGap(SolverOptions options, CpSatProperties properties, double gapTolerance) {
+        CpSatProperties props = (properties != null) ? properties : FALLBACK;
+        if (gapTolerance > 0.0d) {
+            return gapTolerance;
+        }
+        return options.profile() == SolverOptions.SolverProfile.OPTIMAL_QUALITY ? 0.0d : props.getDefaultRelativeGap();
+    }
+
+    /**
+     * As {@link #apply(CpSolver, SolverOptions, CpSatProperties, PlanLimitsProperties, long, boolean, double, boolean)}
+     * with the option to force an exact solve of this attempt ({@code exactGap}), used for the non-final tiers of a
+     * lexicographic run so that earlier tiers keep their guarantee instead of inheriting the default gap.
+     */
+    public static Applied apply(CpSolver solver,
+                                SolverOptions options,
+                                CpSatProperties properties,
+                                PlanLimitsProperties limits,
+                                long budgetMillis,
+                                boolean hasHints,
+                                double gapTolerance,
+                                boolean hasObjective,
+                                boolean exactGap) {
 
         CpSatProperties props = (properties != null) ? properties : FALLBACK;
         SatParameters.Builder parameters = solver.getParameters();
@@ -136,11 +172,8 @@ public final class CpSatParameters {
         if (feasibilityOnly) {
             parameters.setStopAfterFirstSolution(true);
         } else {
-            double gap = gapTolerance > 0.0d
-                    ? gapTolerance
-                    : options.profile() == SolverOptions.SolverProfile.OPTIMAL_QUALITY
-                    ? 0.0d : props.getDefaultRelativeGap();
-            if (gap > 0.0d || options.profile() == SolverOptions.SolverProfile.OPTIMAL_QUALITY) {
+            double gap = exactGap ? 0.0d : effectiveGap(options, props, gapTolerance);
+            if (gap > 0.0d || exactGap || options.profile() == SolverOptions.SolverProfile.OPTIMAL_QUALITY) {
                 parameters.setRelativeGapLimit(gap);
             }
         }

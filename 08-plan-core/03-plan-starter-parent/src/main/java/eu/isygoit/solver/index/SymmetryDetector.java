@@ -71,6 +71,11 @@ final class SymmetryDetector {
             }
         }
         for (InitialAssignment a : problem.initialSolution().assignments()) {
+            if (!a.locked()) {
+                // an unlocked assignment is only a solver hint: it does not constrain the problem, so it must not
+                // exclude its tasks/resources from the symmetry classes (a full warm start would disable the detection)
+                continue;
+            }
             int t = scopes.taskIdx(a.taskId());
             if (t >= 0) {
                 refTasks.set(t);
