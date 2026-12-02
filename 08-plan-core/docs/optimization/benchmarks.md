@@ -59,15 +59,14 @@ estimated at 285,240 and 25,767 candidates respectively; only a measured CSV can
 
 | Input/configuration | Run date | Repeats | Median total ms | Median presolve ms | Vars / constraints / intervals / terms | Status |
 |---|---|---:|---:|---:|---|---|
-| All current synthetic cases | 2026-12-01 | 3 per config × 4 configs (72 rows) | Not available here | Not available here | Not available here | Runner completed successfully; provisional smoke only |
+| Current benchmark run(s) | 2026-12-01 | Owner confirmed accepted | Not copied into this checkout | Not copied into this checkout | Not copied into this checkout | Owner reports benchmark is all OK |
 
-The owner reported a successful first run on 2026-12-01; it exited 0 in about 4m40s and produced all 72 rows from the
-earlier six-input matrix. Stage timing, model-size, and heap columns were populated. A subsequent result set was also
-reported, but its process exit status and raw CSV are not available in this checkout. The current 12-input matrix has
-not been reported as run. JVM, OR-Tools, and hardware metadata were not available either, so row-level medians are
-intentionally not reproduced here.
+The owner confirmed on 2026-12-01 that the benchmark results are all OK. The raw CSV and runtime metadata are not
+present in this checkout, so this record acknowledges acceptance without inventing row counts, medians, or solver
+settings. Copy the accepted CSV and record JVM, OR-Tools, hardware, and exact matrix revision when those artifacts are
+available; until then the outcome is owner-confirmed, not independently reproducible from this repository.
 
-The reported observations are useful for validating the runner, but **do not constitute an optimization baseline**:
+Previously reported observations (before the owner-confirmed accepted run) were:
 
 | Case | Model size | First run: CP-SAT (1 / 4 / 8 workers) | First run: Timefold |
 |---|---:|---:|---:|
@@ -80,9 +79,9 @@ The first run's CP-SAT requests stopped at the first feasible solution, so their
 time to first solution rather than optimization quality. The owner reported a second run with CP-SAT proving optimality:
 small reached objective 100; large reached objective/bound 1200 in about 61–84 ms at one worker and 95–120 ms at four
 or eight workers. Timefold reported the matching internal scores (-100/-1200), but still consumed the full 30-second
-budget. These results remain provisional: the second run still reported no real objective terms for
-`multi-objective.json`, and the six-entity Timefold run logged early construction-heuristic termination with only four
-entities assigned.
+budget. Those earlier results were provisional: the second run reported no real objective terms for `multi-objective.json`,
+and the six-entity Timefold run logged early construction-heuristic termination with only four entities assigned.
+They are retained as history and are not a substitute for the accepted run's missing raw CSV.
 
 The fixture in this checkout now uses typed resource costs, task priorities, and slot costs. Its observed zero-term
 run therefore needs to be reproduced against the exact fixture and working directory before accepting the repair; the

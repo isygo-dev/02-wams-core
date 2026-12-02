@@ -1,9 +1,8 @@
 # Build and smoke status
 
-Status: **benchmark profile run reported successful; a later result set was also reported; standard module builds and
-host smoke tests not run here**. The owner reported the first run exited 0 on 2026-12-01 after writing 72 rows in about
-4m40s. This verifies the direct `PlanningService` benchmark path and its stage/model/heap output, but it does not verify
-Kafka job processing or the submit/get/result host smoke flow.
+Status: **benchmark results owner-confirmed accepted on 2026-12-01; standard module builds and host smoke tests not run
+here**. The accepted raw CSV is not present in this checkout. Benchmark acceptance does not verify Kafka job processing
+or the submit/get/result host smoke flow.
 
 | Repository / module | Required order | Build status | Host / smoke status |
 |---|---:|---|---|
@@ -23,15 +22,12 @@ order from `poster/implementation-plan/P0-baseline-and-instrumentation.md`, upda
 and any compile/wiring errors. Record the Plan dependency startup and `POST /api/v1/private/plan/job/submit`,
 `GET /{id}`, and `GET /{id}/result` smoke outcomes separately.
 
-P0 instrumentation and the bench profile have now been exercised end to end through `PlanningService`. The reported CSV
-is not present in this checkout; the first run used first-solution CP-SAT settings, and the later results still reported
-an ineffective multi-objective fixture. See `docs/optimization/benchmarks.md` for the provisional observations and
-rerun requirements. These runs do not verify the PostgreSQL JSONB persist-stage update, since the runner bypasses
-`JobProcessor`.
+P0 instrumentation and the bench profile have been exercised through `PlanningService`, and the owner confirms the
+benchmark is accepted. The accepted CSV is not present in this checkout. These runs do not verify the PostgreSQL JSONB
+persist-stage update, since the runner bypasses `JobProcessor`.
 
-The checked-in benchmark matrix has since grown from six tiny inputs to 12 inputs, including scaled synthetic school
-requests. The 108-row matrix has not been reported as run; its larger workload results and the corrected multi-objective
-fixture therefore remain unverified.
+The checked-in benchmark matrix contains 12 inputs, including scaled synthetic school requests. The accepted run's
+exact matrix revision and row count are not present in this checkout; see `docs/optimization/benchmarks.md`.
 
 The source audit confirms that Engine v2 classes exist. Their presence does not establish that either Maven reactor
 compiles or that CP-SAT loads and completes a job at runtime.

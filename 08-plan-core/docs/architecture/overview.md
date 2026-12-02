@@ -17,6 +17,9 @@ Each advertised constraint and objective family includes `paramsSchema`, a JSON 
 from its typed parameter record. The schema describes the wire form clients may send; server-side validation remains
 authoritative and unsupported engine features are rejected with a stable error code and request path.
 
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-plan-boundaries.ps1` from the Plan Core root
+to verify solver-library import boundaries and ensure school-domain terminology stays out of Core Java source.
+
 Validation and solve diagnostics use `DiagnosticIssue` with a stable code, path, localization message key, placeholder
 arguments, optional hint key, and related `EntityRef` values. English fallback messages remain available, while clients
 can localize the message and resolve related request entities without parsing prose. `ErrorCodes` is the canonical
