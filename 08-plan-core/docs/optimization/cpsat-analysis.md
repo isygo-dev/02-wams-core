@@ -10,10 +10,26 @@ presented as v2 results.
 
 | Evidence | Status | Notes |
 |---|---|---|
-| Synthetic request inputs and matrix | Available | See `examples/bench/` and `bench.yml`; the XL requests exercise the candidate guard |
+| Synthetic request inputs and matrix | Available | See `examples/bench/` and `bench.yml`; recorded XL rows built and searched rather than hitting the candidate guard |
 | 2026-12-02 synthetic run | Recorded, raw artifact preserved | 126 rows with model counts, objective terms, status, timing, and runtime metadata; no per-family/proto breakdown |
 | v2 model composition | Source-audited | The builder and contributor paths below identify where measurements must be attributed |
 | Before/after optimization comparison | Pending | Requires a comparable pre-optimization run on the same fixtures and runtime |
+
+## First-solution evidence
+
+The 2026-12-02 scaled-school rows isolate the current large-instance bottleneck more clearly than the total duration:
+
+| Input | Built model | Model build range | Search range | Outcome |
+|---|---:|---:|---:|---|
+| `school-l.json` (960 tasks) | 39,165 variables, 12,753 constraints, 10,560 intervals | 32–60 ms | 18,943–30,196 ms | 9/9 CP-SAT runs `UNKNOWN`, zero solutions |
+| `school-xl.json` (2,880 tasks) | 175,133 variables, 95,873 constraints, 89,280 intervals | 192–899 ms | 30,164–31,282 ms | 9/9 CP-SAT runs `UNKNOWN`, zero solutions |
+
+These are three repeats each at one, four, and eight workers under the 30-second budget. On these fixtures model
+construction is not the dominant cost; the search consumes the budget without producing a first incumbent. The Pilot
+job's 631 ms `BUILD` event has the same interpretation: CP-SAT emits it after model construction, and prior `SEARCH`
+events were emitted only when a solution callback ran. A search-start event is now emitted before each CP-SAT attempt,
+so zero-incumbent jobs will report `SEARCH`. The data identifies time-to-first-solution as the next P2 target, but does
+not identify a safe formulation or profile change by itself.
 
 ## Model construction map
 
@@ -49,8 +65,9 @@ were a controlled before/after result.
 
 ## Measurements still required
 
-1. Instrument candidate/index counts, variables by type, and constraints by proto case/family; the current CSV only has
-   aggregate counts and is preserved under `docs/optimization/results/`.
+1. Re-run the benchmark matrix to capture the expanded CSV fields for surviving candidates, Boolean/integer variables,
+   first-solution time, solutions, branches, conflicts, and presolved sizes. The preserved 2026-12-02 CSV predates
+   those columns. Constraints by proto case/family remain uninstrumented.
 2. Record objective terms and bounds per tier rather than only the current total terms/objective.
 3. Use these measurements to prioritize candidate pruning, start-domain compression, constraint reformulations, and
    controlled solver-profile changes. Do not claim a before/after speedup without a comparable baseline.

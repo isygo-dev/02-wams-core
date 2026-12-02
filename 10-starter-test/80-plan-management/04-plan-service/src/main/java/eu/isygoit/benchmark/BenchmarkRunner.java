@@ -51,12 +51,13 @@ public class BenchmarkRunner implements ApplicationRunner {
     private static final List<String> STAGES = List.of(
             "queue_wait", "validate", "normalize", "verify", "index", "presolve_analysis", "guard_wait",
             "model_build", "cp_presolve", "search", "extract", "post_validate", "persist");
-    private static final List<String> COLUMNS = List.of(
+    static final List<String> COLUMNS = List.of(
             "file", "config", "engine", "profile", "repeat", "total_ms", "queue_wait_ms", "validate_ms",
             "normalize_ms", "verify_ms",
             "index_ms", "presolve_analysis_ms", "guard_wait_ms", "model_build_ms", "cp_presolve_ms", "search_ms",
-            "extract_ms", "post_validate_ms", "persist_ms", "vars", "constraints", "intervals", "terms", "status",
-            "objective", "bound", "gap", "heap_mb");
+            "extract_ms", "post_validate_ms", "persist_ms", "candidates", "vars", "bool_vars", "int_vars",
+            "constraints", "intervals", "terms", "first_solution_ms", "solutions_found", "branches", "conflicts",
+            "presolved_vars", "presolved_constraints", "status", "objective", "bound", "gap", "heap_mb");
 
     private final ObjectMapper objectMapper;
     private final PlanningService planningService;
@@ -99,10 +100,19 @@ public class BenchmarkRunner implements ApplicationRunner {
             Files.createDirectories(parent);
         }
         boolean writeHeader = !Files.exists(output) || Files.size(output) == 0L;
+        String header = String.join(",", COLUMNS);
+        if (!writeHeader) {
+            try (var reader = Files.newBufferedReader(output, StandardCharsets.UTF_8)) {
+                if (!header.equals(reader.readLine())) {
+                    throw new IllegalStateException("Existing benchmark CSV has an incompatible header; "
+                            + "choose a new output path or move the old file before running the matrix");
+                }
+            }
+        }
         try (var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
             if (writeHeader) {
-                writer.write(String.join(",", COLUMNS));
+                writer.write(header);
                 writer.newLine();
             }
             for (String file : benchmark.inputs()) {
@@ -259,9 +269,9 @@ public class BenchmarkRunner implements ApplicationRunner {
                 request.constraints(), request.objectives(), options, request.initialSolution());
     }
 
-    private static String csvRow(String file, String config, String engine,
-                                  SolverOptions.SolverProfile profile, int repeat, SolveResult result, String status,
-                                  Map<String, Long> extraStages) {
+    static String csvRow(String file, String config, String engine,
+                         SolverOptions.SolverProfile profile, int repeat, SolveResult result, String status,
+                         Map<String, Long> extraStages) {
         Metrics metrics = result == null ? null : result.metrics();
         Map<String, Long> stages = new HashMap<>(metrics == null ? Map.of() : metrics.stagesMillis());
         if (metrics != null && metrics.presolveMillis() != null) {
@@ -281,10 +291,21 @@ public class BenchmarkRunner implements ApplicationRunner {
         for (String stage : STAGES) {
             values.add(stages.containsKey(stage) ? Long.toString(stages.get(stage)) : "");
         }
-        values.add(model == null ? "" : Long.toString((long) model.boolVars() + model.intVars()));
+        values.add(model == null ? "" : Integer.toString(model.candidates()));
+        values.add(model == null ? "" : Integer.toString(model.boolVars() + model.intVars()));
+        values.add(model == null ? "" : Integer.toString(model.boolVars()));
+        values.add(model == null ? "" : Integer.toString(model.intVars()));
         values.add(model == null ? "" : Long.toString(model.constraints()));
         values.add(model == null ? "" : Long.toString(model.intervals()));
         values.add(metrics == null || metrics.objectiveTerms() == null ? "" : metrics.objectiveTerms().toString());
+        values.add(metrics == null || metrics.timeToFirstSolutionMillis() == null
+                ? "" : metrics.timeToFirstSolutionMillis().toString());
+        values.add(search == null ? "" : Integer.toString(search.solutionsFound()));
+        values.add(search == null ? "" : Long.toString(search.branches()));
+        values.add(search == null ? "" : Long.toString(search.conflicts()));
+        values.add(stages.containsKey("presolved_vars") ? Long.toString(stages.get("presolved_vars")) : "");
+        values.add(stages.containsKey("presolved_constraints")
+                ? Long.toString(stages.get("presolved_constraints")) : "");
         values.add(status);
         values.add(search == null || search.objective() == null ? "" : search.objective().toString());
         values.add(search == null || search.bestBound() == null ? "" : search.bestBound().toString());

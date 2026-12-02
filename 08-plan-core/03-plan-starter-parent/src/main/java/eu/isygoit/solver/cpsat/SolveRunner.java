@@ -293,6 +293,9 @@ public final class SolveRunner {
                 return new Attempt(CpSolverStatus.UNKNOWN, null, null, applied, true, false,
                         logCapture == null ? null : logCapture.summary());
             }
+            context.listener().onProgress(new SolveProgress(
+                    (System.nanoTime() - context.startNanos()) / 1_000_000L,
+                    0, null, null, null, tier, phase));
             status = solver.solve(built.model(), callback);
         } finally {
             solver.clearLogCallback();

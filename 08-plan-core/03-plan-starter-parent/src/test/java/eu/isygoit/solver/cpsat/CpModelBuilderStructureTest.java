@@ -12,6 +12,10 @@ import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.solver.CompiledConstraint;
 import eu.isygoit.solver.CompiledObjective;
 import eu.isygoit.solver.CompiledProblem;
+import eu.isygoit.solver.SolveContext;
+import eu.isygoit.solver.SolveListener;
+import eu.isygoit.solver.SolveProgress;
+import eu.isygoit.solver.SolverCancellationToken;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -19,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static eu.isygoit.solver.cpsat.CpSatTestKit.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -304,5 +309,30 @@ class CpModelBuilderStructureTest {
         assertEquals(1.0d, result.solution().qualityScore());
         assertEquals(0, tier(result, 0).tier());
         assertEquals("OPTIMAL", tier(result, 0).status());
+    }
+
+    @Test
+    void reportsSearchBeforeTheFirstIncumbent() {
+        PlanningProblem problem = CpSatTestKit.problem(40, List.of(resource("M", 1)),
+                List.of(task("a", 5)), options(10, 1, true));
+        CompiledProblem compiled = CpSatTestKit.compile(problem, List.of(), List.of(MAKESPAN));
+        List<SolveProgress> events = new CopyOnWriteArrayList<>();
+        SolveListener listener = new SolveListener() {
+            @Override
+            public void onProgress(SolveProgress progress) {
+                events.add(progress);
+            }
+        };
+        SolveContext context = new SolveContext(problem.options(), new SolverCancellationToken(), listener,
+                System.nanoTime());
+
+        SolveResult result = engine.solve(compiled, context);
+
+        assertOptimal(result);
+        assertTrue(events.size() >= 2, "expected BUILD and search-start progress events");
+        assertEquals("BUILD", events.get(0).phase());
+        assertEquals("SEARCH", events.get(1).phase());
+        assertEquals(0, events.get(1).solutionCount());
+        assertNull(events.get(1).objective());
     }
 }

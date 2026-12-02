@@ -5,7 +5,9 @@
 The `bench` profile runs `BenchmarkRunner` directly against `PlanningService`; it does not submit jobs through Kafka.
 The runner reads the case/configuration matrix from the host's `bench.yml`, runs six configurations with three
 deterministic repeats per input/configuration, and appends rows to `build/benchmarks.csv` by default. It records engine,
-solver profile, stage times, built model counts, objective terms, solve status, objective/bound/gap and heap estimate.
+solver profile, stage times, surviving candidates, Boolean/integer variable counts, other model counts, objective
+terms, first-solution time, solution/branch/conflict counts, presolved sizes, solve status, objective/bound/gap and
+heap estimate.
 CP-SAT properties in each configuration are applied for that run and restored afterwards; each matrix case explicitly
 sets `logSearchProgress=false` while bounded callback capture remains enabled for model/presolve metrics. Infeasible and invalid cases get explicit CSV status rows, so one case does not discard
 the remainder of the matrix. The bench-profile process exits after writing the matrix.
@@ -24,7 +26,8 @@ Run the jar with `08-plan-core` as the working directory: the fixture paths in `
 directory.
 The profile disables the web server and auto-started Kafka/Camel consumers. It still uses the host's normal Spring
 configuration and infrastructure dependencies, so configure the same PostgreSQL/Cassandra/Kafka settings required by
-the Plan host. For a clean baseline, move or remove the previous CSV output before starting the runner. Do not compare
+the Plan host. The runner rejects an existing CSV whose header differs from the current schema; move or remove prior
+output before starting a new schema's run. Do not compare
 runs across different JVM, OR-Tools, hardware, or solver-property versions without recording those differences.
 
 ## Input corpus
@@ -46,15 +49,16 @@ production workload baseline.
 | `examples/bench/school-m-nc.json` | Same school size without no-overlap for Timefold compatibility | `3e0539f788739e8bd72399879d42ef724c7044b3703d56650b4da10c5274296d` |
 | `examples/bench/school-l.json` | Scaled synthetic school, 960 tasks / 80 resources / 35 slots, with class no-overlap | `f1d51267e5a6b93885e942cc440586e91eaf02a618a9027efcfa34e81dfb0992` |
 | `examples/bench/school-l-nc.json` | Same school size without no-overlap for Timefold compatibility | `cc4815d17555b25f4c2b220e59cce00a11fe5433196151160a6b339e2c172b82` |
-| `examples/bench/school-xl.json` | Scaled synthetic school, 2,880 tasks / 240 resources / 35 slots; candidate-limit guard case | `b90a9dcc6d5e9a0e10206873a3cec925302644deecfddc021463fb0746b7189f` |
-| `examples/bench/school-xl-nc.json` | Same XL size without no-overlap; candidate-limit guard case | `d4e4e6af6b9147c9fd524ba0258d80d7928e970a859619e605ed5342072dba83` |
+| `examples/bench/school-xl.json` | Scaled synthetic school, 2,880 tasks / 240 resources / 35 slots; large-model search case | `b90a9dcc6d5e9a0e10206873a3cec925302644deecfddc021463fb0746b7189f` |
+| `examples/bench/school-xl-nc.json` | Same XL size without class no-overlap for Timefold compatibility | `d4e4e6af6b9147c9fd524ba0258d80d7928e970a859619e605ed5342072dba83` |
 
 `generate-school.js` deterministically creates the six scaled fixtures. The current matrix has 12 inputs, four
 full-corpus configurations, and two additional CP-SAT profile configurations limited to `small`, `medium`, and
 `large`: **126 rows are planned** at three repeats.
-The XL requests have an estimated 2,568,360 task/resource/slot candidates, above the default 500,000 candidate limit;
-they intentionally exercise the request-size guard rather than measuring solver performance. The L and M fixtures are
-estimated at 285,240 and 25,767 candidates respectively; only a measured CSV can confirm actual stage/model sizes.
+The XL requests have an estimated 2,568,360 task/resource/slot combinations, above the default 500,000 candidate
+limit. That estimate is not the same quantity as `CandidateIndex.candidateCount`: the recorded run built and searched
+the XL models, so those rows did not exercise the candidate guard. The L and M estimates are 285,240 and 25,767
+combinations respectively; the expanded CSV now records actual surviving candidates for future runs.
 
 ## Recorded baseline
 
