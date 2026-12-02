@@ -35,8 +35,8 @@ final class GreedyConstructor {
 
     private final CandidateIndex index;
     private final long deadlineNanos;
-    private final List<int[]>[] resourceBusy;      // per resource: {start, end, amount}
-    private final List<int[]>[] groupBusy;         // per no-overlap group: {start, end}
+    private final List<int[]>[] resourceBusy;      // per resource: {start, end, amount, task}
+    private final List<int[]>[] groupBusy;         // per no-overlap group: {start, end, task}
     private final int[] gapOfGroup;
     private final int[][] groupsOfTask;
     private final long[] resourceLoad;
@@ -47,6 +47,8 @@ final class GreedyConstructor {
     private final int[] predStart;
     private final int[] predCount;
     private final int[] predList;
+    private final int[] succStart;
+    private final int[] succList;
 
     @SuppressWarnings("unchecked")
     GreedyConstructor(CandidateIndex index, List<CompiledConstraint> constraints, long budgetMillis) {
@@ -107,6 +109,20 @@ final class GreedyConstructor {
             int succ = index.edgeSucc[e];
             predList[predStart[succ] + fill[succ]++] = e;
         }
+        // successor lists (CSR by predecessor), used by the repair step
+        this.succStart = new int[index.taskCount + 1];
+        for (int e = 0; e < index.edgeCount; e++) {
+            succStart[index.edgePred[e] + 1]++;
+        }
+        for (int t = 0; t < index.taskCount; t++) {
+            succStart[t + 1] += succStart[t];
+        }
+        this.succList = new int[index.edgeCount];
+        int[] succFill = new int[index.taskCount];
+        for (int e = 0; e < index.edgeCount; e++) {
+            int pred = index.edgePred[e];
+            succList[succStart[pred] + succFill[pred]++] = e;
+        }
     }
 
     /**
@@ -129,12 +145,241 @@ final class GreedyConstructor {
             }
             place(t);
         }
+        repair(order);
         for (int t = 0; t < index.taskCount; t++) {
             if (start[t] >= 0) {
                 placed++;
             }
         }
         return new Plan(start, chosen, placed);
+    }
+
+    // ------------------------------------------------------------------------------------------------ repair
+
+    /**
+     * Ejection chains for the tasks the greedy pass could not place: put the task where exactly ONE other task is in the
+     * way (on a resource or a no-overlap group), move that task elsewhere, and keep the change only when it finds a new
+     * place; otherwise everything is restored. Repeats while a round places at least one more task.
+     */
+    private void repair(Integer[] order) {
+        for (int round = 0; round < 6 && !timeUp(); round++) {
+            boolean progress = false;
+            for (int t : order) {
+                if (timeUp()) {
+                    return;
+                }
+                if (start[t] < 0 && tryEject(t)) {
+                    progress = true;
+                }
+            }
+            if (!progress) {
+                return;
+            }
+        }
+    }
+
+    private boolean tryEject(int t) {
+        int[] durations = distinctDurations(t);
+        int tries = 0;
+        for (int s : startPoints(t)) {
+            if (++tries > MAX_TRIES_PER_TASK || timeUp()) {
+                return false;
+            }
+            for (int duration : durations) {
+                int end = s + duration;
+                if (!precedenceOk(t, s, duration)) {
+                    continue;
+                }
+                int blocker = -1;
+                boolean ok = true;
+                for (int g : groupsOfTask[t]) {
+                    int b = soleBlocker(groupBusy[g], s, end, gapOfGroup[g], t);
+                    if (b == MANY) {
+                        ok = false;
+                        break;
+                    }
+                    if (b >= 0) {
+                        if (blocker >= 0 && blocker != b) {
+                            ok = false;
+                            break;
+                        }
+                        blocker = b;
+                    }
+                }
+                if (!ok) {
+                    continue;
+                }
+                int[] pick = null;
+                List<Integer> picks = new ArrayList<>();
+                int[] holder = {blocker};
+                if (!pickWithOneBlocker(t, s, end, duration, picks, holder)) {
+                    continue;
+                }
+                blocker = holder[0];
+                pick = picks.stream().mapToInt(Integer::intValue).toArray();
+                if (blocker < 0) {
+                    commit(t, s, duration, pick);
+                    return true;
+                }
+                if (!movable(blocker)) {
+                    continue;
+                }
+                int bStart = start[blocker];
+                int bDuration = placedDuration[blocker];
+                int[] bPick = chosen[blocker];
+                unplace(blocker);
+                commit(t, s, duration, pick);
+                visiting[blocker] = false;
+                place(blocker);
+                if (start[blocker] >= 0) {
+                    return true;
+                }
+                unplace(t);
+                commit(blocker, bStart, bDuration, bPick);
+            }
+        }
+        return false;
+    }
+
+    private static final int MANY = -2;
+
+    /** The single task blocking [s, end) in a busy list: -1 none, {@link #MANY} two or more. */
+    private static int soleBlocker(List<int[]> busy, int s, int end, int gap, int self) {
+        if (busy == null) {
+            return -1;
+        }
+        int found = -1;
+        for (int[] interval : busy) {
+            int owner = interval[interval.length - 1];
+            if (owner == self || !(s < interval[1] + gap && interval[0] < end + gap)) {
+                continue;
+            }
+            if (found >= 0 && found != owner) {
+                return MANY;
+            }
+            found = owner;
+        }
+        return found;
+    }
+
+    /**
+     * Chooses the candidates of every requirement at [s, end) allowing at most one blocking task overall (shared through
+     * {@code blockerHolder}); unit-capacity resources only. A conflict-free candidate is always preferred.
+     */
+    private boolean pickWithOneBlocker(int t, int s, int end, int duration, List<Integer> picks, int[] blockerHolder) {
+        int blocker = blockerHolder[0];
+        for (int q = index.taskReqStart[t]; q < index.taskReqStart[t + 1]; q++) {
+            int needed = index.reqCount[q];
+            List<int[]> options = new ArrayList<>(); // {candidate, blocker (-1 none)}
+            for (int c = index.reqCandStart[q]; c < index.reqCandStart[q + 1]; c++) {
+                int r = index.candResource[c];
+                if (index.resNeverAvailable[r] || index.capacity[r] > 1 && resourceBusy[r] != null
+                        || index.candDuration[c] != duration && index.candidateEnd(t) > index.candidateBegin(t)
+                        || !startAllowed(c, s) || usedBy(picks, r)) {
+                    continue;
+                }
+                int b = soleBlocker(resourceBusy[r], s, end, 0, t);
+                if (b == MANY) {
+                    continue;
+                }
+                options.add(new int[]{c, b});
+            }
+            options.sort(Comparator.<int[]>comparingInt(o -> o[1] >= 0 ? 1 : 0)
+                    .thenComparingLong(o -> resourceLoad[index.candResource[o[0]]]));
+            int taken = 0;
+            for (int[] option : options) {
+                if (taken == needed) {
+                    break;
+                }
+                int b = option[1];
+                if (b >= 0) {
+                    if (blocker >= 0 && blocker != b) {
+                        continue;
+                    }
+                    blocker = b;
+                }
+                picks.add(option[0]);
+                taken++;
+            }
+            if (taken < needed) {
+                return false;
+            }
+        }
+        blockerHolder[0] = blocker;
+        return true;
+    }
+
+    private boolean usedBy(List<Integer> picks, int resource) {
+        for (int picked : picks) {
+            if (index.candResource[picked] == resource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A task may be moved only when no placed task depends on its position through a precedence edge. */
+    private boolean movable(int task) {
+        for (int k = succStart[task]; k < succStart[task + 1]; k++) {
+            if (start[index.edgeSucc[succList[k]]] >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether every precedence edge between the task and the already placed tasks holds for the given position. */
+    private boolean precedenceOk(int t, int s, int duration) {
+        for (int k = predStart[t]; k < predStart[t + 1]; k++) {
+            int e = predList[k];
+            int p = index.edgePred[e];
+            if (start[p] >= 0 && !edgeHolds(e, start[p], placedDuration[p], s, duration)) {
+                return false;
+            }
+        }
+        for (int k = succStart[t]; k < succStart[t + 1]; k++) {
+            int e = succList[k];
+            int q = index.edgeSucc[e];
+            if (start[q] >= 0 && !edgeHolds(e, s, duration, start[q], placedDuration[q])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean edgeHolds(int e, int startP, int durationP, int startQ, int durationQ) {
+        // FINISH_START=0, START_START=1, FINISH_FINISH=2, START_FINISH=3
+        int type = index.edgeType[e];
+        long from = type == 0 || type == 2 ? (long) startP + durationP : startP;
+        long to = type == 2 || type == 3 ? (long) startQ + durationQ : startQ;
+        long gap = to - from;
+        if (gap < index.edgeMinLag[e]) {
+            return false;
+        }
+        return index.edgeMaxLag[e] == Integer.MAX_VALUE || gap <= index.edgeMaxLag[e];
+    }
+
+    private void unplace(int t) {
+        int[] pick = chosen[t];
+        if (pick != null) {
+            for (int cand : pick) {
+                int r = index.candResource[cand];
+                removeOwner(resourceBusy[r], t);
+                resourceLoad[r] -= placedDuration[t];
+            }
+        }
+        for (int g : groupsOfTask[t]) {
+            removeOwner(groupBusy[g], t);
+        }
+        start[t] = -1;
+        chosen[t] = null;
+        visiting[t] = false;
+    }
+
+    private static void removeOwner(List<int[]> busy, int task) {
+        if (busy != null) {
+            busy.removeIf(interval -> interval[interval.length - 1] == task);
+        }
     }
 
     record Plan(int[] start, int[][] chosen, int placed) {
@@ -193,6 +438,9 @@ final class GreedyConstructor {
                 break;
             }
             for (int duration : durations) {
+                if (!precedenceOk(t, s, duration)) {
+                    continue; // e.g. a successor was placed while this task was still unplaced
+                }
                 int[] pick = tryStart(t, s, duration);
                 if (pick != null) {
                     commit(t, s, duration, pick);
@@ -358,14 +606,14 @@ final class GreedyConstructor {
             if (resourceBusy[r] == null) {
                 resourceBusy[r] = new ArrayList<>();
             }
-            resourceBusy[r].add(new int[]{s, end, Math.max(1, index.candAmount[cand])});
+            resourceBusy[r].add(new int[]{s, end, Math.max(1, index.candAmount[cand]), t});
             resourceLoad[r] += duration;
         }
         for (int g : groupsOfTask[t]) {
             if (groupBusy[g] == null) {
                 groupBusy[g] = new ArrayList<>();
             }
-            groupBusy[g].add(new int[]{s, end});
+            groupBusy[g].add(new int[]{s, end, t});
         }
     }
 }

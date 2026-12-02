@@ -112,4 +112,24 @@ class GreedyConstructorTest {
         assertTrue(new eu.isygoit.solver.check.StructuralSolutionChecker(problem, compiled.index())
                 .checkRecords(extracted.assignments()).isEmpty());
     }
+
+    @Test
+    void aCompletePlanStaysCompleteAndConflictFreeAfterTheRepairStep() {
+        // 30 lessons on 3 resources fit easily: the repair step must leave a complete plan complete and never break a
+        // unary-resource rule (it is exercised for real by the Pilot request in the bench log, 507 of 516 before repair)
+        CompiledProblem compiled = CpSatTestKit.compile(problem(30, 3, 200, false), List.of(), List.of());
+
+        GreedyConstructor.Plan plan = new GreedyConstructor(compiled.index(), List.of(), 5_000L).run();
+
+        assertEquals(30, plan.placed());
+        for (int a = 0; a < 30; a++) {
+            for (int b = a + 1; b < 30; b++) {
+                int ra = compiled.index().candResource[plan.chosen()[a][0]];
+                int rb = compiled.index().candResource[plan.chosen()[b][0]];
+                if (ra == rb) {
+                    assertTrue(plan.start()[a] + 5 <= plan.start()[b] || plan.start()[b] + 5 <= plan.start()[a]);
+                }
+            }
+        }
+    }
 }
