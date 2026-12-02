@@ -109,7 +109,8 @@ public final class ScenarioFixtures {
         SolverOptions o = r.solverOptions();
         return withOptions(r, new SolverOptions(engine, o.maxTimeSeconds(), o.numWorkers(), o.seed(), o.logSearch(),
                 o.relaxationLevels(), o.deterministic(), o.objectiveScale(), o.gapTolerance(), o.lexicographicMode(),
-                o.explainInfeasibility(), o.explainTimeSeconds(), o.keepIncumbentOnStop()));
+                o.explainInfeasibility(), o.explainTimeSeconds(), o.keepIncumbentOnStop(), o.fallbackToTimefold(),
+                o.feasibilityMode(), o.maxConflicts(), o.profile()));
     }
 
     /**
@@ -119,7 +120,8 @@ public final class ScenarioFixtures {
         SolverOptions o = r.solverOptions();
         return withOptions(r, new SolverOptions(o.engine(), o.maxTimeSeconds(), numWorkers, o.seed(), o.logSearch(),
                 o.relaxationLevels(), deterministic, o.objectiveScale(), o.gapTolerance(), o.lexicographicMode(),
-                o.explainInfeasibility(), o.explainTimeSeconds(), o.keepIncumbentOnStop()));
+                o.explainInfeasibility(), o.explainTimeSeconds(), o.keepIncumbentOnStop(), o.fallbackToTimefold(),
+                o.feasibilityMode(), o.maxConflicts(), o.profile()));
     }
 
     /**
@@ -129,7 +131,8 @@ public final class ScenarioFixtures {
         SolverOptions o = r.solverOptions();
         return withOptions(r, new SolverOptions(o.engine(), o.maxTimeSeconds(), o.numWorkers(), o.seed(), o.logSearch(),
                 o.relaxationLevels(), o.deterministic(), objectiveScale, o.gapTolerance(), o.lexicographicMode(),
-                o.explainInfeasibility(), o.explainTimeSeconds(), o.keepIncumbentOnStop()));
+                o.explainInfeasibility(), o.explainTimeSeconds(), o.keepIncumbentOnStop(), o.fallbackToTimefold(),
+                o.feasibilityMode(), o.maxConflicts(), o.profile()));
     }
 
     /**
@@ -139,7 +142,8 @@ public final class ScenarioFixtures {
         SolverOptions o = r.solverOptions();
         return withOptions(r, new SolverOptions(o.engine(), maxTimeSeconds, o.numWorkers(), o.seed(), o.logSearch(),
                 o.relaxationLevels(), o.deterministic(), o.objectiveScale(), o.gapTolerance(), o.lexicographicMode(),
-                o.explainInfeasibility(), null, o.keepIncumbentOnStop()));
+                o.explainInfeasibility(), null, o.keepIncumbentOnStop(), o.fallbackToTimefold(),
+                o.feasibilityMode(), o.maxConflicts(), o.profile()));
     }
 
     public static PlanningRequest withOptions(PlanningRequest r, SolverOptions options) {

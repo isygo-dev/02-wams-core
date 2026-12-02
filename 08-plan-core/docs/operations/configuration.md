@@ -47,3 +47,19 @@ Plan Kafka producers use `acks=all`, idempotence, and at most five in-flight req
 `spring.kafka.producer.properties.delivery.timeout.ms` at least as large as `app.plan.kafka.send-timeout-ms` (default
 15000 ms); startup validation rejects a lower value. The central deployment config exposes the delivery timeout as
 `PLAN_KAFKA_DELIVERY_TIMEOUT_MS` (default 30000 ms).
+
+## CP-SAT solver profiles
+
+`solverOptions.profile` accepts `FAST_FEASIBLE`, `BALANCED`, or `OPTIMAL_QUALITY`; it defaults to `BALANCED`. The
+setting applies to CP-SAT and is ignored by Timefold. Per-request `feasibilityMode` and a positive `gapTolerance`
+override the corresponding profile behavior.
+
+| Profile | Behavior |
+|---|---|
+| `FAST_FEASIBLE` | Stops at the first feasible solution in `AUTO` mode; uses probing level 1, symmetry level 1, and linearization level 0. `FORCE_OPTIMIZE` can override first-solution stopping. |
+| `BALANCED` | Uses deployment `stop-after-first-solution` and `default-relative-gap` settings. |
+| `OPTIMAL_QUALITY` | Continues optimizing when an objective exists, sets zero relative gap unless a positive request gap is supplied, uses linearization level 2, and disables LNS-only search. `FORCE_FEASIBLE` can override optimization. |
+
+All profiles remain bounded by the request's `maxTimeSeconds`, effective worker cap, and service limits. They are
+starting configurations, not evidence that one profile is faster or produces a better timetable; compare them on the
+same benchmark inputs and runtime before selecting a workload-specific default.

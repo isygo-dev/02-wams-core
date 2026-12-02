@@ -163,7 +163,7 @@ class JobProcessorReliabilityTest {
         jobProcessor.process(JOB_ID);
 
         verify(jobRepository).markFailedIfSolving(eq(JOB_ID), anyString(), eq("JOB_PROCESSING_FAILED"),
-                "Planning job failed unexpectedly");
+                eq("Planning job failed unexpectedly"));
         verify(logProducer).publish(org.mockito.ArgumentMatchers.argThat(
                 (LogEntry entry) -> JOB_ID.equals(entry.jobId()) && "test-tenant".equals(entry.tenant())));
     }

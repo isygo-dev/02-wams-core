@@ -18,7 +18,8 @@ from its typed parameter record. The schema describes the wire form clients may 
 authoritative and unsupported engine features are rejected with a stable error code and request path.
 
 Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-plan-boundaries.ps1` from the Plan Core root
-to verify solver-library import boundaries and ensure school-domain terminology stays out of Core Java source.
+to verify solver-library boundaries, prevent CP-SAT/Timefold cross-imports and engine imports from engine-neutral
+packages, and ensure school-domain terminology stays out of Core Java source.
 
 Validation and solve diagnostics use `DiagnosticIssue` with a stable code, path, localization message key, placeholder
 arguments, optional hint key, and related `EntityRef` values. English fallback messages remain available, while clients

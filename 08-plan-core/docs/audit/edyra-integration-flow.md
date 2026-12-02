@@ -1,7 +1,8 @@
 # Edyra Pilot → Plan Core integration flow
 
-This flow was traced from source, including the P3 payload/status/event changes and Pilot event-following path. It is
-not a live-service verification; production credentials, approved request exports, and host builds were not available.
+This flow was traced from source, including the P3 payload/status/event changes and Pilot event-following path. The
+Plan Core scoped test reactor and focused Plan host package build pass; the full Pilot suite still has unrelated
+failures, and production credentials, approved request exports, and host runtime smoke results are not available.
 
 | # | From → to | Transformation | Failure points / handling |
 |---:|---|---|---|

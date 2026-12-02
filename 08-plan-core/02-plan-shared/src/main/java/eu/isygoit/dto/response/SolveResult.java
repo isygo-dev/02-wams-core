@@ -15,12 +15,14 @@ import java.util.List;
  *   <li>INFEASIBLE: proven (see {@link Diagnostics#core()}). UNKNOWN: nothing found, nothing proven.</li>
  * </ul>
  *
- * @param status      solver status
- * @param solution    null for INFEASIBLE / UNKNOWN (and STOPPED without incumbent)
- * @param relaxations constraints dropped AND actually violated, with real impact
- * @param diagnostics message, infeasibility core, warnings, details
- * @param metrics     timing and search statistics
- * @param schemaVersion schema version of this result contract
+ * @param status                solver status
+ * @param solution              null for INFEASIBLE / UNKNOWN (and STOPPED without incumbent)
+ * @param relaxations           constraints dropped AND actually violated, with real impact
+ * @param diagnostics           message, infeasibility core, warnings, details
+ * @param metrics               timing and search statistics
+ * @param schemaVersion         schema version of this result contract
+ * @param engine                engine that produced the result, null when no engine ran
+ * @param engineSelectionReason why the engine was selected
  */
 public record SolveResult(
         IEnumSolverStatus.Types status,
@@ -28,7 +30,9 @@ public record SolveResult(
         List<Relaxation> relaxations,
         Diagnostics diagnostics,
         Metrics metrics,
-        String schemaVersion) {
+        String schemaVersion,
+        String engine,
+        String engineSelectionReason) {
 
     public SolveResult {
         relaxations = CollectionCopies.list(relaxations);
@@ -41,6 +45,29 @@ public record SolveResult(
      */
     public SolveResult(IEnumSolverStatus.Types status, PlanningSolution solution, List<Relaxation> relaxations,
                        Diagnostics diagnostics, Metrics metrics) {
-        this(status, solution, relaxations, diagnostics, metrics, PlanningMeta.SCHEMA_VERSION);
+        this(status, solution, relaxations, diagnostics, metrics, PlanningMeta.SCHEMA_VERSION, null, null);
+    }
+
+    /**
+     * Source-compatible constructor for callers that supply a schema version but predate engine selection metadata.
+     */
+    public SolveResult(IEnumSolverStatus.Types status, PlanningSolution solution, List<Relaxation> relaxations,
+                       Diagnostics diagnostics, Metrics metrics, String schemaVersion) {
+        this(status, solution, relaxations, diagnostics, metrics, schemaVersion, null, null);
+    }
+
+    public SolveResult withMetrics(Metrics updatedMetrics) {
+        return new SolveResult(status, solution, relaxations, diagnostics, updatedMetrics, schemaVersion,
+                engine, engineSelectionReason);
+    }
+
+    public SolveResult withDiagnostics(Diagnostics updatedDiagnostics) {
+        return new SolveResult(status, solution, relaxations, updatedDiagnostics, metrics, schemaVersion,
+                engine, engineSelectionReason);
+    }
+
+    public SolveResult withEngineSelection(String selectedEngine, String selectionReason) {
+        return new SolveResult(status, solution, relaxations, diagnostics, metrics, schemaVersion,
+                selectedEngine, selectionReason);
     }
 }

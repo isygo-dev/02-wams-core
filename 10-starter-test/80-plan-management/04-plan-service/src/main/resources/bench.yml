@@ -25,32 +25,50 @@ bench:
       workers: 1
       maxTimeSeconds: 30
       seed: 0
+      profile: BALANCED
+      feasibilityMode: FORCE_OPTIMIZE
       skipInputs: ["-nc"]
-      cpsatOverrides:
-        stopAfterFirstSolution: false
-        defaultRelativeGap: 0.0
+      cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-w4
       engine: cp_sat
       workers: 4
       maxTimeSeconds: 30
       seed: 0
+      profile: BALANCED
+      feasibilityMode: FORCE_OPTIMIZE
       skipInputs: ["-nc"]
-      cpsatOverrides:
-        stopAfterFirstSolution: false
-        defaultRelativeGap: 0.0
+      cpsatOverrides: { logSearchProgress: false }
+    - name: cp-sat-fast-feasible-w4
+      engine: cp_sat
+      workers: 4
+      maxTimeSeconds: 30
+      seed: 0
+      profile: FAST_FEASIBLE
+      feasibilityMode: AUTO
+      onlyInputs: ["small.json", "medium.json", "large.json"]
+      cpsatOverrides: { logSearchProgress: false }
+    - name: cp-sat-optimal-quality-w4
+      engine: cp_sat
+      workers: 4
+      maxTimeSeconds: 30
+      seed: 0
+      profile: OPTIMAL_QUALITY
+      feasibilityMode: AUTO
+      onlyInputs: ["small.json", "medium.json", "large.json"]
+      cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-w8
       engine: cp_sat
       workers: 8
       maxTimeSeconds: 30
       seed: 0
+      profile: BALANCED
+      feasibilityMode: FORCE_OPTIMIZE
       skipInputs: ["-nc"]
-      cpsatOverrides:
-        stopAfterFirstSolution: false
-        defaultRelativeGap: 0.0
+      cpsatOverrides: { logSearchProgress: false }
     - name: timefold-w1
       engine: timefold
       workers: 1
       maxTimeSeconds: 30
       seed: 0
       skipInputs: ["school-m.json", "school-l.json", "school-xl.json"]
-      cpsatOverrides: {}
+      cpsatOverrides: { logSearchProgress: false }

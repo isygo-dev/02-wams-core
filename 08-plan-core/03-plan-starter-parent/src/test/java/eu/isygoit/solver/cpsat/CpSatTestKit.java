@@ -1,5 +1,6 @@
 package eu.isygoit.solver.cpsat;
 
+import eu.isygoit.solver.EnforcementSupport;
 import com.google.ortools.sat.IntVar;
 import com.google.ortools.sat.LinearExpr;
 import com.google.ortools.sat.LinearExprBuilder;
@@ -73,7 +74,7 @@ final class CpSatTestKit {
 
     static SolverOptions options(int maxSeconds, int workers, boolean deterministic) {
         return new SolverOptions(null, maxSeconds, workers, 0L, false, null, deterministic, null, null, null, null, null,
-                null);
+                null).withProfile(SolverOptions.SolverProfile.OPTIMAL_QUALITY);
     }
 
     static Resource resource(String id, int capacity) {

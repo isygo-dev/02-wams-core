@@ -297,7 +297,8 @@ public class PlanningSolutionValidator {
         PlanningSolution enriched = new PlanningSolution(assignments, unassigned, hardViolations, softViolations,
                 aggregate.scores(), qualityScore(result));
         Diagnostics diagnostics = withWarnings(result.diagnostics(), hintWarnings(problem, index));
-        return new SolveResult(result.status(), enriched, relaxations, diagnostics, result.metrics());
+        return new SolveResult(result.status(), enriched, relaxations, diagnostics, result.metrics(),
+                result.schemaVersion(), result.engine(), result.engineSelectionReason());
     }
 
     private Set<String> checkRelaxations(PlanningProblem problem, Map<String, Constraint> byId,

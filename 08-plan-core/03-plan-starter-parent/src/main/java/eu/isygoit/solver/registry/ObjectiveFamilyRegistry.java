@@ -32,7 +32,7 @@ public final class ObjectiveFamilyRegistry {
      * @throws UnknownObjectiveException when the type is {@code null} or not registered
      */
     public ObjectiveFamily get(String type) {
-        ObjectiveFamily family = families.get(TypeIndex.canonical(type));
+        ObjectiveFamily family = TypeIndex.get(families, type);
         if (family == null) {
             throw new UnknownObjectiveException(type, families.keySet());
         }
@@ -43,14 +43,14 @@ public final class ObjectiveFamilyRegistry {
      * @return the family, or empty when the type is {@code null} or not registered
      */
     public Optional<ObjectiveFamily> find(String type) {
-        return Optional.ofNullable(families.get(TypeIndex.canonical(type)));
+        return Optional.ofNullable(TypeIndex.get(families, type));
     }
 
     /**
      * @return {@code true} when the type is registered
      */
     public boolean contains(String type) {
-        return families.containsKey(TypeIndex.canonical(type));
+        return TypeIndex.contains(families, type);
     }
 
     /**

@@ -4,7 +4,7 @@ import eu.isygoit.dto.request.Constraint;
 import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.dto.request.ResourceRequirement;
 import eu.isygoit.enums.IEnumEnforcement;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.FamilyKit;
 import eu.isygoit.solver.family.ForbiddenPairFamily;

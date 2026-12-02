@@ -1,5 +1,6 @@
 package eu.isygoit.solver.cpsat;
 
+import eu.isygoit.solver.EnforcementSupport;
 import com.google.ortools.sat.*;
 import com.google.ortools.util.Domain;
 import eu.isygoit.dto.request.InitialAssignment;

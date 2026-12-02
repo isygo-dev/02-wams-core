@@ -150,6 +150,10 @@ public final class ContribFixture {
                 return cand[(Integer) args[0]];
             case "trueLit":
                 return trueLit;
+            case "startChoice":
+            case "startChoiceValues":
+            case "startChoiceSlots":
+                return null;
             case "checkpoint":
             case "count":
                 return null;

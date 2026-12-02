@@ -29,7 +29,7 @@ import eu.isygoit.solver.EngineCapabilities.Feature;
 import eu.isygoit.solver.SolverEngine;
 import eu.isygoit.solver.SolverRegistry;
 import eu.isygoit.solver.cpsat.CpSatSolverEngine;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
 import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.spi.ConstraintFamily;
@@ -129,7 +129,8 @@ class PlanJobServiceTest {
     // ------------------------------------------------------------------ submit
 
     private PlanJob job(long id, String tenant, IEnumJobStatusCode.Types status) {
-        return PlanJob.builder().id(id).tenant(tenant).code("PLN-" + id).status(status).build();
+        return PlanJob.builder().id(id).tenant(tenant)
+                .code(String.format(Locale.ROOT, "PLN-%06d", id)).status(status).build();
     }
 
     private void owns(PlanJob job) {
@@ -884,15 +885,17 @@ class PlanJobServiceTest {
 
     @Test
     void dashboardComputesCountsRatesQueueDepthAndAverageDuration() {
-        when(repository.countGroupedByStatusForTenant(TENANT)).thenReturn(List.of(
+        List<PlanJobStatusCount> counts = List.of(
                 count(IEnumJobStatusCode.Types.CREATED, 3), count(IEnumJobStatusCode.Types.SUCCEEDED, 6),
                 count(IEnumJobStatusCode.Types.FAILED, 1), count(IEnumJobStatusCode.Types.INFEASIBLE, 1),
-                count(IEnumJobStatusCode.Types.CANCELLED, 4)));
+                count(IEnumJobStatusCode.Types.CANCELLED, 4));
+        when(repository.countGroupedByStatusForTenant(TENANT)).thenReturn(counts);
         Instant base = Instant.parse("2026-01-01T10:00:00Z");
-        when(repository.findStatusViewsByTenantOrderBySubmittedAtDesc(eq(TENANT), any())).thenReturn(List.of(
+        List<PlanJobStatusView> recentViews = List.of(
                 view(3, IEnumJobStatusCode.Types.CREATED, null, null),
                 view(2, IEnumJobStatusCode.Types.SUCCEEDED, base, base.plusSeconds(10)),
-                view(1, IEnumJobStatusCode.Types.FAILED, base, base.plusSeconds(20))));
+                view(1, IEnumJobStatusCode.Types.FAILED, base, base.plusSeconds(20)));
+        when(repository.findStatusViewsByTenantOrderBySubmittedAtDesc(eq(TENANT), any())).thenReturn(recentViews);
 
         JobDashboardSummary summary = service.dashboard(TENANT, 2);
 

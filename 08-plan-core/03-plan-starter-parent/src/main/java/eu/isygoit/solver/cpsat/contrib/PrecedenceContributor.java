@@ -9,7 +9,7 @@ import eu.isygoit.exception.InvalidRequestException;
 import eu.isygoit.solver.CompiledConstraint;
 import eu.isygoit.solver.cpsat.CpModelContext;
 import eu.isygoit.solver.cpsat.CpSatConstraintContributor;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.PrecedenceFamily;
 import org.springframework.stereotype.Component;

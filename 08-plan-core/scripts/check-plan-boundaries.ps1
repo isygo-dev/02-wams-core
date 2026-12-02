@@ -13,6 +13,10 @@ $ortoolsImport = [regex]::new('^\s*import\s+(?:static\s+)?com\.google\.ortools\.
     [System.Text.RegularExpressions.RegexOptions]::Multiline)
 $timefoldImport = [regex]::new('^\s*import\s+(?:static\s+)?ai\.timefold\.',
     [System.Text.RegularExpressions.RegexOptions]::Multiline)
+$cpSatPackageImport = [regex]::new('^\s*import\s+(?:static\s+)?eu\.isygoit\.solver\.cpsat(?:\.[A-Za-z0-9_*]+)?\s*;',
+    [System.Text.RegularExpressions.RegexOptions]::Multiline)
+$timefoldPackageImport = [regex]::new('^\s*import\s+(?:static\s+)?eu\.isygoit\.solver\.timefold(?:\.[A-Za-z0-9_*]+)?\s*;',
+    [System.Text.RegularExpressions.RegexOptions]::Multiline)
 $comments = [regex]::new('(?s)/\*.*?\*/|//[^\r\n]*')
 
 Get-ChildItem -LiteralPath $sourceRoot -Filter '*.java' -File -Recurse | ForEach-Object {
@@ -25,6 +29,15 @@ Get-ChildItem -LiteralPath $sourceRoot -Filter '*.java' -File -Recurse | ForEach
     }
     if ($timefoldImport.IsMatch($content) -and $normalizedPath -notmatch '(^|/)solver/timefold/') {
         $violations.Add("$relativePath imports Timefold outside solver/timefold")
+    }
+    if ($normalizedPath -match '(^|/)solver/cpsat/' -and $timefoldPackageImport.IsMatch($content)) {
+        $violations.Add("$relativePath imports the Timefold implementation from CP-SAT")
+    }
+    if ($normalizedPath -match '(^|/)solver/timefold/' -and $cpSatPackageImport.IsMatch($content)) {
+        $violations.Add("$relativePath imports the CP-SAT implementation from Timefold")
+    }
+    if ($normalizedPath -match '(^|/)solver/(spi|family|index|check|diag)/' -and ($cpSatPackageImport.IsMatch($content) -or $timefoldPackageImport.IsMatch($content))) {
+        $violations.Add("$relativePath imports an engine implementation from engine-neutral code")
     }
 
     $code = $comments.Replace($content, '')

@@ -64,7 +64,19 @@ class SolverOptionsAliasTest {
         assertEquals(6, o.explainTimeSeconds(), "min(10, 20% of 30)");
         assertEquals(Boolean.TRUE, o.keepIncumbentOnStop());
         assertEquals(Boolean.FALSE, o.fallbackToTimefold());
+        assertEquals(SolverOptions.SolverProfile.BALANCED, o.profile());
         assertEquals(o, withEngine(null));
+    }
+
+    @Test
+    void profileCanBeChangedWithoutDroppingOtherOptions() {
+        SolverOptions options = withEngine(null).withMaxTimeSeconds(90)
+                .withProfile(SolverOptions.SolverProfile.OPTIMAL_QUALITY);
+
+        assertEquals(90, options.maxTimeSeconds());
+        assertEquals(SolverOptions.SolverProfile.OPTIMAL_QUALITY, options.profile());
+        assertEquals(SolverOptions.SolverProfile.OPTIMAL_QUALITY,
+                options.withEngineAndFallback("cp_sat", true).profile());
     }
 
     @Test

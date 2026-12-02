@@ -5,7 +5,7 @@ import eu.isygoit.dto.request.Horizon;
 import eu.isygoit.dto.request.TimeWindow;
 import eu.isygoit.dto.request.params.ResourceCapacityParams;
 import eu.isygoit.solver.CompiledConstraint;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.index.CandidateIndex;
 import eu.isygoit.solver.timefold.SlotOptions;
 import eu.isygoit.solver.timefold.TimefoldBuildContext;

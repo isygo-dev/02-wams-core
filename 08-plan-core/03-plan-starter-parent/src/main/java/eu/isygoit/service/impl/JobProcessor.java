@@ -364,7 +364,7 @@ public class JobProcessor {
                 // A stop request met an incumbent: keep it. The job still ends CANCELLED (state machine untouched);
                 // the status name goes to the message column like every other result status.
                 result = withQueueWait(result, current.getSubmittedAt(), startedAt);
-                recordQueueWaitMetric(engine, result);
+                recordQueueWaitMetric(result.engine() == null ? engine : result.engine(), result);
                 Instant persistStartedAt = Instant.now();
                 long persistStartedNanos = System.nanoTime();
                 String stoppedJson = serialize(result);
@@ -381,8 +381,9 @@ public class JobProcessor {
                 terminalEventPublisher.publish(jobId);
                 long persistMillis = elapsedNanosMillis(persistStartedNanos);
                 result = withPersistMetric(result, persistMillis);
-                planStageMetrics.recordStage("persist", engine, persistMillis);
-                logSolveMetrics(jobId, tenant, engine, result, persistMillis);
+                String resultEngine = result.engine() == null ? engine : result.engine();
+                planStageMetrics.recordStage("persist", resultEngine, persistMillis);
+                logSolveMetrics(jobId, tenant, resultEngine, result, persistMillis);
                 publishLog(jobId, tenant, engine, IEnumLogLevel.Types.INFO,
                         "SOLVE", stoppedStatus + progress.summarySuffix(), elapsedMillis(startedAt));
                 return;
@@ -392,7 +393,7 @@ public class JobProcessor {
                     : IEnumJobStatusCode.Types.SUCCEEDED;
             String errorCode = finalStatus == IEnumJobStatusCode.Types.FAILED ? "SOLVER_UNKNOWN" : null;
             result = withQueueWait(result, current.getSubmittedAt(), startedAt);
-            recordQueueWaitMetric(engine, result);
+            recordQueueWaitMetric(result.engine() == null ? engine : result.engine(), result);
             Instant persistStartedAt = Instant.now();
             long persistStartedNanos = System.nanoTime();
             String resultJson = serialize(result);
@@ -408,8 +409,9 @@ public class JobProcessor {
             terminalEventPublisher.publish(jobId);
             long persistMillis = elapsedNanosMillis(persistStartedNanos);
             result = withPersistMetric(result, persistMillis);
-            planStageMetrics.recordStage("persist", engine, persistMillis);
-            logSolveMetrics(jobId, tenant, engine, result, persistMillis);
+            String resultEngine = result.engine() == null ? engine : result.engine();
+            planStageMetrics.recordStage("persist", resultEngine, persistMillis);
+            logSolveMetrics(jobId, tenant, resultEngine, result, persistMillis);
             publishLog(jobId, tenant, engine, IEnumLogLevel.Types.INFO,
                     "SOLVE", result.status().name(), elapsedMillis(startedAt));
         }
@@ -596,12 +598,11 @@ public class JobProcessor {
         if (metrics == null) {
             Metrics emptyMetrics = new Metrics(0L, 0L, 0L, null, 0, null, null, List.of(),
                     stages, null, null, null);
-            return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(),
-                    emptyMetrics);
+            return result.withMetrics(emptyMetrics);
         }
         Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
                 metrics.objectiveTerms());
-        return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(), updated);
+        return result.withMetrics(updated);
     }
 
     private static SolveResult withPersistMetric(SolveResult result, long persistMillis) {
@@ -613,7 +614,7 @@ public class JobProcessor {
         stages.put("persist", persistMillis);
         Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
                 metrics.objectiveTerms());
-        return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(), updated);
+        return result.withMetrics(updated);
     }
 
     private void recordQueueWaitMetric(String engine, SolveResult result) {
@@ -626,9 +627,9 @@ public class JobProcessor {
     private void logSolveMetrics(Long jobId, String tenant, String engine, SolveResult result, long persistMillis) {
         Metrics metrics = result.metrics();
         ModelStats model = metrics == null ? null : metrics.model();
-        log.info("Planning job metrics jobId={} tenant={} engine={} status={} durationMs={} stagesMs={} "
+        log.info("Planning job metrics jobId={} tenant={} engine={} engineSelectionReason={} status={} durationMs={} stagesMs={} "
                         + "persistMs={} vars={} constraints={} intervals={} objectiveTerms={} presolveMs={} heapMb={}",
-                jobId, tenant, engine, result.status(),
+                jobId, tenant, engine, result.engineSelectionReason(), result.status(),
                 metrics == null ? null : metrics.durationMillis(),
                 metrics == null ? Map.of() : metrics.stagesMillis(),
                 persistMillis,

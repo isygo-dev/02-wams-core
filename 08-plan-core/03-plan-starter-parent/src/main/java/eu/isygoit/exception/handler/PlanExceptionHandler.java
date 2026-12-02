@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -205,7 +206,7 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
             HttpStatusCode code = errorResponse.getStatusCode();
             HttpStatus resolved = HttpStatus.resolve(code.value());
             String reason = resolved != null ? resolved.getReasonPhrase() : "Error";
-            return ResponseEntity.status(code).body(new ApiError(
+            return apiError(code, new ApiError(
                     Instant.now(), code.value(), reason,
                     code.is4xxClientError() ? INVALID_REQUEST_CODE : INTERNAL_ERROR_CODE,
                     reason, null, path));
@@ -214,7 +215,7 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
         log.error("Unexpected error on {} {}", method, path, throwable);
         processUnmanagedException("Unexpected error on " + method + " " + path + ": "
                 + throwable.getClass().getName() + ": " + throwable.getMessage());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ApiError(
+        return apiError(HttpStatus.INTERNAL_SERVER_ERROR, new ApiError(
                 Instant.now(),
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
@@ -282,7 +283,7 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
                 exception.getMessage(),
                 path,
                 issues);
-        return ResponseEntity.status(status).body(body);
+        return apiError(status, body);
     }
 
     /**
@@ -389,7 +390,11 @@ public class PlanExceptionHandler extends ControllerExceptionHandler {
                 message(INVALID_REQUEST_KEY),
                 detail,
                 path);
-        return ResponseEntity.badRequest().body(body);
+        return apiError(HttpStatus.BAD_REQUEST, body);
+    }
+
+    private ResponseEntity<ApiError> apiError(HttpStatusCode status, ApiError body) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
     private String message(String key) {

@@ -1,5 +1,6 @@
 package eu.isygoit.solver.cpsat;
 
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.CompiledConstraint;
 
 /**

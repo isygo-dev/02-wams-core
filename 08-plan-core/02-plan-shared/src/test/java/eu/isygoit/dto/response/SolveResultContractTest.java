@@ -23,4 +23,13 @@ class SolveResultContractTest {
 
         assertThat(result.schemaVersion()).isEqualTo(PlanningMeta.SCHEMA_VERSION);
     }
+
+    @Test
+    void engineSelectionMetadataIsPartOfTheResultContract() {
+        SolveResult result = new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(), null, null,
+                PlanningMeta.SCHEMA_VERSION, "cp_sat", "AUTO selected the reference engine");
+
+        assertThat(result.engine()).isEqualTo("cp_sat");
+        assertThat(result.engineSelectionReason()).isEqualTo("AUTO selected the reference engine");
+    }
 }

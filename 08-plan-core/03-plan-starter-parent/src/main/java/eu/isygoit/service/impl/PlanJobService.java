@@ -41,10 +41,11 @@ import eu.isygoit.service.impl.planning.PlanningRequestValidator;
 import eu.isygoit.service.impl.planning.PlanningService;
 import eu.isygoit.service.impl.planning.ValidationRemediation;
 import eu.isygoit.solver.EngineCapabilities;
+import eu.isygoit.solver.EngineSelector;
 import eu.isygoit.solver.SolverEngine;
 import eu.isygoit.solver.SolverRegistry;
 import eu.isygoit.solver.cpsat.CpSatSolverEngine;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
 import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.spi.ConstraintFamily;
@@ -477,9 +478,8 @@ public class PlanJobService
             throw new IllegalStateException("The next job code could not be generated");
         }
         // Canonical id (aliases cp-sat / cpsat resolved): the column is filtered and displayed as stored.
-        String engine = request.solverOptions() == null
-                ? SolverOptions.DEFAULT_ENGINE
-                : SolverRegistry.canonicalId(request.solverOptions().engine());
+        String engine = EngineSelector.select(
+                request.solverOptions() == null ? null : request.solverOptions().engine(), solverRegistry).engineId();
         Optional<Long> insertedId = repository().insertCreatedIfAbsent(
                 tenant, code, clientRef, scenarioId, profile, engine, Instant.now(), "Job created",
                 maxTimeSeconds(request), requestJson, AUDIT_ACTOR);
@@ -740,8 +740,7 @@ public class PlanJobService
             if (includes.contains("result") && dto.getResult() != null
                     && dto.getResult().diagnostics() == null && diagnostics != null) {
                 SolveResult result = dto.getResult();
-                dto.setResult(new SolveResult(result.status(), result.solution(), result.relaxations(),
-                        diagnostics, result.metrics()));
+                dto.setResult(result.withDiagnostics(diagnostics));
             }
         }
     }

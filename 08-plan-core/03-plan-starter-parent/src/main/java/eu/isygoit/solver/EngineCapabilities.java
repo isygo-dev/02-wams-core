@@ -1,7 +1,5 @@
 package eu.isygoit.solver;
 
-import eu.isygoit.solver.cpsat.EnforcementSupport;
-
 import java.util.*;
 
 /**

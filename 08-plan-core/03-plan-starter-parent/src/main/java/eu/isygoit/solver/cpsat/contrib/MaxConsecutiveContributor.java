@@ -1,5 +1,6 @@
 package eu.isygoit.solver.cpsat.contrib;
 
+import eu.isygoit.solver.EnforcementSupport;
 import com.google.ortools.sat.BoolVar;
 import com.google.ortools.sat.CpModel;
 import com.google.ortools.sat.Literal;

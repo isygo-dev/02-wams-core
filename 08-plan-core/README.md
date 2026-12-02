@@ -44,22 +44,25 @@ Ports: plan-service `40417` (not `40414`, which is `scui.server.port` in the clo
 | 0     | Make it run (host jar, Docker/Compose, central config aligned to the pilot, ports)                                                                 | Done (written, unverified) |
 | 1     | Safety / reliability (limits, solve guard, retry/DLQ, dispatch claims, graceful shutdown, tenant scoping)                                          | Done (written, unverified) |
 | 2     | Architecture refactor to the pilot (packages, base classes, DTO/mapper/service/controller, job identity, REST API, messaging, UI, docs; waves 1-4) | Done (written, unverified) |
-| 3     | Engine v2 (solver improvements, new constraints/objectives)                                                                                        | Implemented in source; unverified |
+| 3     | Engine v2 (solver improvements, new constraints/objectives)                                                                                        | Scoped tests pass; benchmark recorded; host job smoke pending |
 | 4     | UI (host the starter UI, plan-ui on 60607)                                                                                                         | Todo                       |
-| 5     | Tests / operations (unit and integration tests, CI, observability)                                                                                 | Partial: observability source added; verification pending |
+| 5     | Tests / operations (unit and integration tests, CI, observability)                                                                                 | Partial: Plan Core tests pass; Pilot suite and host smoke pending |
 
-Engine v2 is present in source, including both solver engines and the planning pipeline. No build, host startup or
-end-to-end smoke run has been recorded yet; see `docs/audit/build-status.md`. Phases 0 to 2 were initially written by
-reading only (see `IMPLEMENTATION_PLAN.md`).
+Engine v2 is present in source, including both solver engines and the planning pipeline. The scoped Plan Core reactor
+passes 779 tests (5 skipped); the Plan host packages through a focused reactor. The full Pilot suite still has
+unrelated failures, and host runtime smoke remains pending. See `docs/audit/build-status.md`. Phases 0 to 2 were initially written by reading only (see
+`IMPLEMENTATION_PLAN.md`).
 
 P0 audit and benchmark artifacts: `docs/audit/inventory.md`, `docs/audit/edyra-integration-flow.md`,
 `docs/audit/findings.md`, and `docs/optimization/benchmarks.md`. The `bench` host profile runs the synthetic corpus
-directly through `PlanningService`; the current 12-input matrix includes scaled schools up to 2,880 tasks. Its baseline
-remains unmeasured pending the owner-run build and execution, and production representativeness still requires approved
-anonymized Pilot exports.
+directly through `PlanningService`; all 126 rows in the current 12-input matrix (scaled schools up to 2,880 tasks)
+were measured, with the raw CSV and runtime metadata preserved under `docs/optimization/results/`. Production
+representativeness still requires approved anonymized Pilot exports.
 P3 consumer sizing, payload/status/events, worker leases and heartbeats, attempt-marked retries, stale-worker write
 guards, the hard timeout and producer reliability are implemented in source. The optional per-tenant solve limit is
-disabled by default. These changes remain unverified until the modules are built and the services are exercised.
+disabled by default. The Plan Core module tests pass and the host package compiles; service-level execution remains unverified.
+`solverOptions.engine=auto` currently selects reference CP-SAT; Timefold remains explicitly selectable, but no
+benchmark-backed automatic Timefold workload band is configured.
 
 ## Identity model
 
@@ -160,6 +163,9 @@ the first production deployment.
 - `solverOptions` may be omitted or partially specified. Missing values default to `engine=cp_sat`,
   `maxTimeSeconds=30`, `numWorkers=8`, `seed=0`, `logSearch=false`, and an empty `relaxationLevels` list. Explicit
   `maxTimeSeconds` values must be positive; `numWorkers` is clamped to `app.plan.limits.max-workers`.
+  `profile` defaults to `BALANCED`; CP-SAT also accepts `FAST_FEASIBLE` and `OPTIMAL_QUALITY`. A per-request
+  `feasibilityMode` or positive `gapTolerance` overrides the corresponding profile behavior. See
+  [`docs/operations/configuration.md`](docs/operations/configuration.md#cp-sat-solver-profiles).
 - Task, resource, slot, constraint-parameter, and diagnostic-detail maps preserve JSON `null` values.
 - Timefold uses 32-bit hard/soft scores; requests whose worst-case combined soft score exceeds `Integer.MAX_VALUE` are
   rejected instead of failing during solving.
@@ -275,5 +281,6 @@ The runnable jar is produced by the host module. From `02-wams-core` run
 `mvn -pl 10-starter-test/80-plan-management/04-plan-service -am package` (the result is
 `10-starter-test/80-plan-management/04-plan-service/target/plan-management-service-*.jar`). `04-plan-starter-ui` is a
 library jar and is not runnable. After starting the application, run `examples/smoke-test.ps1` (or
-`examples/smoke-test.sh`); see `examples/README.md` for the scenarios and expected outcomes. Phases 0 to 2 were written
-without compiling or running tests: the first build is still pending (see `IMPLEMENTATION_PLAN.md`).
+`examples/smoke-test.sh`); see `examples/README.md` for the scenarios and expected outcomes. The Plan host package was
+verified through a focused Maven reactor; host startup and the submit/get/result smoke are still pending
+(see `docs/audit/build-status.md`).

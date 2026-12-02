@@ -23,6 +23,16 @@ final class TypeIndex {
         return type == null ? null : type.trim().toLowerCase(Locale.ROOT);
     }
 
+    static <T> T get(Map<String, T> index, String type) {
+        String canonical = canonical(type);
+        return canonical == null ? null : index.get(canonical);
+    }
+
+    static boolean contains(Map<String, ?> index, String type) {
+        String canonical = canonical(type);
+        return canonical != null && index.containsKey(canonical);
+    }
+
     /**
      * Builds an unmodifiable map keyed by canonical type, iterating in ascending type order.
      *

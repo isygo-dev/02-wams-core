@@ -1,5 +1,6 @@
 package eu.isygoit.solver.cpsat.contrib;
 
+import com.google.ortools.sat.Literal;
 import eu.isygoit.dto.request.Constraint;
 import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.dto.request.PlanningProblem;
@@ -110,5 +111,42 @@ class AdvancedTimetableConstraintsTest {
         assertEquals(1, Math.round(solved.objective()));
         assertEquals(1, FamilyKit.run(new PreferredWindowsFamily(), problem, view, solved.toSolution(),
                 constraint).count());
+    }
+
+    @Test
+    void preferredWindowsReuseSlotStartChoicesWhenDurationIsShared() {
+        Instant start = FamilyKit.START.plusSeconds(10 * 60L);
+        Instant end = FamilyKit.START.plusSeconds(20 * 60L);
+        Constraint constraint = FamilyKit.constraint("preferred", PreferredWindowsFamily.TYPE,
+                IEnumEnforcement.Types.SOFT, ConstraintScope.all(), 1,
+                Map.of("windows", List.of(Map.of("start", start, "end", end))));
+        PlanningProblem problem = FamilyKit.problem(FamilyKit.horizon(30, 60), "UTC",
+                List.of(FamilyKit.resource("teacher", 1)), List.of(FamilyKit.task("lesson", 5)),
+                List.of(constraint));
+        FamilyKit.View view = FamilyKit.View.of(problem).candidate("lesson", "teacher");
+        ContribFixture fixture = ContribFixture.of(view);
+        Literal[] choices = {
+                fixture.model.newBoolVar("choice0"),
+                fixture.model.newBoolVar("choice10"),
+                fixture.model.newBoolVar("choice20")
+        };
+        long[] values = {0, 10, 20};
+        fixture.model.addExactlyOne(choices);
+        for (int i = 0; i < choices.length; i++) {
+            fixture.model.addEquality(fixture.start[0], values[i]).onlyEnforceIf(choices[i]);
+            fixture.model.addDifferent(fixture.start[0], values[i]).onlyEnforceIf(choices[i].not());
+        }
+        org.mockito.Mockito.when(fixture.ctx.startChoice(0)).thenReturn(choices);
+        org.mockito.Mockito.when(fixture.ctx.startChoiceValues(0)).thenReturn(values);
+        ContribFixture.FakeEnforcer enforcer = new ContribFixture.FakeEnforcer(
+                eu.isygoit.solver.cpsat.Enforcer.Mode.SOFT, fixture);
+
+        new PreferredWindowsContributor().apply(fixture.ctx,
+                fixture.compile(new PreferredWindowsFamily(), constraint), enforcer);
+        ContribFixture.Solved solved = fixture.solve(enforcer.penalty());
+
+        assertTrue(solved.solved());
+        assertEquals(10, solved.startOf("lesson"));
+        assertEquals(0, Math.round(solved.objective()));
     }
 }

@@ -33,7 +33,7 @@ class PlanningServiceFallbackTest {
                 new SolveConcurrencyGuard(1, Duration.ofSeconds(1)), null) {
             @Override
             public CompiledProblem compile(Long jobId, PlanningRequest request, String engineOverride,
-                                           SolverCancellationToken token) {
+                                           SolverCancellationToken token, StageTimer timer) {
                 return compiled;
             }
         };

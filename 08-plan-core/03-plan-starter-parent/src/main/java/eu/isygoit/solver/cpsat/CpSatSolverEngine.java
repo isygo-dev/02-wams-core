@@ -1,5 +1,6 @@
 package eu.isygoit.solver.cpsat;
 
+import eu.isygoit.solver.EnforcementSupport;
 import com.google.ortools.Loader;
 import com.google.ortools.sat.CpSolverStatus;
 import eu.isygoit.dto.request.Constraint;

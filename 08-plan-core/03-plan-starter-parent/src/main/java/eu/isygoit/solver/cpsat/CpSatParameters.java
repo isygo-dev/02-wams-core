@@ -111,20 +111,36 @@ public final class CpSatParameters {
                 .setNumWorkers(workers)
                 .setLogSearchProgress(logSearch);
 
+        switch (options.profile()) {
+            case FAST_FEASIBLE -> parameters
+                    .setCpModelProbingLevel(1)
+                    .setSymmetryLevel(1)
+                    .setLinearizationLevel(0);
+            case OPTIMAL_QUALITY -> parameters
+                    .setLinearizationLevel(2)
+                    .setUseLnsOnly(false);
+            case BALANCED -> {
+                // Preserve deployment tuning for the balanced default.
+            }
+        }
+
         // ------------------------------------------------------------------
         // Feasibility vs optimization — resolved from FeasibilityMode
         // ------------------------------------------------------------------
         boolean feasibilityOnly = switch (options.feasibilityMode()) {
             case FORCE_FEASIBLE -> true;
             case FORCE_OPTIMIZE -> !hasObjective; // nothing to optimize without an objective
-            case AUTO -> !hasObjective || props.isStopAfterFirstSolution();
+            case AUTO -> !hasObjective || autoFeasibilityOnly(options.profile(), props);
         };
 
         if (feasibilityOnly) {
             parameters.setStopAfterFirstSolution(true);
         } else {
-            double gap = gapTolerance > 0.0d ? gapTolerance : props.getDefaultRelativeGap();
-            if (gap > 0.0d) {
+            double gap = gapTolerance > 0.0d
+                    ? gapTolerance
+                    : options.profile() == SolverOptions.SolverProfile.OPTIMAL_QUALITY
+                    ? 0.0d : props.getDefaultRelativeGap();
+            if (gap > 0.0d || options.profile() == SolverOptions.SolverProfile.OPTIMAL_QUALITY) {
                 parameters.setRelativeGapLimit(gap);
             }
         }
@@ -166,6 +182,14 @@ public final class CpSatParameters {
 
         return new Applied(workers, deterministic, wallSeconds, feasibilityOnly,
                 logSearch, appliedCap, seed);
+    }
+
+    private static boolean autoFeasibilityOnly(SolverOptions.SolverProfile profile, CpSatProperties properties) {
+        return switch (profile) {
+            case FAST_FEASIBLE -> true;
+            case BALANCED -> properties.isStopAfterFirstSolution();
+            case OPTIMAL_QUALITY -> false;
+        };
     }
 
     /**

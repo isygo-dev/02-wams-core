@@ -1,7 +1,7 @@
 package eu.isygoit.solver.timefold;
 
 import eu.isygoit.solver.CompiledConstraint;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 
 /**
  * Timefold formulation of one constraint family (design 5.6). Contributes to option-level data only: there is NO Timefold

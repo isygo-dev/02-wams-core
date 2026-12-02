@@ -3,12 +3,12 @@
 ## Running
 
 The `bench` profile runs `BenchmarkRunner` directly against `PlanningService`; it does not submit jobs through Kafka.
-The runner reads the case/configuration matrix from the host's `bench.yml`, runs four configurations with three
-deterministic repeats per input/configuration, and appends rows to `build/benchmarks.csv` by default. It records stage
-times, built model counts, objective terms, solve status, objective/bound/gap and heap estimate. CP-SAT properties in
-each configuration are applied for that run and restored afterwards; the checked-in matrix leaves the properties at
-their defaults, keeping solver-log output off stdout. Infeasible and invalid cases get explicit CSV status rows, so one
-case does not discard the remainder of the matrix. The bench-profile process exits after writing the matrix.
+The runner reads the case/configuration matrix from the host's `bench.yml`, runs six configurations with three
+deterministic repeats per input/configuration, and appends rows to `build/benchmarks.csv` by default. It records engine,
+solver profile, stage times, built model counts, objective terms, solve status, objective/bound/gap and heap estimate.
+CP-SAT properties in each configuration are applied for that run and restored afterwards; each matrix case explicitly
+sets `logSearchProgress=false` while bounded callback capture remains enabled for model/presolve metrics. Infeasible and invalid cases get explicit CSV status rows, so one case does not discard
+the remainder of the matrix. The bench-profile process exits after writing the matrix.
 
 From `02-wams-core` after the owner builds the Plan reactor:
 
@@ -49,22 +49,58 @@ production workload baseline.
 | `examples/bench/school-xl.json` | Scaled synthetic school, 2,880 tasks / 240 resources / 35 slots; candidate-limit guard case | `b90a9dcc6d5e9a0e10206873a3cec925302644deecfddc021463fb0746b7189f` |
 | `examples/bench/school-xl-nc.json` | Same XL size without no-overlap; candidate-limit guard case | `d4e4e6af6b9147c9fd524ba0258d80d7928e970a859619e605ed5342072dba83` |
 
-`generate-school.js` deterministically creates the six scaled fixtures. The current matrix has 12 inputs and four
-configurations with per-engine skip filters: **108 rows are planned** at three repeats. This is not a recorded run.
+`generate-school.js` deterministically creates the six scaled fixtures. The current matrix has 12 inputs, four
+full-corpus configurations, and two additional CP-SAT profile configurations limited to `small`, `medium`, and
+`large`: **126 rows are planned** at three repeats.
 The XL requests have an estimated 2,568,360 task/resource/slot candidates, above the default 500,000 candidate limit;
 they intentionally exercise the request-size guard rather than measuring solver performance. The L and M fixtures are
 estimated at 285,240 and 25,767 candidates respectively; only a measured CSV can confirm actual stage/model sizes.
 
-## Baseline status
+## Recorded baseline
 
-| Input/configuration | Run date | Repeats | Median total ms | Median presolve ms | Vars / constraints / intervals / terms | Status |
-|---|---|---:|---:|---:|---|---|
-| Current benchmark run(s) | 2026-12-01 | Owner confirmed accepted | Not copied into this checkout | Not copied into this checkout | Not copied into this checkout | Owner reports benchmark is all OK |
+The completed run on 2026-12-02 executed all **126 rows** (three repeats per eligible input/configuration), with no
+`ERROR` or `INFEASIBLE` rows. The raw results are preserved in
+[benchmarks-20261202.csv](results/benchmarks-20261202.csv), SHA-256
+`ca6b85b4e7c30eb5694d2cb15fed78c013aa2192e3bf3d6ac6f2bd67293c0ced`. The exact matrix used for that run has
+SHA-256 `b875cedccfb71d42c5da82562f6a1234c7442c36c5208a6b63a1f1b576ffa296`; the source revision was
+`d9bd88bff63a755ac54f2fb7d29be9b84f80fbf8` with a dirty worktree. Runtime: Windows, Microsoft OpenJDK 17.0.18,
+Spring Boot 3.5.16, OR-Tools 9.15.6755, Timefold 1.28.0, Intel Core Ultra 7 255H (16 cores), 30.9 GB RAM.
+The process ran from approximately 09:16 to 09:41 local time with a 30-second solver limit and three repeats.
 
-The owner confirmed on 2026-12-01 that the benchmark results are all OK. The raw CSV and runtime metadata are not
-present in this checkout, so this record acknowledges acceptance without inventing row counts, medians, or solver
-settings. Copy the accepted CSV and record JVM, OR-Tools, hardware, and exact matrix revision when those artifacts are
-available; until then the outcome is owner-confirmed, not independently reproducible from this repository.
+The captured output included native CP-SAT progress lines during this run. The checked-in matrix now explicitly
+overrides `logSearchProgress=false` for future runs while retaining bounded callback capture; this override was added
+after the recorded run, so repeat the matrix before comparing against a silent-logging baseline.
+
+Median total times (milliseconds) for the shared synthetic cases:
+
+| Input | CP-SAT BALANCED w1 / w4 / w8 (status) | Timefold w1 (status, reported objective) |
+|---|---|---|
+| small | 10 / 15 / 15 (OPTIMAL) | 30,008 (FEASIBLE, 100) |
+| medium | 41 / 63 / 69 (OPTIMAL) | 30,006 (FEASIBLE, 300) |
+| large | 48 / 145 / 123 (OPTIMAL) | 30,004 (FEASIBLE, 1,200) |
+| tight | 10 / 12 / 13 (OPTIMAL) | 6 (FEASIBLE, no objective) |
+| availability-heavy | 6 / 12 / 10 (OPTIMAL) | 6 (FEASIBLE, no objective) |
+| multi-objective | 16 / 42 / 39 (OPTIMAL) | 30,005 (FEASIBLE, 900) |
+
+On the three objective-bearing small/medium/large cases, CP-SAT reached the same reported objective in under 150 ms;
+Timefold used essentially the full 30-second budget. The FAST_FEASIBLE / OPTIMAL_QUALITY profile sweep had medians
+of 14 / 16 ms (small, objectives 100 / 100), 39 / 78 ms (medium, FEASIBLE objectives varied from 300 to 700 /
+OPTIMAL 300), and 52 / 152 ms (large, objectives 1,200 / 1,200). This supports retaining CP-SAT as the default and
+does not establish an automatic Timefold size band.
+
+For the scaled school inputs, CP-SAT w4/w8 proved the M case objective 51,840 within the 30-second search budget;
+w1 returned FEASIBLE with objectives varying from 54,640 to 59,480. The L (960 tasks) and XL (2,880 tasks) CP-SAT
+cases returned UNKNOWN under the same budget. Timefold's M/L/XL `-nc` cases returned FEASIBLE at about 30 seconds,
+but the CP-SAT configurations skipped those no-overlap-free variants, so these rows do not establish a comparative
+Timefold win.
+
+All 99 CP-SAT rows recorded model counts and objective-term counts. A presolve duration was available in 81 rows;
+the 18 L/XL rows had a presolve-start marker but no parsed search-start marker before the solve budget ended, so
+`cp_presolve_ms` remains null rather than inferring a duration. Timefold's 27 rows have no `objectiveTerms` metric.
+These limitations are retained explicitly in the CSV.
+
+The owner-confirmed 2026-12-01 run remains historical; its raw CSV and runtime metadata were not copied into this
+checkout. The 2026-12-02 run above is the independently recorded result for the 12-input matrix and profile sweep.
 
 Previously reported observations (before the owner-confirmed accepted run) were:
 
@@ -89,12 +125,27 @@ checksum below identifies the current source file, not the earlier run.
 
 The repeat-1 cold-start cost (about 3.3 s versus about 5 ms on later small runs) should be excluded from steady-state
 comparisons or reported separately. Presolve timings are quantized and coarse. The `heap_mb` value is an absolute
-used-heap snapshot, not per-run allocation; `queue_wait_ms` and `persist_ms` are empty because this runner calls
-`PlanningService` directly and bypasses `JobProcessor`. Timefold now checks `ScoreAnalysis.isSolutionInitialized()`
-and separately rejects any unassigned required task. Optional tasks may legitimately be unassigned, so check the
-fixture's `required` flags before interpreting “four of six entities assigned” as an invalid result.
+used-heap snapshot, not per-run allocation. Since the runner bypasses `JobProcessor`, `queue_wait_ms` is only its
+single-thread dispatcher hand-off latency and `persist_ms` is result-serialization time; neither measures production
+queueing or a database write. Timefold now checks `ScoreAnalysis.isSolutionInitialized()` and separately rejects any
+unassigned required task. Optional tasks may legitimately be unassigned, so check the fixture's `required` flags before
+interpreting “four of six entities assigned” as an invalid result.
 
-The six fixtures from the first report remain tiny (at most 161 variables); the newly checked-in M/L/XL school requests
-increase synthetic scale but are not Pilot exports and have not yet been measured. A production workload baseline
-still requires approved anonymized Pilot requests and a fresh CSV plus runtime metadata. `docs/audit/build-status.md`
-remains the authoritative record for module builds and host smoke tests.
+The six fixtures from the first report remain tiny (at most 161 variables); the measured M/L/XL school requests
+increase synthetic scale but are not Pilot exports. A production workload baseline still requires approved
+anonymized Pilot requests and a separate CSV plus runtime metadata. `docs/audit/build-status.md` remains the
+authoritative record for module builds and host smoke tests.
+
+## Engine comparison
+
+The recorded common cases show CP-SAT reaching the same objectives as Timefold on small/medium/large fixtures in
+milliseconds, while Timefold used the full 30-second budget. The M/L/XL `-nc` cases are not a direct comparison
+because CP-SAT skipped those inputs. No workload band justifies automatic Timefold selection:
+`solverOptions.engine=auto` therefore remains on reference `cp_sat`; `timefold` remains explicitly selectable, subject
+to the same capability validation. See [ADR-004](../decisions/ADR-004-timefold-keep-or-drop.md) for the policy.
+
+| Input shape | CP-SAT profile | Timefold | Decision |
+|---|---|---|---|
+| Small/medium/large common fixtures | OPTIMAL in 10–145 ms (w1/w4/w8) | FEASIBLE at about 30 s; same reported objective | Keep CP-SAT default |
+| Tight and availability-heavy fixtures | OPTIMAL in 6–13 ms | FEASIBLE in 5–7 ms, no objective | No meaningful Timefold advantage |
+| Scaled M/L/XL without class no-overlap | Not run by CP-SAT configs | FEASIBLE at about 30 s | No apples-to-apples result; no automatic band |

@@ -52,7 +52,8 @@ public class BenchmarkRunner implements ApplicationRunner {
             "queue_wait", "validate", "normalize", "verify", "index", "presolve_analysis", "guard_wait",
             "model_build", "cp_presolve", "search", "extract", "post_validate", "persist");
     private static final List<String> COLUMNS = List.of(
-            "file", "config", "repeat", "total_ms", "queue_wait_ms", "validate_ms", "normalize_ms", "verify_ms",
+            "file", "config", "engine", "profile", "repeat", "total_ms", "queue_wait_ms", "validate_ms",
+            "normalize_ms", "verify_ms",
             "index_ms", "presolve_analysis_ms", "guard_wait_ms", "model_build_ms", "cp_presolve_ms", "search_ms",
             "extract_ms", "post_validate_ms", "persist_ms", "vars", "constraints", "intervals", "terms", "status",
             "objective", "bound", "gap", "heap_mb");
@@ -135,7 +136,8 @@ public class BenchmarkRunner implements ApplicationRunner {
                         } finally {
                             restoreProperties(originalProperties);
                         }
-                        writer.write(csvRow(file, benchmarkCase.name(), repeat, result, status, extraStages));
+                        writer.write(csvRow(file, benchmarkCase.name(), benchmarkCase.engine(),
+                                benchmarkCase.profile(), repeat, result, status, extraStages));
                         writer.newLine();
                         writer.flush();
                     }
@@ -248,23 +250,32 @@ public class BenchmarkRunner implements ApplicationRunner {
                 original.explainTimeSeconds(),
                 original.keepIncumbentOnStop(),
                 false,
-                cpSat ? SolverOptions.FeasibilityMode.FORCE_OPTIMIZE : original.feasibilityMode(),
-                original.maxConflicts());
+                benchmarkCase.feasibilityMode() != null ? benchmarkCase.feasibilityMode()
+                        : cpSat ? SolverOptions.FeasibilityMode.FORCE_OPTIMIZE : original.feasibilityMode(),
+                original.maxConflicts(),
+                benchmarkCase.profile());
         return new PlanningRequest(request.meta(), request.domain(), request.horizon(), request.slots(),
                 request.calendars(), request.setupMatrices(), request.resources(), request.tasks(),
                 request.constraints(), request.objectives(), options, request.initialSolution());
     }
 
-    private static String csvRow(String file, String config, int repeat, SolveResult result, String status,
+    private static String csvRow(String file, String config, String engine,
+                                  SolverOptions.SolverProfile profile, int repeat, SolveResult result, String status,
                                   Map<String, Long> extraStages) {
         Metrics metrics = result == null ? null : result.metrics();
         Map<String, Long> stages = new HashMap<>(metrics == null ? Map.of() : metrics.stagesMillis());
+        if (metrics != null && metrics.presolveMillis() != null) {
+            stages.putIfAbsent("cp_presolve", metrics.presolveMillis());
+        }
         stages.putAll(extraStages);
         ModelStats model = metrics == null ? null : metrics.model();
         SearchStats search = metrics == null ? null : metrics.search();
         List<String> values = new ArrayList<>();
         values.add(file);
         values.add(config);
+        values.add(engine);
+        values.add(SolverOptions.ENGINE_CP_SAT.equals(engine)
+                ? (profile == null ? SolverOptions.SolverProfile.BALANCED.name() : profile.name()) : "n/a");
         values.add(Integer.toString(repeat));
         values.add(metrics == null ? "" : Long.toString(metrics.durationMillis()));
         for (String stage : STAGES) {
@@ -302,6 +313,8 @@ public class BenchmarkRunner implements ApplicationRunner {
             int workers,
             int maxTimeSeconds,
             long seed,
+            SolverOptions.SolverProfile profile,
+            SolverOptions.FeasibilityMode feasibilityMode,
             Map<String, Object> cpsatOverrides,
             List<String> onlyInputs,
             List<String> skipInputs) {

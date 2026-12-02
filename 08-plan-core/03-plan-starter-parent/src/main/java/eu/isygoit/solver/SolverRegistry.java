@@ -61,7 +61,8 @@ public final class SolverRegistry {
      * @throws UnknownSolverException when the name is {@code null} or unknown
      */
     public SolverEngine get(String name) {
-        SolverEngine engine = engines.get(canonicalId(name));
+        String id = canonicalId(name);
+        SolverEngine engine = id == null ? null : engines.get(id);
         if (engine == null) {
             throw new UnknownSolverException(name, engines.keySet());
         }
@@ -72,7 +73,8 @@ public final class SolverRegistry {
      * @return the engine, or empty when the name is {@code null} or unknown
      */
     public Optional<SolverEngine> find(String name) {
-        return Optional.ofNullable(engines.get(canonicalId(name)));
+        String id = canonicalId(name);
+        return Optional.ofNullable(id == null ? null : engines.get(id));
     }
 
     /**

@@ -35,14 +35,14 @@ public final class TimefoldContributorRegistry {
      * @return the contributor of the constraint type, or empty when none (or the type is {@code null})
      */
     public Optional<TimefoldConstraintContributor> constraint(String type) {
-        return Optional.ofNullable(constraints.get(TypeIndex.canonical(type)));
+        return Optional.ofNullable(TypeIndex.get(constraints, type));
     }
 
     /**
      * @return the contributor of the objective type, or empty when none (or the type is {@code null})
      */
     public Optional<TimefoldObjectiveContributor> objective(String type) {
-        return Optional.ofNullable(objectives.get(TypeIndex.canonical(type)));
+        return Optional.ofNullable(TypeIndex.get(objectives, type));
     }
 
     /**

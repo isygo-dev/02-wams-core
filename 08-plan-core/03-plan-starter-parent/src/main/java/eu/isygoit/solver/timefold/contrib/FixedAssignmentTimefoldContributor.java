@@ -3,7 +3,7 @@ package eu.isygoit.solver.timefold.contrib;
 import eu.isygoit.dto.request.Constraint;
 import eu.isygoit.dto.request.params.FixedAssignmentParams;
 import eu.isygoit.solver.CompiledConstraint;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.index.CandidateIndex;
 import eu.isygoit.solver.timefold.SlotOptions;
 import eu.isygoit.solver.timefold.TimefoldBuildContext;

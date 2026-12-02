@@ -5,7 +5,7 @@ import eu.isygoit.dto.request.Resource;
 import eu.isygoit.dto.request.params.TaskEligibilityParams;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.solver.CompiledConstraint;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.timefold.SlotOptions;
 import eu.isygoit.solver.timefold.TimefoldBuildContext;
 import eu.isygoit.solver.timefold.TimefoldConstraintContributor;

@@ -1,6 +1,7 @@
 package eu.isygoit.solver.cpsat.objective;
 
 import eu.isygoit.dto.request.PlanningRequest;
+import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.dto.response.ObjectiveScore;
 import eu.isygoit.dto.response.SolveResult;
 import eu.isygoit.dto.response.TierValue;
@@ -54,8 +55,13 @@ class ObjectivesCpSatTest {
     }
 
     private static SolveResult solve(PlanningRequest request) {
+        PlanningRequest optimalRequest = new PlanningRequest(request.meta(), request.domain(), request.horizon(),
+                request.slots(), request.calendars(), request.setupMatrices(), request.resources(), request.tasks(),
+                request.constraints(), request.objectives(),
+                request.solverOptions().withProfile(SolverOptions.SolverProfile.OPTIMAL_QUALITY),
+                request.initialSolution());
         SolveResult result = EngineTestFactory.planningService()
-                .solve(1L, request, new SolverCancellationToken(), SolveListener.NOOP);
+                .solve(1L, optimalRequest, new SolverCancellationToken(), SolveListener.NOOP);
         assertNotNull(result.solution(), "a solution is expected");
         assertEquals(IEnumSolverStatus.Types.OPTIMAL, result.status());
         return result;

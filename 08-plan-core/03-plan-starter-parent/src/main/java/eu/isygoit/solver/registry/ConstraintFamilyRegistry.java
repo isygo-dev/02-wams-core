@@ -33,7 +33,7 @@ public final class ConstraintFamilyRegistry {
      * @throws UnknownConstraintException when the type is {@code null} or not registered
      */
     public ConstraintFamily get(String type) {
-        ConstraintFamily family = families.get(TypeIndex.canonical(type));
+        ConstraintFamily family = TypeIndex.get(families, type);
         if (family == null) {
             throw new UnknownConstraintException(type, families.keySet());
         }
@@ -44,14 +44,14 @@ public final class ConstraintFamilyRegistry {
      * @return the family, or empty when the type is {@code null} or not registered
      */
     public Optional<ConstraintFamily> find(String type) {
-        return Optional.ofNullable(families.get(TypeIndex.canonical(type)));
+        return Optional.ofNullable(TypeIndex.get(families, type));
     }
 
     /**
      * @return {@code true} when the type is registered
      */
     public boolean contains(String type) {
-        return families.containsKey(TypeIndex.canonical(type));
+        return TypeIndex.contains(families, type);
     }
 
     /**

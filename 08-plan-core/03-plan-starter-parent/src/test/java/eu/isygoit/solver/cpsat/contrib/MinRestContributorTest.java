@@ -5,7 +5,7 @@ import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.dto.request.Resource;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.exception.LimitExceededException;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.FamilyKit;
 import eu.isygoit.solver.family.MinRestFamily;

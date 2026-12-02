@@ -3,6 +3,7 @@ package eu.isygoit.solver.cpsat;
 import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.dto.request.PrecedenceRef;
 import eu.isygoit.dto.request.Resource;
+import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.dto.request.Task;
 import eu.isygoit.dto.response.SolveResult;
 import eu.isygoit.enums.IEnumSolverStatus;
@@ -66,7 +67,8 @@ class CancellationTest {
                 previous = id;
             }
         }
-        return CpSatTestKit.problem(8000, resources, tasks, options(maxSeconds, 4, false));
+        return CpSatTestKit.problem(8000, resources, tasks,
+                options(maxSeconds, 4, false).withProfile(SolverOptions.SolverProfile.OPTIMAL_QUALITY));
     }
 
     @Test

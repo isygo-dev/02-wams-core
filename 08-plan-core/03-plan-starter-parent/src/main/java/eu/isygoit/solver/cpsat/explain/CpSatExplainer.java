@@ -172,7 +172,7 @@ public final class CpSatExplainer {
             SolverOptions explainOptions = new SolverOptions(base.engine(), budgetSeconds, 1, base.seed(), false,
                     base.relaxationLevels(), base.deterministic(), base.objectiveScale(), base.gapTolerance(),
                     base.lexicographicMode(), base.explainInfeasibility(), budgetSeconds,
-                    base.keepIncumbentOnStop());
+                    base.keepIncumbentOnStop(), false, base.feasibilityMode(), base.maxConflicts(), base.profile());
             SolveContext explainContext = new SolveContext(explainOptions, token, SolveListener.NOOP, startNanos);
             ExplainModel built = factory.build(problem, explainContext);
             if (built == null || built.model() == null || built.assumptions().isEmpty()) {

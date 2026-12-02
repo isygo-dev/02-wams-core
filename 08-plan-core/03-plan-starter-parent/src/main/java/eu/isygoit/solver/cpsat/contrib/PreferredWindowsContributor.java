@@ -6,7 +6,7 @@ import eu.isygoit.dto.request.params.PreferredWindowsParams;
 import eu.isygoit.solver.CompiledConstraint;
 import eu.isygoit.solver.cpsat.CpModelContext;
 import eu.isygoit.solver.cpsat.CpSatConstraintContributor;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.PreferredWindowsFamily;
 import eu.isygoit.solver.spi.CandidateIndexView;
@@ -51,6 +51,31 @@ public class PreferredWindowsContributor implements CpSatConstraintContributor {
                 continue;
             }
             Literal satisfied = enforcer.instance(t, resource);
+            Literal[] startChoices = ctx.startChoice(t);
+            long[] startValues = ctx.startChoiceValues(t);
+            int commonDuration = commonDuration(index, t);
+            if (startChoices != null && startValues != null && commonDuration >= 0) {
+                List<Literal> satisfyingStarts = new ArrayList<>();
+                for (int choice = 0; choice < startChoices.length; choice++) {
+                    long start = startValues[choice];
+                    long end = start + commonDuration;
+                    if (p.windows().stream().anyMatch(window -> {
+                        int lo = index.horizon().floorTick(window.start());
+                        int hi = index.horizon().floorTick(window.end());
+                        return start >= lo && end <= hi;
+                    })) {
+                        satisfyingStarts.add(startChoices[choice]);
+                    }
+                }
+                ctx.model().addBoolOr(new Literal[]{active, satisfied});
+                List<Literal> satisfaction = new ArrayList<>(satisfyingStarts.size() + 2);
+                satisfaction.add(satisfied.not());
+                satisfaction.add(active.not());
+                satisfaction.addAll(satisfyingStarts);
+                ctx.model().addBoolOr(satisfaction);
+                constraints += 2;
+                continue;
+            }
             List<Literal> inside = new ArrayList<>();
             for (PreferredWindowsParams.Window window : p.windows()) {
                 int lo = index.horizon().floorTick(window.start());
@@ -72,5 +97,20 @@ public class PreferredWindowsContributor implements CpSatConstraintContributor {
             constraints += 2;
         }
         ctx.count(boolVars, 0, constraints, 0);
+    }
+
+    private static int commonDuration(CandidateIndexView index, int task) {
+        int begin = index.candidateBegin(task);
+        int end = index.candidateEnd(task);
+        if (begin >= end) {
+            return -1;
+        }
+        int duration = index.candidateDuration(begin);
+        for (int candidate = begin + 1; candidate < end; candidate++) {
+            if (index.candidateDuration(candidate) != duration) {
+                return -1;
+            }
+        }
+        return duration;
     }
 }

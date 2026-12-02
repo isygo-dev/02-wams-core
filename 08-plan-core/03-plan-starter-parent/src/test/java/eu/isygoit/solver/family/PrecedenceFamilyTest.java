@@ -189,7 +189,8 @@ class PrecedenceFamilyTest {
         when(sol.start(anyInt())).thenAnswer(i -> times[i.getArgument(0, Integer.class)][0]);
         when(sol.end(anyInt())).thenAnswer(i -> times[i.getArgument(0, Integer.class)][1]);
         CheckContext ctx = mock(CheckContext.class);
-        when(ctx.index()).thenReturn(index());
+        CandidateIndexView index = index();
+        when(ctx.index()).thenReturn(index);
         when(ctx.solution()).thenReturn(sol);
         List<String> out = new ArrayList<>();
         family.checker().check(ctx, constraint(IEnumEnforcement.Types.SOFT), p, (t, r, code, msg, m) -> out.add(t + ":" + m));

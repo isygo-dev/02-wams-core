@@ -10,11 +10,11 @@ import java.util.Locale;
  * <pre>{@code
  * { "engine": "cp_sat", "maxTimeSeconds": 10, "numWorkers": 2, "deterministic": true }
  * }</pre>
- * Engine ids are canonical lower-case: {@code cp_sat} (aliases {@code cp-sat}, {@code cpsat}, any case, are
- * normalised here) and {@code timefold}. Any other value is kept as given (trimmed) and rejected later by the
+ * Engine ids are canonical lower-case: {@code auto}, {@code cp_sat} (aliases {@code cp-sat}, {@code cpsat}, any case,
+ * are normalised here) and {@code timefold}. Any other value is kept as given (trimmed) and rejected later by the
  * solver registry (UNKNOWN_SOLVER).
  *
- * @param engine               default "cp_sat"; aliases "cp-sat", "cpsat" become "cp_sat"; "timefold"
+ * @param engine               default "cp_sat"; "auto" selects a policy, aliases "cp-sat", "cpsat" become "cp_sat"
  * @param maxTimeSeconds       default 30, {@code >= 1} (upper bound: limits.max-time-seconds, checked by the service)
  * @param numWorkers           default 8, 1..32 (clamped to limits.max-workers and properties.worker-cap by the service)
  * @param seed                 default 0, must fit an int
@@ -33,6 +33,8 @@ import java.util.Locale;
  *                             FORCE_OPTIMIZE overrides both to keep optimizing until the gap or budget is met
  * @param maxConflicts         default 0: use {@code properties.max-number-of-conflicts}; {@code > 0} caps the number
  *                             of conflicts for this solve (fast infeasibility detection). Never negative.
+ * @param profile              default BALANCED; selects a CP-SAT tuning preset, with explicit feasibility and gap
+ *                             options taking precedence
  */
 public record SolverOptions(
         String engine,
@@ -50,10 +52,12 @@ public record SolverOptions(
         Boolean keepIncumbentOnStop,
         Boolean fallbackToTimefold,
         FeasibilityMode feasibilityMode,
-        Integer maxConflicts) {
+        Integer maxConflicts,
+        SolverProfile profile) {
 
     public static final String ENGINE_CP_SAT = "cp_sat";
     public static final String ENGINE_TIMEFOLD = "timefold";
+    public static final String ENGINE_AUTO = "auto";
     public static final String DEFAULT_ENGINE = ENGINE_CP_SAT;
     public static final int DEFAULT_MAX_TIME_SECONDS = 30;
     public static final int DEFAULT_NUM_WORKERS = 8;
@@ -91,8 +95,9 @@ public record SolverOptions(
         fallbackToTimefold = fallbackToTimefold == null ? Boolean.FALSE : fallbackToTimefold;
         feasibilityMode = feasibilityMode == null ? FeasibilityMode.AUTO : feasibilityMode;
         maxConflicts = maxConflicts == null ? Integer.valueOf(DEFAULT_MAX_CONFLICTS) : maxConflicts;
-        if (fallbackToTimefold && !ENGINE_CP_SAT.equals(engine)) {
-            throw new IllegalArgumentException("fallbackToTimefold requires the cp_sat engine");
+        profile = profile == null ? SolverProfile.BALANCED : profile;
+        if (fallbackToTimefold && !ENGINE_CP_SAT.equals(engine) && !ENGINE_AUTO.equals(engine)) {
+            throw new IllegalArgumentException("fallbackToTimefold requires the cp_sat or auto engine");
         }
         if (maxTimeSeconds < 1) {
             throw new IllegalArgumentException("maxTimeSeconds must be positive");
@@ -119,6 +124,19 @@ public record SolverOptions(
             throw new IllegalArgumentException("maxConflicts must be non-negative");
         }
         relaxationLevels = CollectionCopies.list(relaxationLevels);
+    }
+
+    /**
+     * Backward-compatible constructor for the previous canonical form.
+     */
+    public SolverOptions(String engine, Integer maxTimeSeconds, Integer numWorkers, Long seed, Boolean logSearch,
+                         java.util.List<String> relaxationLevels, Boolean deterministic, Integer objectiveScale,
+                         Double gapTolerance, LexicographicMode lexicographicMode, Boolean explainInfeasibility,
+                         Integer explainTimeSeconds, Boolean keepIncumbentOnStop, Boolean fallbackToTimefold,
+                         FeasibilityMode feasibilityMode, Integer maxConflicts) {
+        this(engine, maxTimeSeconds, numWorkers, seed, logSearch, relaxationLevels, deterministic, objectiveScale,
+                gapTolerance, lexicographicMode, explainInfeasibility, explainTimeSeconds, keepIncumbentOnStop,
+                fallbackToTimefold, feasibilityMode, maxConflicts, null);
     }
 
     /**
@@ -156,7 +174,7 @@ public record SolverOptions(
     }
 
     /**
-     * Canonical engine id: null/blank gives {@value #DEFAULT_ENGINE}; {@code cp_sat}, {@code cp-sat} and
+     * Canonical engine id: null/blank gives {@value #DEFAULT_ENGINE}; {@code auto}, {@code cp_sat}, {@code cp-sat} and
      * {@code cpsat} (any case) give {@value #ENGINE_CP_SAT}; {@code timefold} (any case) gives
      * {@value #ENGINE_TIMEFOLD}; anything else is returned trimmed and unchanged.
      *
@@ -170,6 +188,8 @@ public record SolverOptions(
         String trimmed = engine.trim();
         String key = trimmed.toLowerCase(Locale.ROOT);
         switch (key) {
+            case "auto":
+                return ENGINE_AUTO;
             case "cp_sat":
             case "cp-sat":
             case "cpsat":
@@ -188,7 +208,7 @@ public record SolverOptions(
         return new SolverOptions(selectedEngine, maxTimeSeconds, numWorkers, seed, logSearch, relaxationLevels,
                 deterministic, objectiveScale, gapTolerance, lexicographicMode, explainInfeasibility,
                 explainTimeSeconds, keepIncumbentOnStop, Boolean.valueOf(retryWithTimefold),
-                feasibilityMode, maxConflicts);
+                feasibilityMode, maxConflicts, profile);
     }
 
     /**
@@ -197,13 +217,27 @@ public record SolverOptions(
     public SolverOptions withMaxTimeSeconds(Integer seconds) {
         return new SolverOptions(engine, seconds, numWorkers, seed, logSearch, relaxationLevels, deterministic,
                 objectiveScale, gapTolerance, lexicographicMode, explainInfeasibility, explainTimeSeconds,
-                keepIncumbentOnStop, fallbackToTimefold, feasibilityMode, maxConflicts);
+                keepIncumbentOnStop, fallbackToTimefold, feasibilityMode, maxConflicts, profile);
+    }
+
+    /**
+     * Returns a copy with a different solver profile.
+     */
+    public SolverOptions withProfile(SolverProfile selectedProfile) {
+        return new SolverOptions(engine, maxTimeSeconds, numWorkers, seed, logSearch, relaxationLevels, deterministic,
+                objectiveScale, gapTolerance, lexicographicMode, explainInfeasibility, explainTimeSeconds,
+                keepIncumbentOnStop, fallbackToTimefold, feasibilityMode, maxConflicts, selectedProfile);
     }
 
     /**
      * How the lexicographic tiers are solved.
      */
     public enum LexicographicMode {AUTO, WEIGHTED, SEQUENTIAL}
+
+    /**
+     * CP-SAT search presets. Timefold does not consume this setting.
+     */
+    public enum SolverProfile {FAST_FEASIBLE, BALANCED, OPTIMAL_QUALITY}
 
     /**
      * How the feasibility/optimization trade-off is resolved.

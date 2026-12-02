@@ -185,7 +185,7 @@ public class PlanningService {
         Diagnostics diagnostics = new Diagnostics(message,
                 previous == null ? List.of() : previous.infeasibilityCore(),
                 previous == null ? null : previous.core(), warnings, details);
-        return new SolveResult(result.status(), result.solution(), result.relaxations(), diagnostics, result.metrics());
+        return result.withDiagnostics(diagnostics);
     }
 
     private static void limitIssue(ValidationResult all, LimitExceededException e) {
@@ -257,6 +257,9 @@ public class PlanningService {
         }
         PlanningProblem problem = compiled.problem();
         SolverEngine engine = solverRegistry.get(problem.options().engine());
+        EngineSelector.Selection engineSelection = EngineSelector.select(
+                request == null || request.solverOptions() == null ? null : request.solverOptions().engine(),
+                solverRegistry);
         SolverOptions options = problem.options();
         boolean fallbackEnabled = Boolean.TRUE.equals(options.fallbackToTimefold());
         long attemptStartNanos = System.nanoTime();
@@ -295,6 +298,8 @@ public class PlanningService {
                 result = fallbackEngine.solve(compiled,
                         new SolveContext(fallbackOptions, token, progress, startNanos, timer));
                 result = withFallbackNotice(result);
+                engineSelection = new EngineSelector.Selection(SolverOptions.ENGINE_TIMEFOLD,
+                        "Timefold was used as a fallback after CP-SAT returned UNKNOWN without a solution.");
             }
         } catch (SolveCancelledException exception) {
             return stopped(exception);
@@ -316,12 +321,12 @@ public class PlanningService {
             Metrics updatedMetrics = currentMetrics.withObservability(stages,
                     currentMetrics.presolveMillis(), usedHeapMb, currentMetrics.objectiveTerms());
             if (stageMetrics != null) {
-                stageMetrics.record(updatedMetrics, problem.options().engine());
+                stageMetrics.record(updatedMetrics, engineSelection.engineId());
             }
-            return new SolveResult(result.status(), result.solution(), result.relaxations(), result.diagnostics(),
-                    updatedMetrics);
+            return result.withMetrics(updatedMetrics)
+                    .withEngineSelection(engineSelection.engineId(), engineSelection.reason());
         }
-        return result;
+        return result.withEngineSelection(engineSelection.engineId(), engineSelection.reason());
     }
 
     /**
@@ -369,8 +374,8 @@ public class PlanningService {
         return compile(jobId, request, engineOverride, token, StageTimer.NOOP);
     }
 
-    private CompiledProblem compile(Long jobId, PlanningRequest request, String engineOverride,
-                                    SolverCancellationToken token, StageTimer timer) {
+    protected CompiledProblem compile(Long jobId, PlanningRequest request, String engineOverride,
+                                      SolverCancellationToken token, StageTimer timer) {
         Prepared prepared = prepare(jobId, request, engineOverride, timer);
         CandidateIndex index;
         ModelCost cost;
@@ -397,6 +402,8 @@ public class PlanningService {
         try (StageTimer.Scope ignored = timer.start("normalize")) {
             problem = adjust(normalizer.normalize(jobId, request), engineOverride);
         }
+        EngineSelector.Selection selection = EngineSelector.select(problem.options().engine(), solverRegistry);
+        problem = withEngineAndWorkers(problem, selection.engineId(), problem.options().numWorkers());
         SolverEngine engine = solverRegistry.get(problem.options().engine());
         ValidationResult result;
         ProblemVerifier.Verified verified;
@@ -469,10 +476,16 @@ public class PlanningService {
         if (engine.equals(options.engine()) && workers == options.numWorkers()) {
             return problem;
         }
+        return withEngineAndWorkers(problem, engine, workers);
+    }
+
+    private static PlanningProblem withEngineAndWorkers(PlanningProblem problem, String engine, int workers) {
+        SolverOptions options = problem.options();
         SolverOptions adjusted = new SolverOptions(engine, options.maxTimeSeconds(), workers, options.seed(),
                 options.logSearch(), options.relaxationLevels(), options.deterministic(), options.objectiveScale(),
                 options.gapTolerance(), options.lexicographicMode(), options.explainInfeasibility(),
-                options.explainTimeSeconds(), options.keepIncumbentOnStop(), options.fallbackToTimefold());
+                options.explainTimeSeconds(), options.keepIncumbentOnStop(), options.fallbackToTimefold(),
+                options.feasibilityMode(), options.maxConflicts(), options.profile());
         return new PlanningProblem(problem.jobId(), problem.domainName(), problem.timezone(), problem.horizon(),
                 problem.slots(), problem.calendars(), problem.setupMatrices(), problem.resources(), problem.tasks(),
                 problem.constraints(), problem.objectives(), adjusted, problem.initialSolution());
@@ -505,6 +518,9 @@ public class PlanningService {
 
         String requested = SolverOptions.normalizeEngine(
                 engineOrNull == null || engineOrNull.isBlank() ? problem.options().engine() : engineOrNull);
+        String selectedRequest = SolverOptions.ENGINE_AUTO.equals(requested)
+                ? EngineSelector.select(requested, solverRegistry).engineId()
+                : requested;
         Map<String, Boolean> compatible = new LinkedHashMap<>();
         Map<String, List<ValidationReportDto.Issue>> engineIssues = new LinkedHashMap<>();
         boolean requestedKnown = false;
@@ -517,7 +533,7 @@ public class PlanningService {
             List<ValidationReportDto.Issue> issues = new ArrayList<>();
             capability.issues().forEach(issue -> issues.add(issue.toDto()));
             engineIssues.put(id, issues);
-            boolean isRequested = id.equals(SolverRegistry.canonicalId(requested));
+            boolean isRequested = id.equals(SolverRegistry.canonicalId(selectedRequest));
             boolean isFallback = Boolean.TRUE.equals(problem.options().fallbackToTimefold())
                     && SolverOptions.ENGINE_TIMEFOLD.equals(id);
             if (isRequested || isFallback) {

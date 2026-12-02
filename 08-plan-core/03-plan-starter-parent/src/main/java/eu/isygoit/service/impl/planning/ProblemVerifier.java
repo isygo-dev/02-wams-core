@@ -8,7 +8,7 @@ import eu.isygoit.solver.CompiledConstraint;
 import eu.isygoit.solver.CompiledObjective;
 import eu.isygoit.solver.EngineCapabilities;
 import eu.isygoit.solver.EngineCapabilities.Feature;
-import eu.isygoit.solver.cpsat.EnforcementSupport;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.index.LightIndexView;
 import eu.isygoit.solver.objective.AutoObjectives;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
