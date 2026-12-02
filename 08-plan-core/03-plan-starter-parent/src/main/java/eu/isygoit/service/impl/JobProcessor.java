@@ -400,9 +400,10 @@ public class JobProcessor {
             String resultStatus = result.status().name();
             Instant finishedAt = Instant.now();
             Double resultObjective = objective(result);
+            String resultMessage = resultMessage(result);
             if (!update(() -> jobPayloadRepository.completeResult(
                     jobId, ownerId, finalStatus.name(), resultJson, resultStatus, resultObjective, finishedAt,
-                    errorCode, resultStatus, persistStartedAt))) {
+                    errorCode, resultMessage, persistStartedAt))) {
                 finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                 return;
             }
@@ -412,9 +413,23 @@ public class JobProcessor {
             String resultEngine = result.engine() == null ? engine : result.engine();
             planStageMetrics.recordStage("persist", resultEngine, persistMillis);
             logSolveMetrics(jobId, tenant, resultEngine, result, persistMillis);
-            publishLog(jobId, tenant, engine, IEnumLogLevel.Types.INFO,
-                    "SOLVE", result.status().name(), elapsedMillis(startedAt));
+            String terminalMessage = finalStatus == IEnumJobStatusCode.Types.FAILED
+                    ? resultStatus + ": " + resultMessage : resultStatus;
+            publishLog(jobId, tenant, engine,
+                    finalStatus == IEnumJobStatusCode.Types.FAILED
+                            ? IEnumLogLevel.Types.ERROR : IEnumLogLevel.Types.INFO,
+                    "SOLVE", terminalMessage, elapsedMillis(startedAt));
         }
+    }
+
+    private static String resultMessage(SolveResult result) {
+        if (result.status() != IEnumSolverStatus.Types.UNKNOWN) {
+            return result.status().name();
+        }
+        String diagnostic = result.diagnostics() == null ? null : result.diagnostics().message();
+        return diagnostic != null && !diagnostic.isBlank() && !"UNKNOWN".equalsIgnoreCase(diagnostic.trim())
+                ? diagnostic.trim()
+                : "No feasible timetable was found, and the solver did not prove that the model is infeasible.";
     }
 
     private void withDiagnosticContext(Long jobId, String tenant, Runnable task) {

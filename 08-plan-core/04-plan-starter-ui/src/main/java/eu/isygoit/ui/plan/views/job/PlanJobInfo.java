@@ -62,7 +62,13 @@ public final class PlanJobInfo {
         }
         Div grid = newGrid();
         addText(grid, VaadinIcon.WARNING, I18n.t("plan.ui.jobs.error.code"), job.getErrorCode(), true);
-        addText(grid, VaadinIcon.COMMENT_ELLIPSIS, I18n.t("plan.ui.jobs.message"), job.getMessage(), false);
+        if ("SOLVER_UNKNOWN".equals(job.getErrorCode())) {
+            addText(grid, VaadinIcon.COMMENT_ELLIPSIS, I18n.t("plan.ui.jobs.message"),
+                    I18n.t("plan.ui.jobs.solver.unknown"), false);
+            addText(grid, VaadinIcon.INFO_CIRCLE, I18n.t("plan.ui.jobs.solver.details"), job.getMessage(), false);
+        } else {
+            addText(grid, VaadinIcon.COMMENT_ELLIPSIS, I18n.t("plan.ui.jobs.message"), job.getMessage(), false);
+        }
         return grid;
     }
 

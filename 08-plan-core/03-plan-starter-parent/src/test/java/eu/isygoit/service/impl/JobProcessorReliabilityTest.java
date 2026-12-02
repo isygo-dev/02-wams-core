@@ -297,18 +297,40 @@ class JobProcessorReliabilityTest {
         jobIsSolving();
         when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
                 any(SolveListener.class)))
-                .thenReturn(new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(), null, null));
+                .thenReturn(new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(),
+                        new Diagnostics("No feasible timetable was found within the search budget.",
+                                List.of(), null, List.of(), null), null));
         when(payloadRepository.completeResult(
                 eq(JOB_ID), anyString(), eq("FAILED"), any(), eq("UNKNOWN"), any(), any(),
-                eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any()))
+                eq("SOLVER_UNKNOWN"), eq("No feasible timetable was found within the search budget."), any()))
                 .thenReturn(1);
 
         jobProcessor.process(JOB_ID);
 
         verify(payloadRepository).completeResult(eq(JOB_ID), anyString(), eq("FAILED"), any(), eq("UNKNOWN"), any(),
-                any(Instant.class), eq("SOLVER_UNKNOWN"), eq("UNKNOWN"), any(Instant.class));
+                any(Instant.class), eq("SOLVER_UNKNOWN"),
+                eq("No feasible timetable was found within the search budget."), any(Instant.class));
         verify(payloadRepository, never()).completeStoppedWithResult(
                 any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void unknownResultWithoutUsefulDiagnosticsGetsAnActionableFallbackMessage() throws Exception {
+        jobIsSolving();
+        when(planningService.solve(eq(JOB_ID), any(PlanningRequest.class), any(SolverCancellationToken.class),
+                any(SolveListener.class)))
+                .thenReturn(new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(),
+                        new Diagnostics("UNKNOWN", List.of(), null, List.of(), null), null));
+        String fallback = "No feasible timetable was found, and the solver did not prove that the model is infeasible.";
+        when(payloadRepository.completeResult(
+                eq(JOB_ID), anyString(), eq("FAILED"), any(), eq("UNKNOWN"), any(), any(),
+                eq("SOLVER_UNKNOWN"), eq(fallback), any()))
+                .thenReturn(1);
+
+        jobProcessor.process(JOB_ID);
+
+        verify(payloadRepository).completeResult(eq(JOB_ID), anyString(), eq("FAILED"), any(), eq("UNKNOWN"), any(),
+                any(Instant.class), eq("SOLVER_UNKNOWN"), eq(fallback), any(Instant.class));
     }
 
     @Test

@@ -10,6 +10,7 @@ public interface SchemaColumnConstantName extends ComSchemaColumnConstantName {
      * job_id column: its primary key is the stack C_ID.
      */
     String C_JOB_ID = "job_id";
+    String C_JOB_TENANT = "tenant";
     /**
      * Optional client-chosen idempotency reference of a job (unique per tenant when present).
      */

@@ -19,7 +19,7 @@ public interface PlanLogRepository extends CassandraRepository<PlanLog, PlanLogK
      * back newest first without any in-memory sort.
      */
     @Query("SELECT * FROM " + SchemaTableConstantName.T_PLAN_LOG_ENTRIES
-            + " WHERE " + SchemaColumnConstantName.C_TENANT + " = ?0 AND "
+            + " WHERE " + SchemaColumnConstantName.C_JOB_TENANT + " = ?0 AND "
             + SchemaColumnConstantName.C_JOB_ID + " = ?1 AND "
             + SchemaColumnConstantName.C_BUCKET_START + " = ?2 AND "
             + SchemaColumnConstantName.C_EVENT_TIME + " >= ?3 AND "

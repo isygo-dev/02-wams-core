@@ -29,7 +29,7 @@ public class PlanLogKey implements Serializable, ITenantAssignable {
     private Long jobId;
 
     @PrimaryKeyColumn(
-            name = SchemaColumnConstantName.C_TENANT,
+            name = SchemaColumnConstantName.C_JOB_TENANT,
             ordinal = 0,
             type = PrimaryKeyType.PARTITIONED
     )
