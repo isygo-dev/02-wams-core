@@ -480,6 +480,13 @@ public final class CpModelBuilder {
                 || initial != null && !initial.assignments().isEmpty()) {
             return false;
         }
+        int workers = CpSatParameters.effectiveWorkers(ctx.options(), properties, ctx.limits);
+        if (workers > properties.getGreedyHintMaxWorkers()) {
+            org.slf4j.LoggerFactory.getLogger(CpModelBuilder.class).info(
+                    "greedy hint skipped: {} workers exceed greedy-hint-max-workers={}", workers,
+                    properties.getGreedyHintMaxWorkers());
+            return false;
+        }
         try {
             long started = System.nanoTime();
             GreedyConstructor.Plan plan = new GreedyConstructor(index, problem.constraints(),

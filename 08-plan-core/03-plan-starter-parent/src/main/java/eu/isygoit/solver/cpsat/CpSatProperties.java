@@ -162,4 +162,23 @@ public class CpSatProperties {
      * Default: {@code 3000}.
      */
     private long greedyHintMillis = 3000L;
+
+    /**
+     * Largest effective worker count for which the engine-side greedy hint is built. OR-Tools 9.15 aborts the whole JVM
+     * ({@code Check failed: heuristics.fixed_search != nullptr}) in some multi-worker solves that carry a solution hint,
+     * so the hint is limited to single-worker solves until a multi-worker configuration is verified on the target host
+     * (see {@link #hintSafeMode}); raise it only after a bench run with {@code hintSafeMode=true} survives.
+     * <p>
+     * Default: {@code 1}.
+     */
+    private int greedyHintMaxWorkers = 1;
+
+    /**
+     * When a model carries a hint and runs on several workers, disable the local-search subsolvers that restart from the
+     * hint ({@code use_feasibility_jump=false}, {@code num_violation_ls=0}). They are the suspected trigger of the native
+     * abort above; the cost is a little less diversity in the portfolio.
+     * <p>
+     * Default: {@code true}.
+     */
+    private boolean hintSafeMode = true;
 }

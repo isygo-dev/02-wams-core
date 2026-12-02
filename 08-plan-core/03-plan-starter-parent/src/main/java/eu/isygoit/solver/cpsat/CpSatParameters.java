@@ -89,6 +89,23 @@ public final class CpSatParameters {
      * @param gapTolerance caller-supplied relative gap ({@code <= 0} = default)
      * @return the effective relative gap, {@code >= 0}
      */
+    /**
+     * The worker count {@link #apply} configures: {@code min(request, min(worker-cap, limits.max-workers))}.
+     *
+     * @param options    per-request options
+     * @param properties deployment defaults (nullable)
+     * @param limits     service limits (nullable)
+     * @return the effective number of workers, {@code >= 1}
+     */
+    public static int effectiveWorkers(SolverOptions options, CpSatProperties properties, PlanLimitsProperties limits) {
+        CpSatProperties props = (properties != null) ? properties : FALLBACK;
+        int cap = props.getWorkerCap() > 0 ? props.getWorkerCap() : UNBOUNDED_WORKER_CAP;
+        if (limits != null) {
+            cap = Math.min(cap, Math.max(1, limits.getMaxWorkers()));
+        }
+        return Math.min(Math.max(1, options.numWorkers()), cap);
+    }
+
     public static double effectiveGap(SolverOptions options, CpSatProperties properties, double gapTolerance) {
         CpSatProperties props = (properties != null) ? properties : FALLBACK;
         if (gapTolerance > 0.0d) {
@@ -184,6 +201,11 @@ public final class CpSatParameters {
         if (hasHints && props.isRepairHint()) {
             int hintLimit = Math.max(1, props.getHintConflictLimit());
             parameters.setRepairHint(true).setHintConflictLimit(hintLimit);
+        }
+        if (hasHints && workers > 1 && props.isHintSafeMode()) {
+            // OR-Tools 9.15 can abort the JVM in multi-worker solves with a hint (Check failed:
+            // heuristics.fixed_search != nullptr); the local-search subsolvers that restart from the hint are the suspect
+            parameters.setUseFeasibilityJump(false).setNumViolationLs(0);
         }
 
         // ------------------------------------------------------------------
