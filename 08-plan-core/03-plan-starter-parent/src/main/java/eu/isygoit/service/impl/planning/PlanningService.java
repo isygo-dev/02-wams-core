@@ -310,6 +310,18 @@ public class PlanningService {
         if (result.solution() != null) {
             try (StageTimer.Scope ignored = timer.start("post_validate")) {
                 result = solutionValidator.validateAndEnrich(compiled, result);
+            } catch (eu.isygoit.exception.InvalidSolverResultException rejected) {
+                if (result.diagnostics() == null
+                        || !Boolean.TRUE.equals(result.diagnostics().details().get("greedyFallback"))) {
+                    throw rejected;
+                }
+                // the constructive fallback plan violates a constraint family the engine does not check: it is not a
+                // solution, so the outcome is the same UNKNOWN the solver would have returned
+                log.info("greedy fallback plan rejected by the validator for planning job {}: {}", jobId,
+                        rejected.getMessage());
+                result = new SolveResult(IEnumSolverStatus.Types.UNKNOWN, null, List.of(),
+                        new Diagnostics("No solution found within the time limit", List.of(), null, List.of(),
+                                Map.of()), result.metrics());
             }
         }
         Metrics currentMetrics = result.metrics();

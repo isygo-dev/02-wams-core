@@ -181,4 +181,20 @@ public class CpSatProperties {
      * Default: {@code true}.
      */
     private boolean hintSafeMode = true;
+
+    /**
+     * When CP-SAT ends without any solution (time limit), return the constructive greedy plan as a FEASIBLE result if it
+     * passes the structural check and, later, the independent validator ({@code PlanningService} falls back to UNKNOWN when
+     * the validator rejects it). Unlike the hint it never touches the solver, so it is safe with any number of workers.
+     * <p>
+     * Default: {@code true}.
+     */
+    private boolean greedyFallback = true;
+
+    /**
+     * Wall-clock budget of the fallback construction, in milliseconds.
+     * <p>
+     * Default: {@code 5000}.
+     */
+    private long greedyFallbackMillis = 5000L;
 }

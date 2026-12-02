@@ -93,23 +93,12 @@ bench:
       cpsatOverrides: { logSearchProgress: false }
     # --- greedy hint, single worker: the only combination known to survive (OR-Tools 9.15 aborts the JVM with a hint on
     # several workers in some models). Compare with cp-sat-w1 rows of school-m/l/xl. ---
-    - name: cp-sat-greedy-w1-60s
+    - name: cp-sat-greedy-w1-90s
       engine: cp_sat
       workers: 1
-      maxTimeSeconds: 60
+      maxTimeSeconds: 90
       seed: 0
       profile: BALANCED
       feasibilityMode: FORCE_FEASIBLE
       onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
       cpsatOverrides: { logSearchProgress: false }
-    # --- EXPERIMENT, KEEP LAST: greedy hint on 4 workers with the local-search subsolvers disabled (hintSafeMode). If the
-    # native check failure comes back, the JVM dies here and only these rows are lost. ---
-    - name: cp-sat-greedy-w4-safe-60s
-      engine: cp_sat
-      workers: 4
-      maxTimeSeconds: 60
-      seed: 0
-      profile: BALANCED
-      feasibilityMode: FORCE_FEASIBLE
-      onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
-      cpsatOverrides: { logSearchProgress: false, greedyHintMaxWorkers: 8, hintSafeMode: true }

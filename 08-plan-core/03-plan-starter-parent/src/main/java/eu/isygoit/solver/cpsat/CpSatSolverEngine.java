@@ -56,6 +56,7 @@ public class CpSatSolverEngine implements SolverEngine {
 
     private final CpModelBuilder builder;
     private final SolveRunner runner;
+    private final CpSatProperties properties;
     private final CpSatExplainer explainer;
     private final NativeLoader nativeLoader;
     private final Object loadLock = new Object();
@@ -98,6 +99,7 @@ public class CpSatSolverEngine implements SolverEngine {
                              NativeLoader nativeLoader) {
         this.builder = builder;
         this.runner = new SolveRunner(properties);
+        this.properties = properties == null ? new CpSatProperties() : properties;
         this.explainer = explainer == null ? new CpSatExplainer() : explainer;
         this.nativeLoader = nativeLoader;
     }
@@ -225,6 +227,12 @@ public class CpSatSolverEngine implements SolverEngine {
             return infeasible(problem, context, options, built, outcome, startNanos, buildMillis);
         }
         if (!outcome.hasSolution()) {
+            if (!outcome.cancelled) {
+                SolveResult fallback = greedyFallback(problem, built, outcome, startNanos, buildMillis);
+                if (fallback != null) {
+                    return fallback;
+                }
+            }
             String message = outcome.cancelled ? SolveCancelledException.STOP_REQUESTED
                     : outcome.timeLimit ? SolveCancelledException.TIME_LIMIT : "No solution found within the time limit";
             return unknown(problem, startNanos, message, built, outcome, buildMillis);
@@ -267,6 +275,58 @@ public class CpSatSolverEngine implements SolverEngine {
         Diagnostics diagnostics = new Diagnostics("Solve finished: " + status, List.of(), null, List.of(), details);
         return new SolveResult(status, solution, relaxations, diagnostics,
                 metrics(problem, built, outcome, startNanos, buildMillis));
+    }
+
+    /**
+     * CP-SAT found nothing in its budget: try the constructive greedy plan instead of returning UNKNOWN. The plan is built
+     * over the same index, extracted through the regular {@link SolutionExtractor} and checked structurally here; the
+     * independent validator in {@code PlanningService} then checks every constraint family and, if it rejects the plan,
+     * the result goes back to UNKNOWN (marker {@code diagnostics.details.greedyFallback}). Never touches the solver, so it
+     * is safe with any number of workers.
+     *
+     * @return the FEASIBLE fallback result, or null when disabled, incomplete (a required task could not be placed) or
+     * structurally invalid
+     */
+    private SolveResult greedyFallback(CompiledProblem problem, BuiltModel built, SolveRunner.Outcome outcome,
+                                       long startNanos, long buildMillis) {
+        if (!properties.isGreedyFallback()) {
+            return null;
+        }
+        try {
+            CpModelContext ctx = built.context();
+            var index = ctx.index();
+            GreedyConstructor.Plan plan = new GreedyConstructor(index, problem.constraints(),
+                    properties.getGreedyFallbackMillis()).run();
+            for (int t = 0; t < index.taskCount(); t++) {
+                if (index.required(t) && plan.start()[t] < 0) {
+                    log.info("greedy fallback not used: required task '{}' could not be placed ({}/{} placed)",
+                            index.taskId(t), plan.placed(), index.taskCount());
+                    return null;
+                }
+            }
+            SolutionExtractor.Extracted extracted =
+                    SolutionExtractor.extract(ctx, new GreedyValues(ctx, plan));
+            var violations = new eu.isygoit.solver.check.StructuralSolutionChecker(problem.problem(), index)
+                    .checkRecords(extracted.assignments());
+            if (!violations.isEmpty()) {
+                log.info("greedy fallback not used: {} structural violation(s), first: {}", violations.size(),
+                        violations.get(0));
+                return null;
+            }
+            PlanningSolution solution = new PlanningSolution(extracted.assignments(), extracted.unassigned(),
+                    List.of(), List.of(), List.of(), qualityScore(IEnumSolverStatus.Types.FEASIBLE, null) * 0.02d);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("greedyFallback", Boolean.TRUE);
+            Diagnostics diagnostics = new Diagnostics("The solver found no solution within the time limit; "
+                    + "a constructive heuristic plan is returned (valid but not optimised)", List.of(), null,
+                    List.of(), details);
+            log.info("greedy fallback used: {} of {} tasks placed", plan.placed(), index.taskCount());
+            return new SolveResult(IEnumSolverStatus.Types.FEASIBLE, solution, List.of(), diagnostics,
+                    metrics(problem, built, outcome, startNanos, buildMillis));
+        } catch (RuntimeException failure) {
+            log.warn("greedy fallback failed: {}", failure.toString());
+            return null;
+        }
     }
 
     private SolveResult infeasible(CompiledProblem problem, SolveContext context, SolverOptions options, BuiltModel built,

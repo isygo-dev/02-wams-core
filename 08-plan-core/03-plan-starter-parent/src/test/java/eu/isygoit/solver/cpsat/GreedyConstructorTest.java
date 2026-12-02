@@ -95,4 +95,21 @@ class GreedyConstructorTest {
                 || result.status() == IEnumSolverStatus.Types.FEASIBLE, String.valueOf(result.status()));
         assertEquals(150, result.solution().assignments().size());
     }
+
+    @Test
+    void theGreedyPlanBecomesStructurallyValidAssignmentsThroughTheRegularExtractor() {
+        PlanningProblem problem = problem(120, 12, 200, false);
+        CompiledProblem compiled = CpSatTestKit.compile(problem, List.of(), List.of());
+        BuiltModel built = CpSatTestKit.newBuilder(CpSatTestKit.constraints(), CpSatTestKit.objectives(),
+                new CpSatProperties()).build(compiled, CpSatTestKit.context(problem.options(), null), BuildMode.SOLVE);
+        GreedyConstructor.Plan plan = new GreedyConstructor(compiled.index(), List.of(), 5_000L).run();
+
+        SolutionExtractor.Extracted extracted =
+                SolutionExtractor.extract(built.context(), new GreedyValues(built.context(), plan));
+
+        assertEquals(120, extracted.assignments().size());
+        assertTrue(extracted.unassigned().isEmpty());
+        assertTrue(new eu.isygoit.solver.check.StructuralSolutionChecker(problem, compiled.index())
+                .checkRecords(extracted.assignments()).isEmpty());
+    }
 }
