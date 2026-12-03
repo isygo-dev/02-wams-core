@@ -197,4 +197,43 @@ public class CpSatProperties {
      * Default: {@code 5000}.
      */
     private long greedyFallbackMillis = 5000L;
+
+    /**
+     * Bounds the presolve of large models: from {@link #largeModelVariables} variables the solver runs at most
+     * {@link #largeModelPresolveIterations} presolve passes and limits the probing time. A real timetable request
+     * (46,738 variables) spent 217 s of a 983 s solve in presolve without finding a first plan; the search, not the
+     * presolve, is what finds plans. Disable to restore the OR-Tools defaults.
+     * <p>
+     * Default: {@code true}.
+     */
+    private boolean largeModelFastPresolve = true;
+
+    /**
+     * Model size (boolean + integer variables) from which {@link #largeModelFastPresolve} applies.
+     * <p>
+     * Default: {@code 30000}.
+     */
+    private int largeModelVariables = 30_000;
+
+    /**
+     * Presolve passes for a large model (OR-Tools default 3).
+     * <p>
+     * Default: {@code 1}.
+     */
+    private int largeModelPresolveIterations = 1;
+
+    /**
+     * Deterministic-time limit of the probing inside the presolve of a large model (OR-Tools default 30).
+     * <p>
+     * Default: {@code 10.0}.
+     */
+    private double largeModelProbingSeconds = 10.0d;
+
+    /**
+     * {@code cp_model_probing_level} for large models (OR-Tools default 2). Probing took 60-75 s of a ~78 s
+     * presolve on a 46k-variable request; 0 disables it.
+     * <p>
+     * Default: {@code 0}.
+     */
+    private int largeModelProbingLevel = 0;
 }

@@ -458,8 +458,13 @@ public final class CpModelBuilder {
         }
         boolean hasHints = false;
         if (effective == BuildMode.SOLVE) {                        // 13
-            hasHints = HintApplier.applyInitial(ctx, factory.relaxLiterals());
-            hasHints |= applyGreedyHint(ctx, problem);
+            if (CpSatParameters.hintsAllowed(ctx.options(), properties, ctx.limits)) {
+                hasHints = HintApplier.applyInitial(ctx, factory.relaxLiterals());
+                hasHints |= applyGreedyHint(ctx, problem);
+            } else {
+                org.slf4j.LoggerFactory.getLogger(CpModelBuilder.class).info(
+                        "solution hints skipped: multi-worker solve with hints aborts CP-SAT natively");
+            }
         } else {
             ctx.assumptions.install();
         }
@@ -478,13 +483,6 @@ public final class CpModelBuilder {
         InitialSolution initial = problem.problem().initialSolution();
         if (!properties.isGreedyHint() || index.taskCount() < properties.getGreedyHintMinTasks()
                 || initial != null && !initial.assignments().isEmpty()) {
-            return false;
-        }
-        int workers = CpSatParameters.effectiveWorkers(ctx.options(), properties, ctx.limits);
-        if (workers > properties.getGreedyHintMaxWorkers()) {
-            org.slf4j.LoggerFactory.getLogger(CpModelBuilder.class).info(
-                    "greedy hint skipped: {} workers exceed greedy-hint-max-workers={}", workers,
-                    properties.getGreedyHintMaxWorkers());
             return false;
         }
         try {

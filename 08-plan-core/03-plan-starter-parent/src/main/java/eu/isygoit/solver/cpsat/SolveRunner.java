@@ -241,7 +241,7 @@ public final class SolveRunner {
                 outcome.cancelled = true;
                 break;
             }
-            if (!lastTier) {
+            if (!lastTier && CpSatParameters.hintsAllowed(ctx.options(), properties, ctx.limits)) {
                 hints = HintApplier.applyFromSolver(ctx, best, built.relaxLiterals());
             }
         }
@@ -278,6 +278,14 @@ public final class SolveRunner {
         CpSolver solver = new CpSolver();
         CpSatParameters.Applied applied = CpSatParameters.apply(solver, ctx.options(), properties, ctx.limits,
                 budgetMillis, hints, gapTolerance, hasObjective, exactGap);
+        var stats = built.stats();
+        if (properties.isLargeModelFastPresolve() && stats != null
+                && (long) stats.boolVars() + stats.intVars() >= properties.getLargeModelVariables()) {
+            solver.getParameters()
+                    .setMaxPresolveIterations(Math.max(1, properties.getLargeModelPresolveIterations()))
+                    .setPresolveProbingDeterministicTimeLimit(Math.max(1.0d, properties.getLargeModelProbingSeconds()))
+                    .setCpModelProbingLevel(Math.max(0, properties.getLargeModelProbingLevel()));
+        }
         BoundedLogCapture logCapture = new BoundedLogCapture();
         solver.getParameters().setLogSearchProgress(true);
         solver.getParameters().setLogToStdout(

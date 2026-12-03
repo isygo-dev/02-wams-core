@@ -146,3 +146,17 @@ gives it to CP-SAT as a hint (`repair_hint`). It runs only when the request has 
 `app.plan.cpsat.greedy-hint-min-tasks` (100) tasks; it is bounded by `greedy-hint-millis` (3000) and switched off with
 `greedy-hint: false`. A failure of the heuristic never fails the solve. The log shows `greedy hint: placed X/Y tasks in N ms`,
 which is the first thing to read in the next bench run (a low X/Y means the structure needs a smarter ordering).
+
+### Update: third batch ("do all"), not compiled or run
+
+| Item | Result |
+|---|---|
+| Room narrowing at all levels | Done: every level except the simplified retry (`PlanMode.ESSENTIAL`, which restores full room freedom) |
+| B2 teacher once per class/subject | Done for levels 1-2 only and never in the retry: least-loaded qualified teacher by weekly minutes. Ignores teacher capacity and availability, so an INFEASIBLE result at these levels may come from the restriction |
+| A8 supersede drafts | Done: DRAFT timetables of earlier runs for the same classes are archived when a run is applied (`findSupersedableDrafts`) |
+| P5 large-model presolve | Done: from 30,000 variables, 1 presolve pass and a 10 s probing limit (`large-model-*` properties). Bench `school-l` (39k variables) will show the effect |
+| Greedy repair (ejection chains) | Done, see the previous section |
+| B10 retryEssential from run mode | Not done: the request download is also needed by the failure diagnosis, so there is nothing to save |
+| A9 partial plans | Not done: every lesson is `required`; accepting incomplete plans means optional lessons with a prize and an objective, a model change that needs its own decision and benchmark |
+| P1 BALANCED, B5/B6 objective | Not done: the Pilot sets the feasibility mode explicitly, so P1 only affects direct API callers; new objective terms need a benchmark and a weighting decision |
+| B8 calendars/resources, C3 teacher fetch, C4 allocationSize | Not done: low payoff, or risk without running the code (C4 also needs a DB migration) |

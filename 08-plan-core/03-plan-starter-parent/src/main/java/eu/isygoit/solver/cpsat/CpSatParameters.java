@@ -106,6 +106,17 @@ public final class CpSatParameters {
         return Math.min(Math.max(1, options.numWorkers()), cap);
     }
 
+    /**
+     * Whether solution hints may be handed to the solver: CP-SAT 9.15 aborts natively
+     * ({@code heuristics.fixed_search != nullptr}) with hints and several parallel workers, so hints are
+     * only used with few workers or in deterministic (interleaved, single-thread) mode.
+     */
+    public static boolean hintsAllowed(SolverOptions options, CpSatProperties properties, PlanLimitsProperties limits) {
+        CpSatProperties props = (properties != null) ? properties : FALLBACK;
+        return Boolean.TRUE.equals(options.deterministic())
+                || effectiveWorkers(options, props, limits) <= props.getGreedyHintMaxWorkers();
+    }
+
     public static double effectiveGap(SolverOptions options, CpSatProperties properties, double gapTolerance) {
         CpSatProperties props = (properties != null) ? properties : FALLBACK;
         if (gapTolerance > 0.0d) {
