@@ -67,7 +67,7 @@ public record Metrics(
      * Returns this metric record with pipeline-level observability fields.
      */
     public Metrics withObservability(Map<String, Long> stagesMillis, Long presolveMillis, Long usedHeapMb,
-                                    Long objectiveTerms) {
+                                     Long objectiveTerms) {
         return new Metrics(durationMillis, buildMillis, solveMillis, timeToFirstSolutionMillis, workersUsed, model,
                 search, tiers, stagesMillis, presolveMillis, usedHeapMb, objectiveTerms);
     }

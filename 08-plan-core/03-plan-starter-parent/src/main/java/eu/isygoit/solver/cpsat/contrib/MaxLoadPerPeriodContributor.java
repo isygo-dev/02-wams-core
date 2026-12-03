@@ -2,9 +2,9 @@ package eu.isygoit.solver.cpsat.contrib;
 
 import eu.isygoit.dto.request.params.MaxLoadPerPeriodParams;
 import eu.isygoit.solver.CompiledConstraint;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.CpModelContext;
 import eu.isygoit.solver.cpsat.CpSatConstraintContributor;
-import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.MaxLoadPerPeriodFamily;
 import org.springframework.stereotype.Component;

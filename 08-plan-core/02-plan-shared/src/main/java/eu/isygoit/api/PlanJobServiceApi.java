@@ -1,20 +1,10 @@
 package eu.isygoit.api;
 
 import eu.isygoit.com.rest.api.IMappedCrudApi;
-import eu.isygoit.dto.data.LogEntry;
-import eu.isygoit.dto.data.PlanJobDto;
-import eu.isygoit.dto.data.PlanJobMinDto;
-import eu.isygoit.dto.data.PlanJobStatusDto;
-import eu.isygoit.dto.data.PlanJobSummaryDto;
-import eu.isygoit.dto.data.PlanScenarioCreateRequest;
-import eu.isygoit.dto.data.PlanScenarioDto;
+import eu.isygoit.dto.data.*;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.request.SolveAgainRequest;
-import eu.isygoit.dto.response.CapabilitiesDto;
-import eu.isygoit.dto.response.JobDashboardSummary;
-import eu.isygoit.dto.response.SolveResult;
-import eu.isygoit.dto.response.ScenarioComparison;
-import eu.isygoit.dto.response.ValidationReportDto;
+import eu.isygoit.dto.response.*;
 import eu.isygoit.enums.IEnumLogLevel;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

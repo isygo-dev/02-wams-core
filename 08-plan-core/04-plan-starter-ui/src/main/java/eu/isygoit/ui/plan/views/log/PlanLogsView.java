@@ -114,7 +114,7 @@ public class PlanLogsView extends ManagementVerticalView implements AfterNavigat
         toolbar.setAlignItems(FlexComponent.Alignment.END);
         toolbar.expand(jobIdField);
         return toolbar;
-    }    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::loadLogs);
+    }
 
     private void configureGrid() {
         logsGrid.setWidthFull();
@@ -140,7 +140,7 @@ public class PlanLogsView extends ManagementVerticalView implements AfterNavigat
         logsGrid.addComponentColumn(this::detailsButton)
                 .setHeader(I18n.t("plan.ui.jobs.actions"))
                 .setAutoWidth(true);
-    }
+    }    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::loadLogs);
 
     private Button detailsButton(LogEntry entry) {
         Button details = new Button(VaadinIcon.EYE.create());

@@ -4,9 +4,9 @@ import com.google.ortools.sat.BoolVar;
 import com.google.ortools.sat.Literal;
 import eu.isygoit.dto.request.params.PreferredWindowsParams;
 import eu.isygoit.solver.CompiledConstraint;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.CpModelContext;
 import eu.isygoit.solver.cpsat.CpSatConstraintContributor;
-import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.PreferredWindowsFamily;
 import eu.isygoit.solver.spi.CandidateIndexView;
@@ -25,6 +25,21 @@ public class PreferredWindowsContributor implements CpSatConstraintContributor {
             }
         }
         return null;
+    }
+
+    private static int commonDuration(CandidateIndexView index, int task) {
+        int begin = index.candidateBegin(task);
+        int end = index.candidateEnd(task);
+        if (begin >= end) {
+            return -1;
+        }
+        int duration = index.candidateDuration(begin);
+        for (int candidate = begin + 1; candidate < end; candidate++) {
+            if (index.candidateDuration(candidate) != duration) {
+                return -1;
+            }
+        }
+        return duration;
     }
 
     @Override
@@ -97,20 +112,5 @@ public class PreferredWindowsContributor implements CpSatConstraintContributor {
             constraints += 2;
         }
         ctx.count(boolVars, 0, constraints, 0);
-    }
-
-    private static int commonDuration(CandidateIndexView index, int task) {
-        int begin = index.candidateBegin(task);
-        int end = index.candidateEnd(task);
-        if (begin >= end) {
-            return -1;
-        }
-        int duration = index.candidateDuration(begin);
-        for (int candidate = begin + 1; candidate < end; candidate++) {
-            if (index.candidateDuration(candidate) != duration) {
-                return -1;
-            }
-        }
-        return duration;
     }
 }

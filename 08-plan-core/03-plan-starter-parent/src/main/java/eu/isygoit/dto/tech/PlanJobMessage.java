@@ -10,8 +10,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * so a job is always routed to the same partition (and the id can be recovered from the key when the body is
  * unreadable, see the dead-letter handler).
  *
- * @param jobId  the database id (sequence) of the plan job, required
- * @param tenant the tenant owning the job (informational, may be null)
+ * @param jobId   the database id (sequence) of the plan job, required
+ * @param tenant  the tenant owning the job (informational, may be null)
  * @param attempt the persisted worker run attempt, zero for pre-lease messages
  */
 @JsonIgnoreProperties(ignoreUnknown = true)

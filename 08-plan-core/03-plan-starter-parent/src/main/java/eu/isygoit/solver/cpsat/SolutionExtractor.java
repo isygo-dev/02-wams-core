@@ -5,9 +5,9 @@ import com.google.ortools.sat.CpSolverSolutionCallback;
 import com.google.ortools.sat.LinearArgument;
 import com.google.ortools.sat.Literal;
 import eu.isygoit.dto.response.Assignment;
+import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.dto.response.ResourceAssignment;
 import eu.isygoit.dto.response.UnassignedTask;
-import eu.isygoit.dto.response.EntityRef;
 import eu.isygoit.solver.index.CandidateIndex;
 
 import java.util.ArrayList;

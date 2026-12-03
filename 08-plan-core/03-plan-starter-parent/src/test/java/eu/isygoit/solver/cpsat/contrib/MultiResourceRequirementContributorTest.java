@@ -1,7 +1,7 @@
 package eu.isygoit.solver.cpsat.contrib;
 
-import eu.isygoit.solver.cpsat.CpModelContext;
 import eu.isygoit.solver.EnforcementSupport;
+import eu.isygoit.solver.cpsat.CpModelContext;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 

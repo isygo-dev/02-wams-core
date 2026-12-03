@@ -8,21 +8,21 @@ input/configuration/repeat; the CSV does not break constraints down by proto typ
 39,004-variable and 281-second presolve figures in `enhancement.md` describe the earlier model and must not be
 presented as v2 results.
 
-| Evidence | Status | Notes |
-|---|---|---|
-| Synthetic request inputs and matrix | Available | See `examples/bench/` and `bench.yml`; recorded XL rows built and searched rather than hitting the candidate guard |
-| 2026-12-02 synthetic run | Recorded, raw artifact preserved | 126 rows with model counts, objective terms, status, timing, and runtime metadata; no per-family/proto breakdown |
-| v2 model composition | Source-audited | The builder and contributor paths below identify where measurements must be attributed |
-| Before/after optimization comparison | Pending | Requires a comparable pre-optimization run on the same fixtures and runtime |
+| Evidence                             | Status                           | Notes                                                                                                              |
+|--------------------------------------|----------------------------------|--------------------------------------------------------------------------------------------------------------------|
+| Synthetic request inputs and matrix  | Available                        | See `examples/bench/` and `bench.yml`; recorded XL rows built and searched rather than hitting the candidate guard |
+| 2026-12-02 synthetic run             | Recorded, raw artifact preserved | 126 rows with model counts, objective terms, status, timing, and runtime metadata; no per-family/proto breakdown   |
+| v2 model composition                 | Source-audited                   | The builder and contributor paths below identify where measurements must be attributed                             |
+| Before/after optimization comparison | Pending                          | Requires a comparable pre-optimization run on the same fixtures and runtime                                        |
 
 ## First-solution evidence
 
 The 2026-12-02 scaled-school rows isolate the current large-instance bottleneck more clearly than the total duration:
 
-| Input | Built model | Model build range | Search range | Outcome |
-|---|---:|---:|---:|---|
-| `school-l.json` (960 tasks) | 39,165 variables, 12,753 constraints, 10,560 intervals | 32–60 ms | 18,943–30,196 ms | 9/9 CP-SAT runs `UNKNOWN`, zero solutions |
-| `school-xl.json` (2,880 tasks) | 175,133 variables, 95,873 constraints, 89,280 intervals | 192–899 ms | 30,164–31,282 ms | 9/9 CP-SAT runs `UNKNOWN`, zero solutions |
+| Input                          |                                             Built model | Model build range |     Search range | Outcome                                   |
+|--------------------------------|--------------------------------------------------------:|------------------:|-----------------:|-------------------------------------------|
+| `school-l.json` (960 tasks)    |  39,165 variables, 12,753 constraints, 10,560 intervals |          32–60 ms | 18,943–30,196 ms | 9/9 CP-SAT runs `UNKNOWN`, zero solutions |
+| `school-xl.json` (2,880 tasks) | 175,133 variables, 95,873 constraints, 89,280 intervals |        192–899 ms | 30,164–31,282 ms | 9/9 CP-SAT runs `UNKNOWN`, zero solutions |
 
 These are three repeats each at one, four, and eight workers under the 30-second budget. On these fixtures model
 construction is not the dominant cost; the search consumes the budget without producing a first incumbent. The Pilot
@@ -33,14 +33,14 @@ not identify a safe formulation or profile change by itself.
 
 ## Model construction map
 
-| Model component | Source path | Composition to report from an accepted run |
-|---|---|---|
-| Candidate index | `03-plan-starter-parent/src/main/java/eu/isygoit/solver/index/CandidateIndexBuilder.java` | Enumerated and surviving task/requirement/resource candidates, plus per-task start domains |
-| Core task and resource variables | `.../solver/cpsat/CpModelBuilder.java`, `.../solver/cpsat/ResourceModelBuilder.java` | Task presence/start/end variables, start-choice literals, candidate-presence literals, intervals |
-| Resource constraints | `.../solver/cpsat/ResourceModelBuilder.java`, `.../solver/cpsat/contrib/NoOverlapContributor.java`, `.../solver/cpsat/contrib/ResourceCapacityContributor.java` | Unary no-overlap intervals and cumulative capacity constraints |
-| Constraint families | `.../solver/cpsat/contrib/*Contributor.java` | Constraint count and model-proto case by family; separate hard, relaxable, soft, and explain formulations |
-| Objective families | `.../solver/cpsat/objective/*Contributor.java`, `.../solver/cpsat/TierObjectiveBuilder.java` | Terms and bounds by tier, including built-in selection and relaxation tiers |
-| Search and presolve | `.../solver/cpsat/SolveRunner.java`, `.../solver/cpsat/CpSatParameters.java` | Presolve, search, first-solution and total time under the exact profile and wall budget |
+| Model component                  | Source path                                                                                                                                                     | Composition to report from an accepted run                                                                |
+|----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|
+| Candidate index                  | `03-plan-starter-parent/src/main/java/eu/isygoit/solver/index/CandidateIndexBuilder.java`                                                                       | Enumerated and surviving task/requirement/resource candidates, plus per-task start domains                |
+| Core task and resource variables | `.../solver/cpsat/CpModelBuilder.java`, `.../solver/cpsat/ResourceModelBuilder.java`                                                                            | Task presence/start/end variables, start-choice literals, candidate-presence literals, intervals          |
+| Resource constraints             | `.../solver/cpsat/ResourceModelBuilder.java`, `.../solver/cpsat/contrib/NoOverlapContributor.java`, `.../solver/cpsat/contrib/ResourceCapacityContributor.java` | Unary no-overlap intervals and cumulative capacity constraints                                            |
+| Constraint families              | `.../solver/cpsat/contrib/*Contributor.java`                                                                                                                    | Constraint count and model-proto case by family; separate hard, relaxable, soft, and explain formulations |
+| Objective families               | `.../solver/cpsat/objective/*Contributor.java`, `.../solver/cpsat/TierObjectiveBuilder.java`                                                                    | Terms and bounds by tier, including built-in selection and relaxation tiers                               |
+| Search and presolve              | `.../solver/cpsat/SolveRunner.java`, `.../solver/cpsat/CpSatParameters.java`                                                                                    | Presolve, search, first-solution and total time under the exact profile and wall budget                   |
 
 For each input/configuration/repeat, report candidate estimates beside actual model stats; a future instrumentation
 change should break proto constraints down at least into linear, bool-or, exactly-one, interval, no-overlap, cumulative,

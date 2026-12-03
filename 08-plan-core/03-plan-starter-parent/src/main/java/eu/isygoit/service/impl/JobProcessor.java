@@ -2,7 +2,6 @@ package eu.isygoit.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.annotation.PreDestroy;
 import eu.isygoit.async.kafka.PlanLogKafkaProducer;
 import eu.isygoit.dto.data.LogBucket;
 import eu.isygoit.dto.data.LogEntry;
@@ -18,35 +17,28 @@ import eu.isygoit.exception.InfeasibleException;
 import eu.isygoit.exception.InvalidRequestException;
 import eu.isygoit.exception.SolverBusyException;
 import eu.isygoit.i18n.service.LocaleService;
-import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobPayloadRepository;
+import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobStatusView;
 import eu.isygoit.service.impl.planning.PlanStageMetrics;
 import eu.isygoit.service.impl.planning.PlanningService;
 import eu.isygoit.solver.SolveListener;
 import eu.isygoit.solver.SolveProgress;
 import eu.isygoit.solver.SolverCancellationToken;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
+import java.util.*;
+import java.util.concurrent.*;
 import java.util.function.IntSupplier;
 
 /**
@@ -171,11 +163,6 @@ public class JobProcessor {
         this.localeService = localeService;
     }
 
-    @PreDestroy
-    void stopWatchdogExecutor() {
-        watchdogExecutor.shutdownNow();
-    }
-
     private static Double objective(SolveResult result) {
         return result.metrics() == null || result.metrics().search() == null
                 ? null : result.metrics().search().objective();
@@ -197,6 +184,54 @@ public class JobProcessor {
 
     private static String number(Double value) {
         return value == null ? "n/a" : String.valueOf(value);
+    }
+
+    private static String resultMessage(SolveResult result) {
+        if (result.status() != IEnumSolverStatus.Types.UNKNOWN) {
+            return result.status().name();
+        }
+        String diagnostic = result.diagnostics() == null ? null : result.diagnostics().message();
+        return diagnostic != null && !diagnostic.isBlank() && !"UNKNOWN".equalsIgnoreCase(diagnostic.trim())
+                ? diagnostic.trim()
+                : "No feasible timetable was found, and the solver did not prove that the model is infeasible.";
+    }
+
+    private static long elapsedNanosMillis(long startedNanos) {
+        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
+    }
+
+    private static SolveResult withQueueWait(SolveResult result, Instant submittedAt, Instant startedAt) {
+        Metrics metrics = result.metrics();
+        Map<String, Long> stages = metrics == null ? new TreeMap<>() : new TreeMap<>(metrics.stagesMillis());
+        if (submittedAt != null && startedAt != null) {
+            stages.put("queue_wait", Math.max(0L, ChronoUnit.MILLIS.between(submittedAt, startedAt)));
+        }
+        stages.putIfAbsent("persist", 0L);
+        if (metrics == null) {
+            Metrics emptyMetrics = new Metrics(0L, 0L, 0L, null, 0, null, null, List.of(),
+                    stages, null, null, null);
+            return result.withMetrics(emptyMetrics);
+        }
+        Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
+                metrics.objectiveTerms());
+        return result.withMetrics(updated);
+    }
+
+    private static SolveResult withPersistMetric(SolveResult result, long persistMillis) {
+        Metrics metrics = result.metrics();
+        if (metrics == null) {
+            return result;
+        }
+        Map<String, Long> stages = new TreeMap<>(metrics.stagesMillis());
+        stages.put("persist", persistMillis);
+        Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
+                metrics.objectiveTerms());
+        return result.withMetrics(updated);
+    }
+
+    @PreDestroy
+    void stopWatchdogExecutor() {
+        watchdogExecutor.shutdownNow();
     }
 
     /**
@@ -422,16 +457,6 @@ public class JobProcessor {
         }
     }
 
-    private static String resultMessage(SolveResult result) {
-        if (result.status() != IEnumSolverStatus.Types.UNKNOWN) {
-            return result.status().name();
-        }
-        String diagnostic = result.diagnostics() == null ? null : result.diagnostics().message();
-        return diagnostic != null && !diagnostic.isBlank() && !"UNKNOWN".equalsIgnoreCase(diagnostic.trim())
-                ? diagnostic.trim()
-                : "No feasible timetable was found, and the solver did not prove that the model is infeasible.";
-    }
-
     private void withDiagnosticContext(Long jobId, String tenant, Runnable task) {
         String previousTenant = MDC.get("tenant");
         String previousJobId = MDC.get("jobId");
@@ -597,39 +622,6 @@ public class JobProcessor {
 
     private long elapsedMillis(Instant startedAt) {
         return ChronoUnit.MILLIS.between(startedAt, Instant.now());
-    }
-
-    private static long elapsedNanosMillis(long startedNanos) {
-        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
-    }
-
-    private static SolveResult withQueueWait(SolveResult result, Instant submittedAt, Instant startedAt) {
-        Metrics metrics = result.metrics();
-        Map<String, Long> stages = metrics == null ? new TreeMap<>() : new TreeMap<>(metrics.stagesMillis());
-        if (submittedAt != null && startedAt != null) {
-            stages.put("queue_wait", Math.max(0L, ChronoUnit.MILLIS.between(submittedAt, startedAt)));
-        }
-        stages.putIfAbsent("persist", 0L);
-        if (metrics == null) {
-            Metrics emptyMetrics = new Metrics(0L, 0L, 0L, null, 0, null, null, List.of(),
-                    stages, null, null, null);
-            return result.withMetrics(emptyMetrics);
-        }
-        Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
-                metrics.objectiveTerms());
-        return result.withMetrics(updated);
-    }
-
-    private static SolveResult withPersistMetric(SolveResult result, long persistMillis) {
-        Metrics metrics = result.metrics();
-        if (metrics == null) {
-            return result;
-        }
-        Map<String, Long> stages = new TreeMap<>(metrics.stagesMillis());
-        stages.put("persist", persistMillis);
-        Metrics updated = metrics.withObservability(stages, metrics.presolveMillis(), metrics.usedHeapMb(),
-                metrics.objectiveTerms());
-        return result.withMetrics(updated);
     }
 
     private void recordQueueWaitMetric(String engine, SolveResult result) {

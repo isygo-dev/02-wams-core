@@ -1,6 +1,5 @@
 package eu.isygoit.solver.registry;
 
-import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.dto.request.Constraint;
 import eu.isygoit.dto.request.Objective;
 import eu.isygoit.dto.response.SolveResult;

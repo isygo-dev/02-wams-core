@@ -1,37 +1,435 @@
 {
-  "meta": {"clientRef": "bench-large", "version": "2.0", "domainName": "synthetic-benchmark", "locale": "en-US", "timezone": "UTC"},
-  "horizon": {"start": "2026-09-07T08:00:00Z", "end": "2026-09-07T16:00:00Z", "tickSeconds": 3600},
+  "meta": {
+    "clientRef": "bench-large",
+    "version": "2.0",
+    "domainName": "synthetic-benchmark",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "horizon": {
+    "start": "2026-09-07T08:00:00Z",
+    "end": "2026-09-07T16:00:00Z",
+    "tickSeconds": 3600
+  },
   "slots": [
-    {"id": "p1", "typeId": "period", "label": "P1", "start": "2026-09-07T08:00:00Z", "end": "2026-09-07T09:00:00Z", "cost": 0},
-    {"id": "p2", "typeId": "period", "label": "P2", "start": "2026-09-07T09:00:00Z", "end": "2026-09-07T10:00:00Z", "cost": 1},
-    {"id": "p3", "typeId": "period", "label": "P3", "start": "2026-09-07T10:00:00Z", "end": "2026-09-07T11:00:00Z", "cost": 2},
-    {"id": "p4", "typeId": "period", "label": "P4", "start": "2026-09-07T11:00:00Z", "end": "2026-09-07T12:00:00Z", "cost": 3},
-    {"id": "p5", "typeId": "period", "label": "P5", "start": "2026-09-07T12:00:00Z", "end": "2026-09-07T13:00:00Z", "cost": 4},
-    {"id": "p6", "typeId": "period", "label": "P6", "start": "2026-09-07T13:00:00Z", "end": "2026-09-07T14:00:00Z", "cost": 5},
-    {"id": "p7", "typeId": "period", "label": "P7", "start": "2026-09-07T14:00:00Z", "end": "2026-09-07T15:00:00Z", "cost": 6},
-    {"id": "p8", "typeId": "period", "label": "P8", "start": "2026-09-07T15:00:00Z", "end": "2026-09-07T16:00:00Z", "cost": 7}
+    {
+      "id": "p1",
+      "typeId": "period",
+      "label": "P1",
+      "start": "2026-09-07T08:00:00Z",
+      "end": "2026-09-07T09:00:00Z",
+      "cost": 0
+    },
+    {
+      "id": "p2",
+      "typeId": "period",
+      "label": "P2",
+      "start": "2026-09-07T09:00:00Z",
+      "end": "2026-09-07T10:00:00Z",
+      "cost": 1
+    },
+    {
+      "id": "p3",
+      "typeId": "period",
+      "label": "P3",
+      "start": "2026-09-07T10:00:00Z",
+      "end": "2026-09-07T11:00:00Z",
+      "cost": 2
+    },
+    {
+      "id": "p4",
+      "typeId": "period",
+      "label": "P4",
+      "start": "2026-09-07T11:00:00Z",
+      "end": "2026-09-07T12:00:00Z",
+      "cost": 3
+    },
+    {
+      "id": "p5",
+      "typeId": "period",
+      "label": "P5",
+      "start": "2026-09-07T12:00:00Z",
+      "end": "2026-09-07T13:00:00Z",
+      "cost": 4
+    },
+    {
+      "id": "p6",
+      "typeId": "period",
+      "label": "P6",
+      "start": "2026-09-07T13:00:00Z",
+      "end": "2026-09-07T14:00:00Z",
+      "cost": 5
+    },
+    {
+      "id": "p7",
+      "typeId": "period",
+      "label": "P7",
+      "start": "2026-09-07T14:00:00Z",
+      "end": "2026-09-07T15:00:00Z",
+      "cost": 6
+    },
+    {
+      "id": "p8",
+      "typeId": "period",
+      "label": "P8",
+      "start": "2026-09-07T15:00:00Z",
+      "end": "2026-09-07T16:00:00Z",
+      "cost": 7
+    }
   ],
   "resources": [
-    {"id": "r1", "typeId": "teacher", "name": "Resource 1", "capacity": 1, "skills": ["general"]},
-    {"id": "r2", "typeId": "teacher", "name": "Resource 2", "capacity": 1, "skills": ["general"]},
-    {"id": "r3", "typeId": "teacher", "name": "Resource 3", "capacity": 1, "skills": ["general"]},
-    {"id": "r4", "typeId": "teacher", "name": "Resource 4", "capacity": 1, "skills": ["general"]}
+    {
+      "id": "r1",
+      "typeId": "teacher",
+      "name": "Resource 1",
+      "capacity": 1,
+      "skills": [
+        "general"
+      ]
+    },
+    {
+      "id": "r2",
+      "typeId": "teacher",
+      "name": "Resource 2",
+      "capacity": 1,
+      "skills": [
+        "general"
+      ]
+    },
+    {
+      "id": "r3",
+      "typeId": "teacher",
+      "name": "Resource 3",
+      "capacity": 1,
+      "skills": [
+        "general"
+      ]
+    },
+    {
+      "id": "r4",
+      "typeId": "teacher",
+      "name": "Resource 4",
+      "capacity": 1,
+      "skills": [
+        "general"
+      ]
+    }
   ],
   "tasks": [
-    {"id": "t01", "typeId": "lesson", "name": "Task 01", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t02", "typeId": "lesson", "name": "Task 02", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t03", "typeId": "lesson", "name": "Task 03", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t04", "typeId": "lesson", "name": "Task 04", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t05", "typeId": "lesson", "name": "Task 05", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t06", "typeId": "lesson", "name": "Task 06", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t07", "typeId": "lesson", "name": "Task 07", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t08", "typeId": "lesson", "name": "Task 08", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t09", "typeId": "lesson", "name": "Task 09", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t10", "typeId": "lesson", "name": "Task 10", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t11", "typeId": "lesson", "name": "Task 11", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]},
-    {"id": "t12", "typeId": "lesson", "name": "Task 12", "startSlots": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "requirements": [{"role": "teacher", "selector": {"skills": ["general"]}}]}
+    {
+      "id": "t01",
+      "typeId": "lesson",
+      "name": "Task 01",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t02",
+      "typeId": "lesson",
+      "name": "Task 02",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t03",
+      "typeId": "lesson",
+      "name": "Task 03",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t04",
+      "typeId": "lesson",
+      "name": "Task 04",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t05",
+      "typeId": "lesson",
+      "name": "Task 05",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t06",
+      "typeId": "lesson",
+      "name": "Task 06",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t07",
+      "typeId": "lesson",
+      "name": "Task 07",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t08",
+      "typeId": "lesson",
+      "name": "Task 08",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t09",
+      "typeId": "lesson",
+      "name": "Task 09",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t10",
+      "typeId": "lesson",
+      "name": "Task 10",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t11",
+      "typeId": "lesson",
+      "name": "Task 11",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "t12",
+      "typeId": "lesson",
+      "name": "Task 12",
+      "startSlots": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8"
+      ],
+      "requirements": [
+        {
+          "role": "teacher",
+          "selector": {
+            "skills": [
+              "general"
+            ]
+          }
+        }
+      ]
+    }
   ],
   "constraints": [],
-  "objectives": [{"id": "cheap-slot", "type": "minimize_slot_cost", "weight": 1}],
-  "solverOptions": {"engine": "cp_sat", "maxTimeSeconds": 30, "numWorkers": 8, "seed": 0, "deterministic": true}
+  "objectives": [
+    {
+      "id": "cheap-slot",
+      "type": "minimize_slot_cost",
+      "weight": 1
+    }
+  ],
+  "solverOptions": {
+    "engine": "cp_sat",
+    "maxTimeSeconds": 30,
+    "numWorkers": 8,
+    "seed": 0,
+    "deterministic": true
+  }
 }

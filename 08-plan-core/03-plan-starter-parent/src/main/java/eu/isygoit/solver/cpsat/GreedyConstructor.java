@@ -32,7 +32,7 @@ import java.util.List;
 final class GreedyConstructor {
 
     private static final int MAX_TRIES_PER_TASK = 4096;
-
+    private static final int MANY = -2;
     private final CandidateIndex index;
     private final long deadlineNanos;
     private final List<int[]>[] resourceBusy;      // per resource: {start, end, amount, task}
@@ -125,6 +125,47 @@ final class GreedyConstructor {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ repair
+
+    /**
+     * The single task blocking [s, end) in a busy list: -1 none, {@link #MANY} two or more.
+     */
+    private static int soleBlocker(List<int[]> busy, int s, int end, int gap, int self) {
+        if (busy == null) {
+            return -1;
+        }
+        int found = -1;
+        for (int[] interval : busy) {
+            int owner = interval[interval.length - 1];
+            if (owner == self || !(s < interval[1] + gap && interval[0] < end + gap)) {
+                continue;
+            }
+            if (found >= 0 && found != owner) {
+                return MANY;
+            }
+            found = owner;
+        }
+        return found;
+    }
+
+    private static void removeOwner(List<int[]> busy, int task) {
+        if (busy != null) {
+            busy.removeIf(interval -> interval[interval.length - 1] == task);
+        }
+    }
+
+    private static boolean clashes(List<int[]> busy, int s, int end, int gap) {
+        if (busy == null) {
+            return false;
+        }
+        for (int[] interval : busy) {
+            if (s < interval[1] + gap && interval[0] < end + gap) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * @return the plan: start tick (or -1 when the task could not be placed) and chosen candidate indices per task
      */
@@ -153,8 +194,6 @@ final class GreedyConstructor {
         }
         return new Plan(start, chosen, placed);
     }
-
-    // ------------------------------------------------------------------------------------------------ repair
 
     /**
      * Ejection chains for the tasks the greedy pass could not place: put the task where exactly ONE other task is in the
@@ -241,27 +280,6 @@ final class GreedyConstructor {
         return false;
     }
 
-    private static final int MANY = -2;
-
-    /** The single task blocking [s, end) in a busy list: -1 none, {@link #MANY} two or more. */
-    private static int soleBlocker(List<int[]> busy, int s, int end, int gap, int self) {
-        if (busy == null) {
-            return -1;
-        }
-        int found = -1;
-        for (int[] interval : busy) {
-            int owner = interval[interval.length - 1];
-            if (owner == self || !(s < interval[1] + gap && interval[0] < end + gap)) {
-                continue;
-            }
-            if (found >= 0 && found != owner) {
-                return MANY;
-            }
-            found = owner;
-        }
-        return found;
-    }
-
     /**
      * Chooses the candidates of every requirement at [s, end) allowing at most one blocking task overall (shared through
      * {@code blockerHolder}); unit-capacity resources only. A conflict-free candidate is always preferred.
@@ -318,7 +336,9 @@ final class GreedyConstructor {
         return false;
     }
 
-    /** A task may be moved only when no placed task depends on its position through a precedence edge. */
+    /**
+     * A task may be moved only when no placed task depends on its position through a precedence edge.
+     */
     private boolean movable(int task) {
         for (int k = succStart[task]; k < succStart[task + 1]; k++) {
             if (start[index.edgeSucc[succList[k]]] >= 0) {
@@ -328,7 +348,9 @@ final class GreedyConstructor {
         return true;
     }
 
-    /** Whether every precedence edge between the task and the already placed tasks holds for the given position. */
+    /**
+     * Whether every precedence edge between the task and the already placed tasks holds for the given position.
+     */
     private boolean precedenceOk(int t, int s, int duration) {
         for (int k = predStart[t]; k < predStart[t + 1]; k++) {
             int e = predList[k];
@@ -374,15 +396,6 @@ final class GreedyConstructor {
         start[t] = -1;
         chosen[t] = null;
         visiting[t] = false;
-    }
-
-    private static void removeOwner(List<int[]> busy, int task) {
-        if (busy != null) {
-            busy.removeIf(interval -> interval[interval.length - 1] == task);
-        }
-    }
-
-    record Plan(int[] start, int[][] chosen, int placed) {
     }
 
     private boolean timeUp() {
@@ -455,7 +468,9 @@ final class GreedyConstructor {
         return durations.length == 0 ? 0 : durations[0];
     }
 
-    /** Distinct candidate durations of the task (or its own duration when it has no candidates). */
+    /**
+     * Distinct candidate durations of the task (or its own duration when it has no candidates).
+     */
     private int[] distinctDurations(int t) {
         int begin = index.candidateBegin(t);
         int end = index.candidateEnd(t);
@@ -465,7 +480,9 @@ final class GreedyConstructor {
         return java.util.stream.IntStream.range(begin, end).map(index::candidateDuration).distinct().sorted().toArray();
     }
 
-    /** Ascending start ticks to try: the task's slot starts, or a strided walk over its start runs. */
+    /**
+     * Ascending start ticks to try: the task's slot starts, or a strided walk over its start runs.
+     */
     private int[] startPoints(int t) {
         int slotFrom = index.taskSlotStart[t];
         int slotTo = index.taskSlotStart[t + 1];
@@ -537,7 +554,9 @@ final class GreedyConstructor {
         return requirements == 0 && picks.isEmpty() ? new int[0] : picks.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    /** Candidates are stored contiguously per requirement (reqCandStart is a CSR over candidate indices). */
+    /**
+     * Candidates are stored contiguously per requirement (reqCandStart is a CSR over candidate indices).
+     */
     private int candidateAt(int position) {
         return position;
     }
@@ -584,18 +603,6 @@ final class GreedyConstructor {
         return true;
     }
 
-    private static boolean clashes(List<int[]> busy, int s, int end, int gap) {
-        if (busy == null) {
-            return false;
-        }
-        for (int[] interval : busy) {
-            if (s < interval[1] + gap && interval[0] < end + gap) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void commit(int t, int s, int duration, int[] pick) {
         start[t] = s;
         chosen[t] = pick;
@@ -615,5 +622,8 @@ final class GreedyConstructor {
             }
             groupBusy[g].add(new int[]{s, end, t});
         }
+    }
+
+    record Plan(int[] start, int[][] chosen, int placed) {
     }
 }

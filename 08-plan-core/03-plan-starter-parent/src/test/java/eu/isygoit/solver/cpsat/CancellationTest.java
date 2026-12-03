@@ -1,10 +1,6 @@
 package eu.isygoit.solver.cpsat;
 
-import eu.isygoit.dto.request.PlanningProblem;
-import eu.isygoit.dto.request.PrecedenceRef;
-import eu.isygoit.dto.request.Resource;
-import eu.isygoit.dto.request.SolverOptions;
-import eu.isygoit.dto.request.Task;
+import eu.isygoit.dto.request.*;
 import eu.isygoit.dto.response.SolveResult;
 import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.solver.*;

@@ -30,6 +30,11 @@ public class PlanScenarioService {
     private final PlanJobService jobService;
     private final ObjectMapper objectMapper;
 
+    private static PlanScenarioDto toDto(PlanScenario scenario) {
+        return new PlanScenarioDto(scenario.getId(), scenario.getCode(), scenario.getName(),
+                scenario.getBaseRequestHash(), scenario.getParentScenarioId(), scenario.getCreateDate());
+    }
+
     public PlanScenarioDto create(String tenant, PlanScenarioCreateRequest request) {
         TenantScope.requireTenant(tenant);
         if (request == null || request.baseRequest() == null) {
@@ -87,11 +92,6 @@ public class PlanScenarioService {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }
-    }
-
-    private static PlanScenarioDto toDto(PlanScenario scenario) {
-        return new PlanScenarioDto(scenario.getId(), scenario.getCode(), scenario.getName(),
-                scenario.getBaseRequestHash(), scenario.getParentScenarioId(), scenario.getCreateDate());
     }
 
 }

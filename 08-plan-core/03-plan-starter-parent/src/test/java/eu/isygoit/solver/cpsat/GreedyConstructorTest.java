@@ -15,9 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static eu.isygoit.solver.cpsat.CpSatTestKit.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The engine-side greedy heuristic: its plan must respect the unary resources and the precedence edges (it is only a

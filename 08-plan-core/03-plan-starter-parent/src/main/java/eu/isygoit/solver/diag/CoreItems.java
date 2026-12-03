@@ -1,10 +1,6 @@
 package eu.isygoit.solver.diag;
 
-import eu.isygoit.dto.response.CoreItem;
-import eu.isygoit.dto.response.DiagnosticIssue;
-import eu.isygoit.dto.response.EntityRef;
-import eu.isygoit.dto.response.Diagnostics;
-import eu.isygoit.dto.response.InfeasibilityCore;
+import eu.isygoit.dto.response.*;
 
 import java.util.*;
 

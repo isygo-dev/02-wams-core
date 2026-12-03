@@ -8,15 +8,25 @@ import eu.isygoit.dto.request.SolverOptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class CpSatParametersProfileTest {
 
     @BeforeAll
     static void loadNativeLibraries() {
         Loader.loadNativeLibraries();
+    }
+
+    private static SatParameters.Builder apply(SolverOptions.SolverProfile profile,
+                                               SolverOptions.FeasibilityMode feasibilityMode,
+                                               double gapTolerance) {
+        SolverOptions options = new SolverOptions(
+                SolverOptions.ENGINE_CP_SAT, 10, 1, 0L, false, null, false, null, gapTolerance,
+                null, null, null, true, false, feasibilityMode, 0, profile);
+        CpSolver solver = new CpSolver();
+        CpSatParameters.apply(solver, options, new CpSatProperties(), new PlanLimitsProperties(),
+                10_000L, false, gapTolerance, true);
+        return solver.getParameters();
     }
 
     @Test
@@ -45,17 +55,5 @@ class CpSatParametersProfileTest {
                 SolverOptions.FeasibilityMode.FORCE_OPTIMIZE,
                 0.05d);
         assertEquals(0.05d, overridden.getRelativeGapLimit());
-    }
-
-    private static SatParameters.Builder apply(SolverOptions.SolverProfile profile,
-                                               SolverOptions.FeasibilityMode feasibilityMode,
-                                               double gapTolerance) {
-        SolverOptions options = new SolverOptions(
-                SolverOptions.ENGINE_CP_SAT, 10, 1, 0L, false, null, false, null, gapTolerance,
-                null, null, null, true, false, feasibilityMode, 0, profile);
-        CpSolver solver = new CpSolver();
-        CpSatParameters.apply(solver, options, new CpSatProperties(), new PlanLimitsProperties(),
-                10_000L, false, gapTolerance, true);
-        return solver.getParameters();
     }
 }

@@ -12,7 +12,8 @@ repository already tracks dispatch claims and attempts, and `JobDispatchRecovery
 
 ## Decision
 
-Do not add an outbox. Submit dispatches only after the job transaction commits, performs one immediate retry after a dispatch failure
+Do not add an outbox. Submit dispatches only after the job transaction commits, performs one immediate retry after a
+dispatch failure
 (`app.plan.execution.submit-dispatch-retries`, default `1`), then releases its dispatch claim and lets the indexed
 recovery sweep retry the job. The sweep defaults to five seconds
 (`app.plan.execution.recovery-interval-ms`).

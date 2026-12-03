@@ -1,6 +1,5 @@
 package eu.isygoit.solver.cpsat;
 
-import eu.isygoit.solver.EnforcementSupport;
 import com.google.ortools.Loader;
 import com.google.ortools.sat.CpSolverStatus;
 import eu.isygoit.dto.request.Constraint;
@@ -10,11 +9,11 @@ import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.exception.InvalidRequestException;
 import eu.isygoit.exception.SolverUnavailableException;
+import eu.isygoit.service.impl.planning.StageTimer;
 import eu.isygoit.solver.*;
 import eu.isygoit.solver.cpsat.explain.CpSatExplainer;
 import eu.isygoit.solver.diag.CoreItems;
 import eu.isygoit.solver.registry.CpSatContributorRegistry;
-import eu.isygoit.service.impl.planning.StageTimer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;

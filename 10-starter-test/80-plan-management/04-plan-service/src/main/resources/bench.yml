@@ -27,7 +27,7 @@ bench:
       seed: 0
       profile: BALANCED
       feasibilityMode: FORCE_OPTIMIZE
-      skipInputs: ["-nc"]
+      skipInputs: [ "-nc" ]
       cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-w4
       engine: cp_sat
@@ -36,7 +36,7 @@ bench:
       seed: 0
       profile: BALANCED
       feasibilityMode: FORCE_OPTIMIZE
-      skipInputs: ["-nc"]
+      skipInputs: [ "-nc" ]
       cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-fast-feasible-w4
       engine: cp_sat
@@ -45,7 +45,7 @@ bench:
       seed: 0
       profile: FAST_FEASIBLE
       feasibilityMode: AUTO
-      onlyInputs: ["small.json", "medium.json", "large.json"]
+      onlyInputs: [ "small.json", "medium.json", "large.json" ]
       cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-optimal-quality-w4
       engine: cp_sat
@@ -54,7 +54,7 @@ bench:
       seed: 0
       profile: OPTIMAL_QUALITY
       feasibilityMode: AUTO
-      onlyInputs: ["small.json", "medium.json", "large.json"]
+      onlyInputs: [ "small.json", "medium.json", "large.json" ]
       cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-w8
       engine: cp_sat
@@ -63,14 +63,14 @@ bench:
       seed: 0
       profile: BALANCED
       feasibilityMode: FORCE_OPTIMIZE
-      skipInputs: ["-nc"]
+      skipInputs: [ "-nc" ]
       cpsatOverrides: { logSearchProgress: false }
     - name: timefold-w1
       engine: timefold
       workers: 1
       maxTimeSeconds: 30
       seed: 0
-      skipInputs: ["school-m.json", "school-l.json", "school-xl.json"]
+      skipInputs: [ "school-m.json", "school-l.json", "school-xl.json" ]
       cpsatOverrides: { logSearchProgress: false }
     # --- diagnostic sweep for the scaled schools that return UNKNOWN in 30 s: is it the time budget or the search? ---
     - name: cp-sat-fast-w8-90s
@@ -80,7 +80,7 @@ bench:
       seed: 0
       profile: FAST_FEASIBLE
       feasibilityMode: FORCE_FEASIBLE
-      onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
+      onlyInputs: [ "school-m.json", "school-l.json", "school-xl.json" ]
       cpsatOverrides: { logSearchProgress: false }
     - name: cp-sat-balanced-w8-90s-feasible
       engine: cp_sat
@@ -89,7 +89,7 @@ bench:
       seed: 0
       profile: BALANCED
       feasibilityMode: FORCE_FEASIBLE
-      onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
+      onlyInputs: [ "school-m.json", "school-l.json", "school-xl.json" ]
       cpsatOverrides: { logSearchProgress: false }
     # --- greedy hint, single worker: the only combination known to survive (OR-Tools 9.15 aborts the JVM with a hint on
     # several workers in some models). Compare with cp-sat-w1 rows of school-m/l/xl. ---
@@ -100,5 +100,5 @@ bench:
       seed: 0
       profile: BALANCED
       feasibilityMode: FORCE_FEASIBLE
-      onlyInputs: ["school-m.json", "school-l.json", "school-xl.json"]
+      onlyInputs: [ "school-m.json", "school-l.json", "school-xl.json" ]
       cpsatOverrides: { logSearchProgress: false }

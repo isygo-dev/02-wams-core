@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#1676f3">
-    <meta name="color-scheme" content="light dark">
-    <meta name="robots" content="noindex">
+    <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport">
+    <meta content="#1676f3" name="theme-color">
+    <meta content="light dark" name="color-scheme">
+    <meta content="noindex" name="robots">
     <title>You’re offline</title>
     <style>
         :root {
@@ -65,9 +65,14 @@
             color-scheme: dark;
         }
 
-        *, *::before, *::after { box-sizing: border-box; }
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
 
-        html { height: 100%; -webkit-text-size-adjust: 100%; }
+        html {
+            height: 100%;
+            -webkit-text-size-adjust: 100%;
+        }
 
         body {
             display: flex;
@@ -102,7 +107,10 @@
             background: var(--brand);
         }
 
-        .brand-name { font-weight: 650; letter-spacing: -0.01em; }
+        .brand-name {
+            font-weight: 650;
+            letter-spacing: -0.01em;
+        }
 
         .brand-tag {
             padding: 2px 8px;
@@ -137,12 +145,36 @@
             color: var(--brand);
         }
 
-        .illustration .ring { fill: var(--brand-soft); }
-        .illustration .arc { fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; }
-        .illustration .arc-faded { opacity: 0.28; }
-        .illustration .dot { fill: currentColor; }
-        .illustration .slash { stroke: var(--warn); stroke-width: 6; stroke-linecap: round; }
-        .illustration .slash-bg { stroke: var(--brand-soft); stroke-width: 14; stroke-linecap: round; }
+        .illustration .ring {
+            fill: var(--brand-soft);
+        }
+
+        .illustration .arc {
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 6;
+            stroke-linecap: round;
+        }
+
+        .illustration .arc-faded {
+            opacity: 0.28;
+        }
+
+        .illustration .dot {
+            fill: currentColor;
+        }
+
+        .illustration .slash {
+            stroke: var(--warn);
+            stroke-width: 6;
+            stroke-linecap: round;
+        }
+
+        .illustration .slash-bg {
+            stroke: var(--brand-soft);
+            stroke-width: 14;
+            stroke-linecap: round;
+        }
 
         .status {
             display: inline-flex;
@@ -166,8 +198,14 @@
             animation: pulse 2s ease-in-out infinite;
         }
 
-        .status[data-state="online"] { color: var(--ok); background: var(--ok-bg); }
-        .status[data-state="online"]::before { animation: none; }
+        .status[data-state="online"] {
+            color: var(--ok);
+            background: var(--ok-bg);
+        }
+
+        .status[data-state="online"]::before {
+            animation: none;
+        }
 
         h1 {
             margin: 0 0 8px;
@@ -200,17 +238,37 @@
             transition: background-color 0.15s, transform 0.1s;
         }
 
-        :root[data-theme="dark"] .btn { color: #0d1424; }
-        @media (prefers-color-scheme: dark) {
-            :root:not([data-theme="light"]) .btn { color: #0d1424; }
+        :root[data-theme="dark"] .btn {
+            color: #0d1424;
         }
 
-        .btn:hover { background: var(--brand-strong); }
-        .btn:active { transform: scale(0.98); }
-        .btn[aria-busy="true"] { cursor: progress; opacity: 0.85; }
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) .btn {
+                color: #0d1424;
+            }
+        }
 
-        .btn svg { width: 18px; height: 18px; }
-        .btn[aria-busy="true"] svg { animation: spin 0.9s linear infinite; }
+        .btn:hover {
+            background: var(--brand-strong);
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn[aria-busy="true"] {
+            cursor: progress;
+            opacity: 0.85;
+        }
+
+        .btn svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        .btn[aria-busy="true"] svg {
+            animation: spin 0.9s linear infinite;
+        }
 
         :focus-visible {
             outline: 3px solid var(--brand);
@@ -277,64 +335,96 @@
             border: 0;
         }
 
-        @keyframes pulse { 50% { opacity: 0.35; } }
-        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse {
+            50% {
+                opacity: 0.35;
+            }
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
 
         @media (max-width: 380px) {
-            .btn { width: 100%; }
-            .brand-tag { display: none; }
+            .btn {
+                width: 100%;
+            }
+
+            .brand-tag {
+                display: none;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { animation: none !important; transition: none !important; }
+            *, *::before, *::after {
+                animation: none !important;
+                transition: none !important;
+            }
         }
     </style>
 </head>
 <body>
 <header class="header">
-    <span class="logo" aria-hidden="true">E</span>
+    <span aria-hidden="true" class="logo">E</span>
     <span class="brand-name">IsyGo</span>
     <span class="brand-tag">IsyGo</span>
 </header>
 
 <main class="stage">
-    <section class="card" aria-labelledby="title">
-        <svg class="illustration" viewBox="0 0 132 132" role="img" aria-label="Wi‑Fi signal crossed out">
+    <section aria-labelledby="title" class="card">
+        <svg aria-label="Wi‑Fi signal crossed out" class="illustration" role="img" viewBox="0 0 132 132">
             <circle class="ring" cx="66" cy="66" r="64"/>
             <path class="arc arc-faded" d="M26 54a56 56 0 0 1 80 0"/>
             <path class="arc arc-faded" d="M40 69a36 36 0 0 1 52 0"/>
             <path class="arc" d="M53 83a17 17 0 0 1 26 0"/>
             <circle class="dot" cx="66" cy="97" r="5"/>
-            <line class="slash-bg" x1="34" y1="34" x2="98" y2="104"/>
-            <line class="slash" x1="34" y1="34" x2="98" y2="104"/>
+            <line class="slash-bg" x1="34" x2="98" y1="34" y2="104"/>
+            <line class="slash" x1="34" x2="98" y1="34" y2="104"/>
         </svg>
 
-        <p id="status" class="status" data-state="offline" role="status" aria-live="polite">Offline</p>
+        <p aria-live="polite" class="status" data-state="offline" id="status" role="status">Offline</p>
 
         <h1 id="title">You’re offline</h1>
-        <p class="lead">We need a connection to load your content. Check your network and try again. We’ll reconnect automatically.</p>
+        <p class="lead">We need a connection to load your content. Check your network and try again. We’ll reconnect
+            automatically.</p>
 
-        <button id="retry" class="btn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button class="btn" id="retry" type="button">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                 stroke-width="2.2" viewBox="0 0 24 24">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
                 <path d="M21 4v5h-5"/>
             </svg>
             <span id="retry-label">Try again</span>
         </button>
-        <p id="checked" class="checked" aria-live="polite"></p>
+        <p aria-live="polite" class="checked" id="checked"></p>
 
         <h2 class="tips-title">Quick checks</h2>
         <ul class="tips">
             <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+                <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                     stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+                </svg>
                 <span>Turn off airplane mode if it’s on.</span>
             </li>
             <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                     stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                    <line x1="12" x2="12.01" y1="20" y2="20"/>
+                </svg>
                 <span>Reconnect to Wi‑Fi or switch to mobile data.</span>
             </li>
             <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                     stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+                    <line x1="12" x2="12" y1="2" y2="12"/>
+                </svg>
                 <span>Restart your router if other devices are offline too.</span>
             </li>
         </ul>
@@ -354,7 +444,7 @@
 
         function time() {
             try {
-                return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                return new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
             } catch (e) {
                 return '';
             }
@@ -366,7 +456,9 @@
             titleEl.textContent = 'You’re back online';
             retryLabel.textContent = 'Reconnecting…';
             retryBtn.setAttribute('aria-busy', 'true');
-            setTimeout(function () { window.location.reload(); }, 600);
+            setTimeout(function () {
+                window.location.reload();
+            }, 600);
         }
 
         // Real connectivity check: navigator.onLine only says a network exists, not that the server is reachable.
@@ -377,7 +469,9 @@
             retryLabel.textContent = 'Checking…';
 
             var controller = 'AbortController' in window ? new AbortController() : null;
-            var timer = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
+            var timer = controller ? setTimeout(function () {
+                controller.abort();
+            }, 6000) : null;
 
             fetch(window.location.pathname + '?ping=' + Date.now(), {
                 method: 'HEAD',

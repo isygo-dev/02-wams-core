@@ -5,14 +5,14 @@ import java.util.List;
 /**
  * A non-fatal observation of the solve pipeline (rounded calendars, clipped values, ignored hints...).
  *
- * @param code     stable code, for example CALENDAR_ROUNDED
- * @param severity INFO | WARNING
- * @param path     location in the request, may be null
- * @param message  human readable detail
+ * @param code       stable code, for example CALENDAR_ROUNDED
+ * @param severity   INFO | WARNING
+ * @param path       location in the request, may be null
+ * @param message    human readable detail
  * @param messageKey stable localization key
- * @param args     values for the message placeholders
- * @param hintKey  localization key for corrective guidance
- * @param related  request entities related to this issue
+ * @param args       values for the message placeholders
+ * @param hintKey    localization key for corrective guidance
+ * @param related    request entities related to this issue
  */
 public record DiagnosticIssue(
         String code,

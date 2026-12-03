@@ -26,7 +26,7 @@ public final class GridPager<T> {
     public GridPager(Grid<T> grid, int pageSize) {
         this.grid = grid;
         this.pageSize = Math.max(1, pageSize);
-    }    private final PagerBar pager = new PagerBar(this::goToPage);
+    }
 
     /**
      * Replaces the items; the current page is kept when it still exists.
@@ -35,7 +35,7 @@ public final class GridPager<T> {
         items = newItems == null ? List.of() : new java.util.ArrayList<T>(newItems);
         page = Math.min(page, Math.max(0, (items.size() - 1) / pageSize));
         draw();
-    }
+    }    private final PagerBar pager = new PagerBar(this::goToPage);
 
     private void goToPage(int target) {
         page = target;

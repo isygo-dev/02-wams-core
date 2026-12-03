@@ -20,6 +20,20 @@ import static org.mockito.Mockito.when;
 
 class PlanScenarioServiceTest {
 
+    private static PlanningRequest request(String clientRef, Map<String, Object> attributes) {
+        Task task = new Task("task-1", null, null, 1, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, attributes);
+        return new PlanningRequest(new PlanningMeta(clientRef, "2.0", "test", "en", "UTC"),
+                null, null, null, null, null, null, java.util.List.of(task), null, null, null, null);
+    }
+
+    private static Map<String, Object> attributes(String firstKey, String secondKey) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put(firstKey, "value");
+        attributes.put(secondKey, "value");
+        return attributes;
+    }
+
     @Test
     void baseRequestHashDoesNotDependOnMapInsertionOrder() {
         PlanScenarioRepository repository = mock(PlanScenarioRepository.class);
@@ -33,19 +47,5 @@ class PlanScenarioServiceTest {
                 new PlanScenarioCreateRequest("Scenario", null, request("ref-b", attributes("beta", "alpha"))));
 
         assertEquals(first.baseRequestHash(), second.baseRequestHash());
-    }
-
-    private static PlanningRequest request(String clientRef, Map<String, Object> attributes) {
-        Task task = new Task("task-1", null, null, 1, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, attributes);
-        return new PlanningRequest(new PlanningMeta(clientRef, "2.0", "test", "en", "UTC"),
-                null, null, null, null, null, null, java.util.List.of(task), null, null, null, null);
-    }
-
-    private static Map<String, Object> attributes(String firstKey, String secondKey) {
-        Map<String, Object> attributes = new LinkedHashMap<>();
-        attributes.put(firstKey, "value");
-        attributes.put(secondKey, "value");
-        return attributes;
     }
 }

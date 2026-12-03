@@ -8,22 +8,13 @@ import eu.isygoit.annotation.InjectRepository;
 import eu.isygoit.com.rest.service.tenancy.CodeAssignableTenantService;
 import eu.isygoit.config.PlanLimitsProperties;
 import eu.isygoit.constants.TenantConstants;
-import eu.isygoit.dto.data.LogEntry;
-import eu.isygoit.dto.data.PlanJobDto;
-import eu.isygoit.dto.data.PlanJobMinDto;
-import eu.isygoit.dto.data.PlanJobStatusDto;
-import eu.isygoit.dto.data.PlanJobSummaryDto;
-import eu.isygoit.dto.request.InitialAssignment;
-import eu.isygoit.dto.request.InitialSolution;
-import eu.isygoit.dto.request.PlanningMeta;
-import eu.isygoit.dto.request.PlanningRequest;
-import eu.isygoit.dto.request.SolveAgainRequest;
-import eu.isygoit.dto.request.SolverOptions;
+import eu.isygoit.dto.data.*;
+import eu.isygoit.dto.request.*;
 import eu.isygoit.dto.response.*;
+import eu.isygoit.enums.ErrorCodes;
 import eu.isygoit.enums.IEnumJobStatusCode;
 import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.enums.IEnumSolverStatus;
-import eu.isygoit.enums.ErrorCodes;
 import eu.isygoit.exception.*;
 import eu.isygoit.model.AppNextCode;
 import eu.isygoit.model.PlanJob;
@@ -31,8 +22,8 @@ import eu.isygoit.model.PlanScenario;
 import eu.isygoit.model.schema.SchemaColumnConstantName;
 import eu.isygoit.model.schema.SchemaConstantSize;
 import eu.isygoit.remote.kms.KmsIncrementalKeyService;
-import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobPayloadRepository;
+import eu.isygoit.repository.PlanJobRepository;
 import eu.isygoit.repository.PlanJobStatusCount;
 import eu.isygoit.repository.PlanJobStatusView;
 import eu.isygoit.service.IPlanJobService;
@@ -40,12 +31,8 @@ import eu.isygoit.service.IPlanLogService;
 import eu.isygoit.service.impl.planning.PlanningRequestValidator;
 import eu.isygoit.service.impl.planning.PlanningService;
 import eu.isygoit.service.impl.planning.ValidationRemediation;
-import eu.isygoit.solver.EngineCapabilities;
-import eu.isygoit.solver.EngineSelector;
-import eu.isygoit.solver.SolverEngine;
-import eu.isygoit.solver.SolverRegistry;
+import eu.isygoit.solver.*;
 import eu.isygoit.solver.cpsat.CpSatSolverEngine;
-import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
 import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.spi.ConstraintFamily;
@@ -380,6 +367,79 @@ public class PlanJobService
         return value == null || value.isBlank() ? null : value;
     }
 
+    private static PlanningRequest withSolveAgainOptions(
+            PlanningRequest source, Integer maxTimeSeconds, List<InitialAssignment> assignments, String clientRef) {
+        PlanningMeta meta = source.meta();
+        if (meta == null) {
+            throw new InvalidRequestException("INVALID_STORED_REQUEST",
+                    "The stored planning request has no metadata");
+        }
+        String nextClientRef = blankToNull(clientRef);
+        if (nextClientRef == null) {
+            nextClientRef = "solve-again-" + UUID.randomUUID();
+        }
+        PlanningMeta nextMeta = new PlanningMeta(nextClientRef, meta.version(),
+                meta.domainName(), meta.locale(), meta.timezone());
+        SolverOptions options = source.solverOptions();
+        if (maxTimeSeconds != null) {
+            options = options.withMaxTimeSeconds(maxTimeSeconds);
+        }
+        return new PlanningRequest(nextMeta, source.domain(), source.horizon(), source.slots(), source.calendars(),
+                source.setupMatrices(), source.resources(), source.tasks(), source.constraints(), source.objectives(),
+                options, new InitialSolution(assignments));
+    }
+
+    private static Map<String, Assignment> assignmentByTask(List<Assignment> assignments) {
+        Map<String, Assignment> byTask = new TreeMap<>();
+        for (Assignment assignment : assignments) {
+            if (byTask.putIfAbsent(assignment.taskId(), assignment) != null) {
+                throw new IllegalStateException("Result contains duplicate assignment for task " + assignment.taskId());
+            }
+        }
+        return byTask;
+    }
+
+    private static boolean sameAssignment(Assignment left, Assignment right) {
+        if (left.startTick() != right.startTick()) {
+            return false;
+        }
+        List<String> leftResources = left.resources().stream().map(ResourceAssignment::resourceId).sorted().toList();
+        List<String> rightResources = right.resources().stream().map(ResourceAssignment::resourceId).sorted().toList();
+        return leftResources.equals(rightResources);
+    }
+
+    private static List<ScenarioComparison.TierDelta> tierDeltas(SolveResult left, SolveResult right) {
+        Map<Integer, Long> leftValues = tierValues(left);
+        Map<Integer, Long> rightValues = tierValues(right);
+        Set<Integer> tiers = new TreeSet<>(leftValues.keySet());
+        tiers.addAll(rightValues.keySet());
+        List<ScenarioComparison.TierDelta> deltas = new ArrayList<>(tiers.size());
+        for (int tier : tiers) {
+            Long leftValue = leftValues.get(tier);
+            Long rightValue = rightValues.get(tier);
+            Long delta = leftValue == null || rightValue == null ? null : Math.subtractExact(rightValue, leftValue);
+            deltas.add(new ScenarioComparison.TierDelta(tier, leftValue, rightValue, delta));
+        }
+        return deltas;
+    }
+
+    private static Map<Integer, Long> tierValues(SolveResult result) {
+        if (result.metrics() == null || result.metrics().tiers() == null) {
+            return Map.of();
+        }
+        Map<Integer, Long> values = new TreeMap<>();
+        for (TierValue tier : result.metrics().tiers()) {
+            values.put(tier.tier(), tier.value());
+        }
+        return values;
+    }
+
+    private static int maxTimeSeconds(PlanningRequest request) {
+        return request.solverOptions() == null
+                ? SolverOptions.DEFAULT_MAX_TIME_SECONDS
+                : request.solverOptions().maxTimeSeconds();
+    }
+
     /**
      * Not transactional on purpose: the job must be committed before it is handed to the queue / executor, otherwise
      * a worker could look for a job it cannot see yet.
@@ -442,6 +502,8 @@ public class PlanJobService
         return submitInternal(tenant, request, sourceJob.getScenarioId(), profile);
     }
 
+    // ------------------------------------------------------------------------------------------ management
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PlanJob submitForScenario(String tenant, PlanningRequest submitted, PlanScenario scenario) {
         TenantScope.requireTenant(tenant);
@@ -498,28 +560,6 @@ public class PlanJobService
         return job;
     }
 
-    private static PlanningRequest withSolveAgainOptions(
-            PlanningRequest source, Integer maxTimeSeconds, List<InitialAssignment> assignments, String clientRef) {
-        PlanningMeta meta = source.meta();
-        if (meta == null) {
-            throw new InvalidRequestException("INVALID_STORED_REQUEST",
-                    "The stored planning request has no metadata");
-        }
-        String nextClientRef = blankToNull(clientRef);
-        if (nextClientRef == null) {
-            nextClientRef = "solve-again-" + UUID.randomUUID();
-        }
-        PlanningMeta nextMeta = new PlanningMeta(nextClientRef, meta.version(),
-                meta.domainName(), meta.locale(), meta.timezone());
-        SolverOptions options = source.solverOptions();
-        if (maxTimeSeconds != null) {
-            options = options.withMaxTimeSeconds(maxTimeSeconds);
-        }
-        return new PlanningRequest(nextMeta, source.domain(), source.horizon(), source.slots(), source.calendars(),
-                source.setupMatrices(), source.resources(), source.tasks(), source.constraints(), source.objectives(),
-                options, new InitialSolution(assignments));
-    }
-
     private void dispatchAfterCommit(PlanJob job) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             dispatch(job);
@@ -571,8 +611,6 @@ public class PlanJobService
             log.error("Could not release the dispatch claim of planning job {}", jobId, exception);
         }
     }
-
-    // ------------------------------------------------------------------------------------------ management
 
     @Override
     @Transactional(readOnly = true)
@@ -670,51 +708,6 @@ public class PlanJobService
                 tierDeltas(leftResult, rightResult),
                 right.unassignedTasks().size() - left.unassignedTasks().size(),
                 rightViolations - leftViolations);
-    }
-
-    private static Map<String, Assignment> assignmentByTask(List<Assignment> assignments) {
-        Map<String, Assignment> byTask = new TreeMap<>();
-        for (Assignment assignment : assignments) {
-            if (byTask.putIfAbsent(assignment.taskId(), assignment) != null) {
-                throw new IllegalStateException("Result contains duplicate assignment for task " + assignment.taskId());
-            }
-        }
-        return byTask;
-    }
-
-    private static boolean sameAssignment(Assignment left, Assignment right) {
-        if (left.startTick() != right.startTick()) {
-            return false;
-        }
-        List<String> leftResources = left.resources().stream().map(ResourceAssignment::resourceId).sorted().toList();
-        List<String> rightResources = right.resources().stream().map(ResourceAssignment::resourceId).sorted().toList();
-        return leftResources.equals(rightResources);
-    }
-
-    private static List<ScenarioComparison.TierDelta> tierDeltas(SolveResult left, SolveResult right) {
-        Map<Integer, Long> leftValues = tierValues(left);
-        Map<Integer, Long> rightValues = tierValues(right);
-        Set<Integer> tiers = new TreeSet<>(leftValues.keySet());
-        tiers.addAll(rightValues.keySet());
-        List<ScenarioComparison.TierDelta> deltas = new ArrayList<>(tiers.size());
-        for (int tier : tiers) {
-            Long leftValue = leftValues.get(tier);
-            Long rightValue = rightValues.get(tier);
-            Long delta = leftValue == null || rightValue == null ? null : Math.subtractExact(rightValue, leftValue);
-            deltas.add(new ScenarioComparison.TierDelta(tier, leftValue, rightValue, delta));
-        }
-        return deltas;
-    }
-
-    private static Map<Integer, Long> tierValues(SolveResult result) {
-        if (result.metrics() == null || result.metrics().tiers() == null) {
-            return Map.of();
-        }
-        Map<Integer, Long> values = new TreeMap<>();
-        for (TierValue tier : result.metrics().tiers()) {
-            values.put(tier.tier(), tier.value());
-        }
-        return values;
     }
 
     @Transactional(readOnly = true)
@@ -837,6 +830,8 @@ public class PlanJobService
         return getOwned(tenant, id);
     }
 
+    // ------------------------------------------------------------------------------------------ validation
+
     @Override
     public void stop(String tenant, Long id) {
         PlanJob job = getOwned(tenant, id);
@@ -844,8 +839,6 @@ public class PlanJobService
             throw new ConflictException("Only a running job can be stopped (status: " + job.getStatus() + ")");
         }
     }
-
-    // ------------------------------------------------------------------------------------------ validation
 
     @Override
     public void cancel(String tenant, Long id) {
@@ -882,6 +875,8 @@ public class PlanJobService
         }
     }
 
+    // ------------------------------------------------------------------------------------------ capabilities
+
     /**
      * The stack batch delete hands over entities that carry only the id: every job is re-loaded by id and tenant
      * (a foreign or missing job is a not-found) and goes through the terminal-status rule of {@link #delete}.
@@ -891,8 +886,6 @@ public class PlanJobService
         validateListNotEmpty(objects);
         objects.forEach(object -> delete(tenant, object.getId()));
     }
-
-    // ------------------------------------------------------------------------------------------ capabilities
 
     /**
      * Jobs are created by {@link #submit} only.
@@ -930,6 +923,8 @@ public class PlanJobService
                     null, languageOf(request));
         }
     }
+
+    // ------------------------------------------------------------------------------------------ dashboard
 
     /**
      * The per-engine capability matrix, built from the engines' {@link EngineCapabilities} and the family registries
@@ -1025,8 +1020,6 @@ public class PlanJobService
                 .build();
     }
 
-    // ------------------------------------------------------------------------------------------ dashboard
-
     private EngineCapabilities capabilitiesOf(SolverEngine engine, String id) {
         try {
             return engine.capabilities();
@@ -1049,6 +1042,8 @@ public class PlanJobService
                 .maxRequestBytes(limits.getMaxRequestBytes())
                 .build();
     }
+
+    // ------------------------------------------------------------------------------------------ helpers
 
     @Override
     @Transactional(readOnly = true)
@@ -1091,8 +1086,6 @@ public class PlanJobService
                 recent);
     }
 
-    // ------------------------------------------------------------------------------------------ helpers
-
     private String writeJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
@@ -1100,12 +1093,6 @@ public class PlanJobService
             throw new InvalidRequestException(
                     "REQUEST_NOT_SERIALIZABLE", "The value could not be serialized", exception);
         }
-    }
-
-    private static int maxTimeSeconds(PlanningRequest request) {
-        return request.solverOptions() == null
-                ? SolverOptions.DEFAULT_MAX_TIME_SECONDS
-                : request.solverOptions().maxTimeSeconds();
     }
 
     private <V> V readValue(String json, Class<V> type, String what) {

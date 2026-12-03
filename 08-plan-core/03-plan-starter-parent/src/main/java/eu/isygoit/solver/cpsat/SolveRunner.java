@@ -6,10 +6,10 @@ import com.google.ortools.sat.CpSolverStatus;
 import com.google.ortools.sat.LinearExpr;
 import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.dto.response.TierValue;
+import eu.isygoit.service.impl.planning.StageTimer;
 import eu.isygoit.solver.SolveContext;
 import eu.isygoit.solver.SolveProgress;
 import eu.isygoit.solver.SolverCancellationToken;
-import eu.isygoit.service.impl.planning.StageTimer;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -440,6 +440,14 @@ public final class SolveRunner {
         private Long variables;
         private Long constraints;
 
+        private static Long parseCount(String count) {
+            try {
+                return Long.parseLong(count.replace(",", ""));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+
         synchronized void accept(String line) {
             if (line == null) {
                 return;
@@ -484,14 +492,6 @@ public final class SolveRunner {
             Long presolveMillis = presolveStart == null || searchStart == null || searchStart < presolveStart
                     ? null : Math.round((searchStart - presolveStart) * 1000.0d);
             return new LogSummary(presolveMillis, variables, constraints);
-        }
-
-        private static Long parseCount(String count) {
-            try {
-                return Long.parseLong(count.replace(",", ""));
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
         }
     }
 }

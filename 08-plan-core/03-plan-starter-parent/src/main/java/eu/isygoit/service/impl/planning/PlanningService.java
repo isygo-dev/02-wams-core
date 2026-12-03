@@ -195,12 +195,28 @@ public class PlanningService {
         all.error(LimitExceededException.CODE, "", e.getMessage(), args);
     }
 
+    private static PlanningProblem withEngineAndWorkers(PlanningProblem problem, String engine, int workers) {
+        SolverOptions options = problem.options();
+        SolverOptions adjusted = new SolverOptions(engine, options.maxTimeSeconds(), workers, options.seed(),
+                options.logSearch(), options.relaxationLevels(), options.deterministic(), options.objectiveScale(),
+                options.gapTolerance(), options.lexicographicMode(), options.explainInfeasibility(),
+                options.explainTimeSeconds(), options.keepIncumbentOnStop(), options.fallbackToTimefold(),
+                options.feasibilityMode(), options.maxConflicts(), options.profile());
+        return new PlanningProblem(problem.jobId(), problem.domainName(), problem.timezone(), problem.horizon(),
+                problem.slots(), problem.calendars(), problem.setupMatrices(), problem.resources(), problem.tasks(),
+                problem.constraints(), problem.objectives(), adjusted, problem.initialSolution());
+    }
+
     /**
      * Solves a request that is not bound to a persisted job.
      */
     public SolveResult solve(PlanningRequest request) {
         return solve(request, new SolverCancellationToken());
     }
+
+    // ==================================================================================================
+    // compile / normalize
+    // ==================================================================================================
 
     /**
      * Validates, normalizes and solves a request. A global fair semaphore bounds the number of concurrent solves.
@@ -210,10 +226,6 @@ public class PlanningService {
     public SolveResult solve(PlanningRequest request, SolverCancellationToken cancellationToken) {
         return solve(null, request, cancellationToken);
     }
-
-    // ==================================================================================================
-    // compile / normalize
-    // ==================================================================================================
 
     /**
      * Validates, normalizes and solves the request of a persisted job (no progress listener).
@@ -443,6 +455,10 @@ public class PlanningService {
         return new Prepared(problem, verified);
     }
 
+    // ==================================================================================================
+    // validate (POST /validate)
+    // ==================================================================================================
+
     /**
      * Maps the first error to the Phase 1 exception types, otherwise raises {@link RequestValidationException}.
      */
@@ -471,10 +487,6 @@ public class PlanningService {
         throw new RequestValidationException(result);
     }
 
-    // ==================================================================================================
-    // validate (POST /validate)
-    // ==================================================================================================
-
     private PlanningProblem adjust(PlanningProblem problem, String engineOverride) {
         SolverOptions options = problem.options();
         String engine = engineOverride == null || engineOverride.isBlank()
@@ -489,18 +501,6 @@ public class PlanningService {
             return problem;
         }
         return withEngineAndWorkers(problem, engine, workers);
-    }
-
-    private static PlanningProblem withEngineAndWorkers(PlanningProblem problem, String engine, int workers) {
-        SolverOptions options = problem.options();
-        SolverOptions adjusted = new SolverOptions(engine, options.maxTimeSeconds(), workers, options.seed(),
-                options.logSearch(), options.relaxationLevels(), options.deterministic(), options.objectiveScale(),
-                options.gapTolerance(), options.lexicographicMode(), options.explainInfeasibility(),
-                options.explainTimeSeconds(), options.keepIncumbentOnStop(), options.fallbackToTimefold(),
-                options.feasibilityMode(), options.maxConflicts(), options.profile());
-        return new PlanningProblem(problem.jobId(), problem.domainName(), problem.timezone(), problem.horizon(),
-                problem.slots(), problem.calendars(), problem.setupMatrices(), problem.resources(), problem.tasks(),
-                problem.constraints(), problem.objectives(), adjusted, problem.initialSolution());
     }
 
     /**

@@ -7,11 +7,7 @@ import eu.isygoit.dto.data.PlanJobStatusDto;
 import eu.isygoit.dto.data.PlanJobSummaryDto;
 import eu.isygoit.dto.request.PlanningRequest;
 import eu.isygoit.dto.request.SolveAgainRequest;
-import eu.isygoit.dto.response.CapabilitiesDto;
-import eu.isygoit.dto.response.JobDashboardSummary;
-import eu.isygoit.dto.response.SolveResult;
-import eu.isygoit.dto.response.ScenarioComparison;
-import eu.isygoit.dto.response.ValidationReportDto;
+import eu.isygoit.dto.response.*;
 import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.model.PlanJob;
 

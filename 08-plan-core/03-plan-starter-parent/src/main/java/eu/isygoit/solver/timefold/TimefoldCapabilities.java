@@ -1,9 +1,9 @@
 package eu.isygoit.solver.timefold;
 
 import eu.isygoit.enums.IEnumEnforcement;
+import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.EngineCapabilities;
 import eu.isygoit.solver.EngineCapabilities.Feature;
-import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
 import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.registry.TimefoldContributorRegistry;

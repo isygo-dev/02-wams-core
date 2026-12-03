@@ -1,7 +1,7 @@
 package eu.isygoit.solver.cpsat;
 
-import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.CompiledConstraint;
+import eu.isygoit.solver.EnforcementSupport;
 
 /**
  * CP-SAT formulation of one constraint family (design 5.5).

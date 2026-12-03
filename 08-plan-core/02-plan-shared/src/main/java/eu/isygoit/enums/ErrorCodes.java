@@ -57,10 +57,6 @@ public enum ErrorCodes {
     PREDECESSOR_NOT_SELECTED,
     NOT_SELECTED;
 
-    public String code() {
-        return name();
-    }
-
     public static Optional<ErrorCodes> find(String code) {
         if (code == null || code.isBlank()) {
             return Optional.empty();
@@ -68,5 +64,9 @@ public enum ErrorCodes {
         return Arrays.stream(values())
                 .filter(value -> value.name().equals(code.trim()))
                 .findFirst();
+    }
+
+    public String code() {
+        return name();
     }
 }

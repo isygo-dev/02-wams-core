@@ -89,8 +89,7 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
     private final AtomicBoolean requestLoading = new AtomicBoolean();
     private final AtomicBoolean summaryLoading = new AtomicBoolean();
     private final AtomicBoolean resultLoading = new AtomicBoolean();
-    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::refreshStatus);
-    private Long jobId;
+    private Long jobId;    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::refreshStatus);
     private PlanJobMinDto current;
     private PlanJobStatusDto currentStatus;
     private boolean requestLoaded;
@@ -98,7 +97,6 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
     private boolean resultLoaded;
     private Registration pollRegistration;
     private UI pollUi;
-
     @Autowired
     public PlanJobView(PlanFeignService service, ObjectMapper objectMapper) {
         this.service = service;
@@ -519,15 +517,15 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
         }
     }
 
-    // ══════════════════════════════════════════════════════════════
-    //  Actions (same gating as the cards)
-    // ══════════════════════════════════════════════════════════════
-
     @Override
     protected void onDetach(DetachEvent detachEvent) {
         stopPolling();
         super.onDetach(detachEvent);
     }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Actions (same gating as the cards)
+    // ══════════════════════════════════════════════════════════════
 
     private void startPolling() {
         if (pollRegistration != null) {
@@ -557,5 +555,7 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
             pollUi = null;
         }
     }
+
+
 
 }

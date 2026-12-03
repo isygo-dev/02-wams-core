@@ -75,8 +75,8 @@ public class CmsCalendarView extends ManagementVerticalView implements AfterNavi
     private final Span eventCount = new Span();
     private final ProgressBar loadingBar = new ProgressBar();
     private final Tabs viewTabs = new Tabs();
-    private final Div viewContainer = new Div();    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::refresh);
-    private final MonthlyCalendarView monthlyView;
+    private final Div viewContainer = new Div();
+    private final MonthlyCalendarView monthlyView;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::refresh);
     private final WeeklyCalendarView weeklyView;
     private final DailyCalendarView dailyView;
     private LocalDate currentDate = LocalDate.now();
@@ -87,6 +87,7 @@ public class CmsCalendarView extends ManagementVerticalView implements AfterNavi
         feedback.addClassName("calendar-feedback");
         eventCount.addClassName("calendar-count");
     }
+
     @Autowired
     public CmsCalendarView(VCalendarService calendarService, VCalendarEventService eventService) {
         this.calendarService = calendarService;

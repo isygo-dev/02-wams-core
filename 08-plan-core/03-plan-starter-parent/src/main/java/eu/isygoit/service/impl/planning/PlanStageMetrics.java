@@ -31,6 +31,21 @@ public class PlanStageMetrics {
         this.registry = () -> meterRegistry;
     }
 
+    private static void recordStage(MeterRegistry registry, String stage, String engine, long durationMillis) {
+        Timer.builder("plan.stage.duration")
+                .tag("stage", stage)
+                .tag("engine", engine)
+                .register(registry)
+                .record(durationMillis, TimeUnit.MILLISECONDS);
+    }
+
+    private static void recordSize(MeterRegistry registry, String kind, long value) {
+        DistributionSummary.builder("plan.model.size")
+                .tag("kind", kind)
+                .register(registry)
+                .record(value);
+    }
+
     public void record(Metrics metrics, String engine) {
         if (metrics == null) {
             return;
@@ -75,20 +90,5 @@ public class PlanStageMetrics {
         } catch (RuntimeException exception) {
             log.warn("Could not publish planning stage metric '{}'", stage, exception);
         }
-    }
-
-    private static void recordStage(MeterRegistry registry, String stage, String engine, long durationMillis) {
-        Timer.builder("plan.stage.duration")
-                .tag("stage", stage)
-                .tag("engine", engine)
-                .register(registry)
-                .record(durationMillis, TimeUnit.MILLISECONDS);
-    }
-
-    private static void recordSize(MeterRegistry registry, String kind, long value) {
-        DistributionSummary.builder("plan.model.size")
-                .tag("kind", kind)
-                .register(registry)
-                .record(value);
     }
 }

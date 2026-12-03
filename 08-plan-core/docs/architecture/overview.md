@@ -5,7 +5,8 @@ request schema is identified by `PlanningMeta.version`; the current value is `2.
 contract version in `SolveResult.schemaVersion`.
 
 Additive optional fields may be introduced without changing the schema version when old clients can safely ignore them.
-Changes that alter field meaning, requiredness, units, enum semantics, or result interpretation require a new version and
+Changes that alter field meaning, requiredness, units, enum semantics, or result interpretation require a new version
+and
 an explicit compatibility or migration path. New readers may accept documented older versions; they must not silently
 reinterpret an unsupported request version. A missing `schemaVersion` in a previously persisted result is treated as
 the current response contract when deserialized, preserving readability of results written before the field was added.

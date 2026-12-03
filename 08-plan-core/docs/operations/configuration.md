@@ -54,10 +54,10 @@ Plan Kafka producers use `acks=all`, idempotence, and at most five in-flight req
 setting applies to CP-SAT and is ignored by Timefold. Per-request `feasibilityMode` and a positive `gapTolerance`
 override the corresponding profile behavior.
 
-| Profile | Behavior |
-|---|---|
-| `FAST_FEASIBLE` | Stops at the first feasible solution in `AUTO` mode; uses probing level 1, symmetry level 1, and linearization level 0. `FORCE_OPTIMIZE` can override first-solution stopping. |
-| `BALANCED` | Uses deployment `stop-after-first-solution` and `default-relative-gap` settings. |
+| Profile           | Behavior                                                                                                                                                                                                               |
+|-------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `FAST_FEASIBLE`   | Stops at the first feasible solution in `AUTO` mode; uses probing level 1, symmetry level 1, and linearization level 0. `FORCE_OPTIMIZE` can override first-solution stopping.                                         |
+| `BALANCED`        | Uses deployment `stop-after-first-solution` and `default-relative-gap` settings.                                                                                                                                       |
 | `OPTIMAL_QUALITY` | Continues optimizing when an objective exists, sets zero relative gap unless a positive request gap is supplied, uses linearization level 2, and disables LNS-only search. `FORCE_FEASIBLE` can override optimization. |
 
 All profiles remain bounded by the request's `maxTimeSeconds`, effective worker cap, and service limits. They are

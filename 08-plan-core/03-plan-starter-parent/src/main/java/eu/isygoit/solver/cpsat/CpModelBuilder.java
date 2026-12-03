@@ -1,6 +1,5 @@
 package eu.isygoit.solver.cpsat;
 
-import eu.isygoit.solver.EnforcementSupport;
 import com.google.ortools.sat.*;
 import com.google.ortools.util.Domain;
 import eu.isygoit.dto.request.InitialAssignment;
@@ -9,10 +8,7 @@ import eu.isygoit.dto.request.PrecedenceRef;
 import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.exception.LimitExceededException;
-import eu.isygoit.solver.CompiledConstraint;
-import eu.isygoit.solver.CompiledObjective;
-import eu.isygoit.solver.CompiledProblem;
-import eu.isygoit.solver.SolveContext;
+import eu.isygoit.solver.*;
 import eu.isygoit.solver.index.CandidateIndex;
 import eu.isygoit.solver.registry.CpSatContributorRegistry;
 import org.springframework.stereotype.Component;

@@ -1,11 +1,11 @@
 package eu.isygoit.solver.timefold;
 
-import ai.timefold.solver.core.api.score.buildin.hardsoftlong.HardSoftLongScore;
 import ai.timefold.solver.core.api.score.analysis.ScoreAnalysis;
-import ai.timefold.solver.core.api.solver.Solver;
-import ai.timefold.solver.core.api.solver.SolverFactory;
+import ai.timefold.solver.core.api.score.buildin.hardsoftlong.HardSoftLongScore;
 import ai.timefold.solver.core.api.solver.ScoreAnalysisFetchPolicy;
 import ai.timefold.solver.core.api.solver.SolutionManager;
+import ai.timefold.solver.core.api.solver.Solver;
+import ai.timefold.solver.core.api.solver.SolverFactory;
 import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
 import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
 import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
@@ -19,12 +19,12 @@ import eu.isygoit.dto.response.*;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.enums.IEnumSolverStatus;
 import eu.isygoit.exception.InvalidRequestException;
+import eu.isygoit.service.impl.planning.StageTimer;
 import eu.isygoit.solver.*;
 import eu.isygoit.solver.index.CandidateIndex;
 import eu.isygoit.solver.registry.ConstraintFamilyRegistry;
 import eu.isygoit.solver.registry.ObjectiveFamilyRegistry;
 import eu.isygoit.solver.registry.TimefoldContributorRegistry;
-import eu.isygoit.service.impl.planning.StageTimer;
 import eu.isygoit.util.ScaledMath;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -187,17 +187,36 @@ public class TimefoldSolverEngine implements SolverEngine {
         return Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
     }
 
+    static List<String> missingRequiredTasks(List<TimefoldTask> tasks, CandidateIndex index) {
+        boolean[] assigned = new boolean[index.taskCount()];
+        if (tasks != null) {
+            for (TimefoldTask task : tasks) {
+                if (task != null && task.getOption() != null
+                        && task.getTaskIdx() >= 0 && task.getTaskIdx() < assigned.length) {
+                    assigned[task.getTaskIdx()] = true;
+                }
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (int task = 0; task < assigned.length; task++) {
+            if (index.required(task) && !assigned[task]) {
+                missing.add(index.taskId(task));
+            }
+        }
+        return List.copyOf(missing);
+    }
+
     @Override
     public String name() {
         return TimefoldCapabilities.ENGINE_ID;
     }
 
+    // ------------------------------------------------------------------------------------------------ results
+
     @Override
     public EngineCapabilities capabilities() {
         return TimefoldCapabilities.of(contributors, families, objectiveFamilies);
     }
-
-    // ------------------------------------------------------------------------------------------------ results
 
     @Override
     public SolveResult solve(CompiledProblem problem, SolveContext context) {
@@ -223,9 +242,9 @@ public class TimefoldSolverEngine implements SolverEngine {
             buildContext = new TimefoldBuildContext(problem, base);
             applyContributors(problem, buildContext, checkpoint);
             frozen = buildContext.freeze();
-        context.timer().recordNanos("model_build", Math.max(0L, System.nanoTime() - buildStartNanos));
+            context.timer().recordNanos("model_build", Math.max(0L, System.nanoTime() - buildStartNanos));
         } catch (SolveCancelledException e) {
-        return unknown(e.getMessage(), problem, startNanos, buildStartNanos, 0, 0);
+            return unknown(e.getMessage(), problem, startNanos, buildStartNanos, 0, 0);
         }
 
         // A required task without any option cannot be scheduled: UNKNOWN here (INFEASIBLE is the pre-solve analyzer's job).
@@ -344,25 +363,6 @@ public class TimefoldSolverEngine implements SolverEngine {
                     solveEndNanos, tier, solutions.get(),
                     firstSolutionMillis.get() < 0 ? null : firstSolutionMillis.get(), solveStartNanos);
         }
-    }
-
-    static List<String> missingRequiredTasks(List<TimefoldTask> tasks, CandidateIndex index) {
-        boolean[] assigned = new boolean[index.taskCount()];
-        if (tasks != null) {
-            for (TimefoldTask task : tasks) {
-                if (task != null && task.getOption() != null
-                        && task.getTaskIdx() >= 0 && task.getTaskIdx() < assigned.length) {
-                    assigned[task.getTaskIdx()] = true;
-                }
-            }
-        }
-        List<String> missing = new ArrayList<>();
-        for (int task = 0; task < assigned.length; task++) {
-            if (index.required(task) && !assigned[task]) {
-                missing.add(index.taskId(task));
-            }
-        }
-        return List.copyOf(missing);
     }
 
     private void applyContributors(CompiledProblem problem, TimefoldBuildContext ctx, Runnable checkpoint) {

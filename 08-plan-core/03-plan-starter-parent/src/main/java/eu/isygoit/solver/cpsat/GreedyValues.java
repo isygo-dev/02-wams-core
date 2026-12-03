@@ -1,8 +1,8 @@
 package eu.isygoit.solver.cpsat;
 
 import com.google.ortools.sat.IntVar;
-import com.google.ortools.sat.Literal;
 import com.google.ortools.sat.LinearArgument;
+import com.google.ortools.sat.Literal;
 import eu.isygoit.solver.index.CandidateIndex;
 
 import java.util.HashMap;
