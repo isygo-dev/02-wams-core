@@ -161,12 +161,17 @@ public class MonthlyTableGrid<E extends DayTimeSlot> extends VerticalLayout {
             dot.getStyle().set("background-color", color);
         }
 
-        // Tooltip with all fields
         String tooltip = buildTooltipText(evt);
         dot.getElement().setAttribute("title", tooltip);
 
         if (config.getOnEventClick() != null) {
+            dot.addClassName("monthly-grid-event-dot--interactive");
+            dot.getElement().setAttribute("role", "button");
+            dot.getElement().setAttribute("tabindex", "0");
+            dot.getElement().setAttribute("aria-label", tooltip);
             dot.addClickListener(e -> config.getOnEventClick().accept(evt));
+            dot.getElement().addEventListener("keydown", e -> config.getOnEventClick().accept(evt))
+                    .setFilter("event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')");
         }
 
         // Context menu with Edit and Delete

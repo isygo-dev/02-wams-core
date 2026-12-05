@@ -47,6 +47,17 @@ public class StateView extends Div {
     }
 
     public StateView(Kind kind, String titleKey, String messageKey) {
+        this(kind, I18n.t(titleKey), messageKey == null || messageKey.isBlank() ? null : I18n.t(messageKey), true);
+    }
+
+    /**
+     * For text that is already resolved (it carries data, e.g. a date); prefer the key-based constructor otherwise.
+     */
+    public static StateView resolved(Kind kind, String title, String message) {
+        return new StateView(kind, title, message, true);
+    }
+
+    private StateView(Kind kind, String title, String message, boolean resolved) {
         addClassNames("wams-state-view", "wams-state-view--" + kind.name().toLowerCase());
         getElement().setAttribute("role", kind.role);
 
@@ -54,14 +65,14 @@ public class StateView extends Div {
         icon.addClassName("wams-state-view__icon");
         icon.getElement().setAttribute("aria-hidden", "true");
 
-        H4 title = new H4(I18n.t(titleKey));
-        title.addClassName("wams-state-view__title");
-        add(icon, title);
+        H4 titleComponent = new H4(title);
+        titleComponent.addClassName("wams-state-view__title");
+        add(icon, titleComponent);
 
-        if (messageKey != null && !messageKey.isBlank()) {
-            Paragraph message = new Paragraph(I18n.t(messageKey));
-            message.addClassName("wams-state-view__message");
-            add(message);
+        if (message != null && !message.isBlank()) {
+            Paragraph messageComponent = new Paragraph(message);
+            messageComponent.addClassName("wams-state-view__message");
+            add(messageComponent);
         }
     }
 

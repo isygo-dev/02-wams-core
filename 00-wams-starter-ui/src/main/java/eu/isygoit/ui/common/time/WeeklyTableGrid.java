@@ -416,10 +416,17 @@ public class WeeklyTableGrid<E extends DayTimeSlot> extends VerticalLayout {
             content.add(buildActionsMenu(slot));
         }
 
-        Tooltip.forComponent(content).setText(buildTooltipText(slot));
+        String tooltipText = buildTooltipText(slot);
+        Tooltip.forComponent(content).setText(tooltipText);
 
-        if (editable && config.getOnEventClick() != null) {
+        if (config.getOnEventClick() != null) {
+            content.addClassName("timetable-slot-content--interactive");
+            content.getElement().setAttribute("role", "button");
+            content.getElement().setAttribute("tabindex", "0");
+            content.getElement().setAttribute("aria-label", tooltipText);
             content.getElement().addEventListener("click", e -> config.getOnEventClick().accept(slot));
+            content.getElement().addEventListener("keydown", e -> config.getOnEventClick().accept(slot))
+                    .setFilter("event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')");
         }
 
         wrapper.add(content);
