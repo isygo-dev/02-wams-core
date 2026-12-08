@@ -24,6 +24,7 @@ public class JwtAuthFilter extends JwtKmsClientAuthFilter {
     public List<String> skipUriPatterns() {
         return List.of("/",
                 "/images/leaflet/**",
+                "/images/header-bgk.png",
                 "/login/**",
                 "/VAADIN/**");
     }
