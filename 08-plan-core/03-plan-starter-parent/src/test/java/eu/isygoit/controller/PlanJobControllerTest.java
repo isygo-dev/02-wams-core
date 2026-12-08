@@ -326,5 +326,16 @@ class PlanJobControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    void getWithIncludes_atTheIdPattern_isAccepted() throws Exception {
+        when(service.findById("acme", 99L)).thenReturn(Optional.of(job(99, "PLN-99")));
+
+        mvc.perform(get(BASE + "/99").param("include", "request,result"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(99));
+
+        verify(service).findById("acme", 99L);
+    }
+
     // endregion
 }

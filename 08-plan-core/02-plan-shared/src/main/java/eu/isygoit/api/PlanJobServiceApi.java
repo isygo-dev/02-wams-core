@@ -48,6 +48,18 @@ public interface PlanJobServiceApi extends IMappedCrudApi<Long, PlanJobMinDto, P
     @GetMapping(path = "/{id}/summary", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<PlanJobSummaryDto> getSummary(@PathVariable(name = "id") Long id);
 
+    @Operation(summary = "Get a planning job with optional payloads",
+            description = "Retrieves a job by ID, optionally including the request, result or diagnostics payloads.")
+    @ApiResponse(responseCode = "200", description = "Job retrieved",
+            content = @Content(schema = @Schema(implementation = PlanJobDto.class)))
+    @ApiResponse(responseCode = "404", description = "Job not found", content = @Content)
+    @GetMapping(path = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PlanJobDto> getWithIncludes(
+            @PathVariable(name = "id") Long id,
+            @RequestParam(name = "include", required = false)
+            @Parameter(description = "Comma-separated payloads to include: request, result, diagnostics",
+                    example = "request,result") String include);
+
     @Operation(summary = "Compare two planning job results",
             description = "Returns assignment additions, removals and moves, objective-tier deltas, and changes in "
                     + "unplanned tasks and constraint violations. Both jobs must belong to the caller's tenant.")

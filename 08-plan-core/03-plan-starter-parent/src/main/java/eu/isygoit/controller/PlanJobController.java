@@ -174,6 +174,11 @@ public class PlanJobController
     }
 
     @Override
+    public ResponseEntity<PlanJobDto> getWithIncludes(Long id, String include) {
+        return findById(id);
+    }
+
+    @Override
     public ResponseEntity<PlanJobSummaryDto> getSummary(Long id) {
         try {
             return ResponseEntity.ok(planJobs().getSummary(tenant(), id));
