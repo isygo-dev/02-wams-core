@@ -431,3 +431,63 @@ vaadin-dialog-overlay::part(header) {
     animation-duration: 2.4s;
   }
 }
+
+// ── Page header banner: icon | title + subtitle | status tag, on a tinted gradient with soft shapes ─────────────
+.administration-header.wams-page-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon title status"
+    "icon subtitle status";
+  align-items: center;
+  column-gap: var(--lumo-space-l);
+  overflow: hidden;
+  padding: var(--lumo-space-l) var(--lumo-space-xl);
+  background:
+    radial-gradient(circle at 100% 0%, var(--lumo-primary-color-50pct) 0, transparent 38%),
+    radial-gradient(circle at 88% 120%, var(--lumo-primary-color-10pct) 0, transparent 45%),
+    linear-gradient(100deg, var(--lumo-primary-color-10pct), var(--lumo-base-color) 85%);
+
+  > h2 {
+    grid-area: title;
+    align-self: end;
+  }
+
+  > .administration-subtitle {
+    grid-area: subtitle;
+    align-self: start;
+  }
+}
+
+.wams-page-header__icon {
+  grid-area: icon;
+  box-sizing: content-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding-inline-end: var(--lumo-space-l);
+  border-inline-end: 1px solid var(--lumo-contrast-20pct);
+  color: var(--lumo-primary-text-color);
+}
+
+.wams-page-status {
+  grid-area: status;
+  z-index: 1;
+
+  .wams-enum-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lumo-space-s);
+    padding: var(--lumo-space-xs) var(--lumo-space-m);
+    border-radius: 999px;
+    font-weight: 600;
+
+    &::before {
+      width: 0.6rem;
+      height: 0.6rem;
+      border-radius: 50%;
+      background: currentColor;
+      content: "";
+    }
+  }
+}
+

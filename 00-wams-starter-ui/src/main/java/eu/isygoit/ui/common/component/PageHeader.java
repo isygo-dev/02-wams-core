@@ -25,4 +25,14 @@ public class PageHeader extends Div {
             add(subtitle);
         }
     }
+
+    /**
+     * Puts an action (a button, a selector) on the right of the banner, where the status tag goes.
+     */
+    public PageHeader withAction(com.vaadin.flow.component.Component action) {
+        Div slot = new Div(action);
+        slot.addClassName("wams-page-status");
+        add(slot);
+        return this;
+    }
 }

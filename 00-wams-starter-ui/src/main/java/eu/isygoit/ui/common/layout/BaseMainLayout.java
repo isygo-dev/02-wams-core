@@ -609,7 +609,18 @@ public abstract class BaseMainLayout extends AppLayout implements BeforeEnterObs
         }
         contentHost.removeAll();
         contentHost.add(breadcrumbs, view);
+        decoratePageHeader(view);
         setContent(contentHost);
+    }
+
+    /**
+     * Gives the header of the shown view its banner look, with the icon of the view's menu entry.
+     */
+    private void decoratePageHeader(Component view) {
+        INavRegistry registry = navRegistryProvider.getNavRegistry();
+        List<NavTarget> targets = registry == null ? List.of() : registry.getAll().stream()
+                .filter(target -> getModuleKey().equals(target.moduleKey())).toList();
+        PageHeaderBanner.decorate(view, PageHeaderBanner.iconFor(view, targets));
     }
 
     @Override
