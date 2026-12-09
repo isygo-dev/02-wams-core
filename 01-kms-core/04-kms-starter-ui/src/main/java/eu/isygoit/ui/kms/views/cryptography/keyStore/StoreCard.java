@@ -13,6 +13,7 @@ import com.vaadin.flow.component.orderedlayout.FlexLayout;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.theme.lumo.LumoUtility;
 import eu.isygoit.dto.KmsDtos;
+import eu.isygoit.enums.IEnumCustomKeyStoreStatus;
 import eu.isygoit.helper.DateHelper;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.KmsApiService;
@@ -27,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -102,22 +104,46 @@ public class StoreCard extends BaseStatusCard<CustomKeyStoresView, KmsApiService
 
     @Override
     protected List<Button> buildActionButtons() {
-        // Standard contract: Details -> Edit -> entity-specific extras -> Delete (last, danger)
+        // Keep the connection action in the visible slots; deletion is only valid while disconnected.
         Button detailsBtn = createDetailsButton(I18n.t("kms.keystore.card.details"), this::showDetails);
 
         Button updateBtn = createEditButton(I18n.t("kms.keystore.card.update"), this::updateCustomKeyStore);
+        updateBtn.setEnabled(isEditable());
 
-        Button connectBtn = createIconButton(VaadinIcon.CONNECT, I18n.t("kms.keystore.card.connect"));
-        connectBtn.addClickListener(e -> confirmConnect());
-        connectBtn.setEnabled(!"CONNECTED".equalsIgnoreCase(connectionState));
+        Button connectionBtn = buildConnectionButton();
+        List<Button> buttons = new ArrayList<>(List.of(detailsBtn, updateBtn, connectionBtn));
 
-        Button disconnectBtn = createIconButton(VaadinIcon.OUT, I18n.t("kms.keystore.card.disconnect"));
-        disconnectBtn.addClickListener(e -> confirmDisconnect());
-        disconnectBtn.setEnabled("CONNECTED".equalsIgnoreCase(connectionState));
+        if (isDisconnected()) {
+            buttons.add(createDeleteButton(I18n.t("kms.keystore.card.delete"), this::confirmDelete));
+        }
+        return buttons;
+    }
 
-        Button deleteBtn = createDeleteButton(I18n.t("kms.keystore.card.delete"), this::confirmDelete);
+    private Button buildConnectionButton() {
+        IEnumCustomKeyStoreStatus.Types status = store.getStatus();
+        if (status == IEnumCustomKeyStoreStatus.Types.CONNECTED) {
+            Button disconnectBtn = createIconButton(VaadinIcon.OUT, I18n.t("kms.keystore.card.disconnect"));
+            disconnectBtn.addClickListener(e -> confirmDisconnect());
+            return disconnectBtn;
+        }
+        if (status == IEnumCustomKeyStoreStatus.Types.DISCONNECTED
+                || status == IEnumCustomKeyStoreStatus.Types.FAILED) {
+            Button connectBtn = createIconButton(VaadinIcon.CONNECT, I18n.t("kms.keystore.card.connect"));
+            connectBtn.addClickListener(e -> confirmConnect());
+            return connectBtn;
+        }
 
-        return List.of(detailsBtn, updateBtn, connectBtn, disconnectBtn, deleteBtn);
+        Button pendingBtn = createIconButton(VaadinIcon.CLOCK, KmsEnumTag.label(storeStatus, "kms.enum"));
+        pendingBtn.setEnabled(false);
+        return pendingBtn;
+    }
+
+    private boolean isEditable() {
+        return isDisconnected() || store.getStatus() == IEnumCustomKeyStoreStatus.Types.FAILED;
+    }
+
+    private boolean isDisconnected() {
+        return store.getStatus() == IEnumCustomKeyStoreStatus.Types.DISCONNECTED;
     }
 
     @Override
