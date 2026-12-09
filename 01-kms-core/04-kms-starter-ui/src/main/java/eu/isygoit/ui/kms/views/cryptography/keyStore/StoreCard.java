@@ -9,13 +9,14 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.FlexLayout;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.theme.lumo.LumoUtility;
 import eu.isygoit.dto.KmsDtos;
 import eu.isygoit.helper.DateHelper;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.KmsApiService;
-import eu.isygoit.ui.common.card.BaseCard;
+import eu.isygoit.ui.common.card.BaseStatusCard;
 import eu.isygoit.ui.kms.views.common.KmsConfirmationDialog;
 import eu.isygoit.ui.kms.views.common.KmsEnumTag;
 import eu.isygoit.ui.kms.views.cryptography.keyStore.dialog.CustomKeyStoreDetailsViewDialog;
@@ -29,7 +30,7 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 
 @Slf4j
-public class StoreCard extends BaseCard<CustomKeyStoresView, KmsApiService> {
+public class StoreCard extends BaseStatusCard<CustomKeyStoresView, KmsApiService> {
 
     private final KmsDtos.DescribeCustomKeyStoreResponse.CustomKeyStore store;
     private final Long storeId;
@@ -84,9 +85,11 @@ public class StoreCard extends BaseCard<CustomKeyStoresView, KmsApiService> {
 
     @Override
     protected Component buildEnumTags() {
-        HorizontalLayout tags = new HorizontalLayout();
-        tags.setSpacing(true);
-        tags.setPadding(false);
+        FlexLayout tags = new FlexLayout();
+        tags.setWidthFull();
+        tags.setFlexWrap(FlexLayout.FlexWrap.WRAP);
+        tags.setAlignItems(FlexComponent.Alignment.CENTER);
+        tags.addClassName("store-card__enum-tags");
         tags.add(KmsEnumTag.ofValue(storeType, "kms.enum"));
         if (StringUtils.hasText(connectionState)) {
             tags.add(KmsEnumTag.ofValue(connectionState, "kms.enum"));

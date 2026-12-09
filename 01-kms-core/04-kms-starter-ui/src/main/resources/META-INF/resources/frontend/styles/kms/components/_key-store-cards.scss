@@ -32,6 +32,14 @@
   flex-wrap: wrap;
 }
 
+/* Keep StoreCard enum tags inside the card and wrap them onto additional rows. */
+
+.store-card .store-card__enum-tags {
+  min-width: 0;
+  column-gap: var(--lumo-space-s);
+  row-gap: var(--lumo-space-xs);
+}
+
 /* Shared icon-row label/value styling (StoreCard#createIconRow, NextCodeCard#createIconRow) */
 
 .kms-partc-row-icon {
@@ -57,4 +65,3 @@
 .kms-partc-metadata-chips {
   flex-wrap: wrap;
 }
-
