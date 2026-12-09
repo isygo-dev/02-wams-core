@@ -417,7 +417,7 @@ public abstract class BaseCard<V extends Component, S> extends VerticalLayout {
      * — Delete is always last and always styled as a danger action.
      */
     protected Button createDetailsButton(String tooltip, Runnable onClick) {
-        Button btn = createIconButton(VaadinIcon.INFO_CIRCLE, tooltip);
+        Button btn = createIconButton(VaadinIcon.EYE, tooltip);
         btn.addClickListener(e -> onClick.run());
         return btn;
     }
