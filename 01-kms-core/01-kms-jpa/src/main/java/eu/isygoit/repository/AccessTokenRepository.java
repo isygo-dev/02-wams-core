@@ -3,6 +3,8 @@ package eu.isygoit.repository;
 import eu.isygoit.enums.IEnumToken;
 import eu.isygoit.model.AccessToken;
 import eu.isygoit.repository.tenancy.JpaPagingAndSortingTenantAssignableRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,6 +27,8 @@ public interface AccessTokenRepository extends JpaPagingAndSortingTenantAssignab
      * @param tokenType   the token type
      * @return the optional
      */
+    @Cacheable(cacheNames = "accessTokenLookupWithApplication",
+            key = "{#p0, #p1, #p2, #p3, #p4, #p5}", unless = "#result == null")
     Optional<AccessToken> findFirstByTenantAndApplicationAndAccountCodeIgnoreCaseAndCrc16AndCrc32AndTokenTypeAndDeprecatedFalseOrderByCreateDateDesc(String tenant, String application, String accountCode, Long crc16, Long crc32, IEnumToken.Types tokenType);
 
     /**
@@ -36,6 +40,8 @@ public interface AccessTokenRepository extends JpaPagingAndSortingTenantAssignab
      * @param tokenType   the token type
      * @return the optional
      */
+    @Cacheable(cacheNames = "accessTokenLookup",
+            key = "{#p0, #p1, #p2, #p3, #p4}", unless = "#result == null")
     Optional<AccessToken> findFirstByTenantAndAccountCodeIgnoreCaseAndCrc16AndCrc32AndTokenTypeAndDeprecatedFalseOrderByCreateDateDesc(String tenant, String accountCode, Long crc16, Long crc32, IEnumToken.Types tokenType);
 
     /**
@@ -46,10 +52,15 @@ public interface AccessTokenRepository extends JpaPagingAndSortingTenantAssignab
      * @param application the application
      * @return the int
      */
+    @CacheEvict(cacheNames = {"accessTokenLookup", "accessTokenLookupWithApplication"}, allEntries = true)
     @Modifying
     @Query("update AccessToken at set at.deprecated = true where at.tenant= :tenant and at.accountCode= :accountCode and at.tokenType= :tokenType and at.application= :application")
     int deactivateOldTokens(@Param("tenant") String tenant,
                             @Param("accountCode") String accountCode,
                             @Param("tokenType") IEnumToken.Types tokenType,
                             @Param("application") String application);
+
+    @Override
+    @Cacheable(cacheNames = "accessTokenLookup", key = "#p0", unless = "#result == null")
+    Optional<AccessToken> findById(Long id);
 }

@@ -145,11 +145,10 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            currentVersionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            currentVersionId
                     ))
                     .thenReturn(Optional.of(version));
 
@@ -209,11 +208,10 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            currentVersionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            currentVersionId
                     ))
                     .thenReturn(Optional.of(version));
 
@@ -351,11 +349,10 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            versionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            versionId
                     ))
                     .thenReturn(Optional.of(version));
 
@@ -409,11 +406,10 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            versionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            versionId
                     ))
                     .thenReturn(Optional.of(version));
 
@@ -480,20 +476,18 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            versionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            versionId
                     ))
                     .thenReturn(Optional.empty());
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            currentVersionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            currentVersionId
                     ))
                     .thenReturn(Optional.of(currentVersion));
 
@@ -559,20 +553,18 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            versionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            versionId
                     ))
                     .thenReturn(Optional.empty());
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            currentVersionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            currentVersionId
                     ))
                     .thenReturn(Optional.empty());
 
@@ -640,20 +632,18 @@ class EncryptionServiceTest {
                     .thenReturn(Optional.of(key));
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            versionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            versionId
                     ))
                     .thenReturn(Optional.empty());
 
             when(kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(
+                    .findByTenantAndKeyIdAndVersionId(
                             tenant,
                             keyId,
-                            currentVersionId,
-                            IEnumKeyStatus.Types.ENABLED
+                            currentVersionId
                     ))
                     .thenReturn(Optional.empty());
 

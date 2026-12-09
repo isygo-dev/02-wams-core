@@ -52,9 +52,9 @@ public class EncryptionService implements IEncryptionService {
             byte[] plaintext = Base64.getDecoder().decode(request.getPlaintext());
 
             KmsKeyVersion version = kmsKeyVersionRepository
-                    .findByTenantAndKeyIdAndVersionIdAndKeyStatus(tenant, kmsKey.getKeyId(),
-                            kmsKey.getCurrentVersionId(),
-                            IEnumKeyStatus.Types.ENABLED)
+                    .findByTenantAndKeyIdAndVersionId(tenant, kmsKey.getKeyId(),
+                            kmsKey.getCurrentVersionId())
+                    .filter(KmsKeyVersion::isEnabled)
                     .orElseGet(() -> {
                         log.warn("Current version {} not found for key {}, falling back to last active version",
                                 kmsKey.getCurrentVersionId(), kmsKey.getKeyId());
@@ -127,14 +127,16 @@ public class EncryptionService implements IEncryptionService {
             KmsKeyVersion version = null;
             if (versionId != null) {
                 version = kmsKeyVersionRepository
-                        .findByTenantAndKeyIdAndVersionIdAndKeyStatus(tenant, keyId, versionId, IEnumKeyStatus.Types.ENABLED)
+                        .findByTenantAndKeyIdAndVersionId(tenant, keyId, versionId)
+                        .filter(KmsKeyVersion::isEnabled)
                         .orElse(null);
             }
 
             // Fallback: if version not found (or disabled), try current version
             if (version == null && kmsKey.getCurrentVersionId() != null) {
                 version = kmsKeyVersionRepository
-                        .findByTenantAndKeyIdAndVersionIdAndKeyStatus(tenant, keyId, kmsKey.getCurrentVersionId(), IEnumKeyStatus.Types.ENABLED)
+                        .findByTenantAndKeyIdAndVersionId(tenant, keyId, kmsKey.getCurrentVersionId())
+                        .filter(KmsKeyVersion::isEnabled)
                         .orElse(null);
             }
 

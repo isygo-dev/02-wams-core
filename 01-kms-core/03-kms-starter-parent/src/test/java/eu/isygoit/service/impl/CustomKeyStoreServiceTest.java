@@ -19,12 +19,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.*;
 
 import java.lang.reflect.Field;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CustomKeyStoreServiceTest {
@@ -145,5 +146,53 @@ class CustomKeyStoreServiceTest {
         assertNotNull(resp);
         assertEquals(2, resp.getCustomKeyStores().size());
         assertTrue(resp.getTruncated());
+    }
+
+    @Test
+    void healthCheckAllStoresSkipsDisconnectedStores() {
+        KmsCustomKeyStore disconnectedStore = new KmsCustomKeyStore();
+        disconnectedStore.setId(20L);
+        disconnectedStore.setStatus(IEnumCustomKeyStoreStatus.Types.DISCONNECTED);
+        when(customKeyStoreRepository.findByStatus(IEnumCustomKeyStoreStatus.Types.CONNECTED))
+                .thenReturn(List.of());
+
+        service.healthCheckAllStores();
+
+        verify(customKeyStoreRepository)
+                .findByStatus(IEnumCustomKeyStoreStatus.Types.CONNECTED);
+        verify(customKeyStoreRepository, never()).findAll();
+        verify(customKeyStoreRepository, never()).save(disconnectedStore);
+        verify(customKeyStoreRepository, never()).save(any(KmsCustomKeyStore.class));
+    }
+
+    @Test
+    void healthCheckAllStoresRefreshesConnectedStore() {
+        KmsCustomKeyStore connectedStore = new KmsCustomKeyStore();
+        connectedStore.setId(21L);
+        connectedStore.setTenant(TENANT);
+        connectedStore.setName("connected-store");
+        connectedStore.setType(IEnumCustomKeyStoreType.Types.WAMS_CLOUDHSM);
+        connectedStore.setStatus(IEnumCustomKeyStoreStatus.Types.DISCONNECTED);
+        connectedStore.setKeyStorePassword("secretHash");
+        when(customKeyStoreRepository.findByTenantAndId(TENANT, 21L))
+                .thenReturn(Optional.of(connectedStore));
+        when(customKeyStoreRepository.findByStatus(IEnumCustomKeyStoreStatus.Types.CONNECTED))
+                .thenAnswer(invocation -> connectedStore.getStatus() == IEnumCustomKeyStoreStatus.Types.CONNECTED
+                        ? List.of(connectedStore)
+                        : List.of());
+        when(customKeyStoreRepository.save(any(KmsCustomKeyStore.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.connectCustomKeyStore(TENANT, 21L);
+        connectedStore.setLastHealthCheck(null);
+        service.healthCheckAllStores();
+
+        assertEquals(IEnumCustomKeyStoreStatus.Types.CONNECTED, connectedStore.getStatus());
+        assertNotNull(connectedStore.getLastHealthCheck());
+        assertTrue(connectedStore.getLastHealthCheck().isBefore(LocalDateTime.now().plusSeconds(1)));
+        verify(customKeyStoreRepository)
+                .findByStatus(IEnumCustomKeyStoreStatus.Types.CONNECTED);
+        verify(customKeyStoreRepository, never()).findAll();
+        verify(customKeyStoreRepository, times(3)).save(connectedStore);
     }
 }

@@ -80,7 +80,7 @@ public interface KmsServiceApi {
     @GetMapping(value = "/keys", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
             summary = "List Keys",
-            description = "Returns a paginated list of all KMS keys in the account. Includes basic metadata (KeyId, Wrn).",
+            description = "Returns a paginated list of KMS keys with summary metadata and the total grant count for the account.",
             operationId = "listKeys"
     )
     @ApiResponses({

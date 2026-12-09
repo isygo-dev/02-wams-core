@@ -5,6 +5,7 @@ import eu.isygoit.dto.KmsDtos.*;
 import eu.isygoit.dto.data.KeyPairMaterial;
 import eu.isygoit.enums.IEnumKeyOrigin;
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.enums.IKmsActionType;
 import eu.isygoit.exception.*;
 import eu.isygoit.mapper.AlgorithmMapper;
 import eu.isygoit.model.*;
@@ -43,6 +44,10 @@ public class KeyManagementService implements IKeyManagementService {
     private CustomKeyStoreRepository customKeyStoreRepository;
     @Autowired
     private KmsKeyRepository kmsKeyRepository;
+    @Autowired
+    private KmsAuditLogRepository kmsAuditLogRepository;
+    @Autowired
+    private KmsKeyGrantRepository kmsKeyGrantRepository;
     @Autowired
     private KmsKeyVersionRepository kmsKeyVersionRepository;
     @Autowired
@@ -316,9 +321,21 @@ public class KeyManagementService implements IKeyManagementService {
                 .keys(page.getContent().stream()
                         .map(key -> ListKeysResponse.KeyEntry.builder()
                                 .keyId(key.getKeyId())
+                                .alias(key.getPrimaryKeyAlias())
                                 .keyWrn(key.getKeyWrn())
+                                .status(key.getKeyStatus())
+                                .keySpec(key.getKeySpec())
+                                .keyUsage(key.getKeyUsage())
+                                .origin(key.getOrigin())
+                                .currentVersion(key.getCurrentVersionId())
+                                .description(key.getDescription())
+                                .rotationEnabled(key.getRotationEnabled())
+                                .rotationPeriodInDays(key.getRotationPeriodInDays())
+                                .pendingDeletionWindowDays(key.getPendingDeletionWindowDays())
+                                .deletionDate(key.getDeletionDate())
                                 .build())
                         .toList())
+                .totalGrantCount(kmsKeyGrantRepository.countByTenant(tenant))
                 .nextToken(page.hasNext() ? String.valueOf(pageable.getPageNumber() + 1) : null)
                 .numberOfElements(page.getNumberOfElements())
                 .totalPages(page.getTotalPages())
@@ -1182,16 +1199,18 @@ public class KeyManagementService implements IKeyManagementService {
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
 
-        // Get usage statistics (these would typically come from a usage tracking service)
-        long encryptCount = cryptoService.getEncryptCount(tenant, keyId);
-        long decryptCount = cryptoService.getDecryptCount(tenant, keyId);
-        LocalDateTime lastUsed = cryptoService.getLastUsedDate(tenant, keyId);
+        KmsAuditLogRepository.UsageStatsProjection usageStats =
+                kmsAuditLogRepository.getUsageStatsByTenantAndKeyId(
+                        tenant,
+                        keyId,
+                        IKmsActionType.Types.ENCRYPT,
+                        IKmsActionType.Types.DECRYPT);
 
         return KeyUsageStatsResponse.builder()
                 .keyId(keyId)
-                .encryptCount(encryptCount)
-                .decryptCount(decryptCount)
-                .lastUsedDate(lastUsed)
+                .encryptCount(usageStats.getEncryptCount() != null ? usageStats.getEncryptCount() : 0L)
+                .decryptCount(usageStats.getDecryptCount() != null ? usageStats.getDecryptCount() : 0L)
+                .lastUsedDate(usageStats.getLastUsedDate())
                 .build();
     }
 

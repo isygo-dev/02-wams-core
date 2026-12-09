@@ -195,7 +195,8 @@ public class PoliciesView extends ManagementVerticalView {
             KmsDtos.ListKeysResponse keys = response.getBody();
             if (keys != null && keys.getKeys() != null) {
                 keyOptions = keys.getKeys().stream()
-                        .map(entry -> new KeyOption(entry.getKeyId(), fetchAlias(entry.getKeyId())))
+                        .map(entry -> new KeyOption(entry.getKeyId(),
+                                entry.getAlias() != null && !entry.getAlias().isBlank() ? entry.getAlias() : entry.getKeyId()))
                         .collect(Collectors.toList());
                 keyCombo.setItems(keyOptions);
             } else {
@@ -218,18 +219,6 @@ public class PoliciesView extends ManagementVerticalView {
         } finally {
             showLoading(false);
         }
-    }
-
-    private String fetchAlias(String keyId) {
-        try {
-            ResponseEntity<KmsDtos.DescribeKeyResponse> response = kmsApiService.describeKey(keyId);
-            KmsDtos.DescribeKeyResponse desc = response.getBody();
-            if (desc != null && desc.getKeyMetadata() != null && StringUtils.hasText(desc.getKeyMetadata().getKeyAlias())) {
-                return desc.getKeyMetadata().getKeyAlias();
-            }
-        } catch (Exception ignored) {
-        }
-        return keyId;
     }
 
     private void loadPolicy(boolean silentFailure) {

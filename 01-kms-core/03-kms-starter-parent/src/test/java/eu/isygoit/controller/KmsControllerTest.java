@@ -142,7 +142,12 @@ class KmsControllerTest {
     @Test
     void listKeys_Success() throws Exception {
         ListKeysResponse response = ListKeysResponse.builder()
-                .keys(List.of(new ListKeysResponse.KeyEntry(KEY_ID, "alias:kms", "wrn:wams:kms:...", IEnumKeyStatus.Types.ENABLED)))
+                .keys(List.of(ListKeysResponse.KeyEntry.builder()
+                        .keyId(KEY_ID)
+                        .alias("alias:kms")
+                        .keyWrn("wrn:wams:kms:...")
+                        .status(IEnumKeyStatus.Types.ENABLED)
+                        .build()))
                 .nextToken(null)
                 .truncated(false)
                 .build();

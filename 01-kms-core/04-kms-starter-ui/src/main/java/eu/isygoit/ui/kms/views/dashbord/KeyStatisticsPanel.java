@@ -154,37 +154,25 @@ public class KeyStatisticsPanel extends VerticalLayout {
                 if (keys != null && keys.getKeys() != null) {
                     stats.totalKeys = keys.getKeys().size();
                     for (ListKeysResponse.KeyEntry entry : keys.getKeys()) {
-                        try {
-                            ResponseEntity<DescribeKeyResponse> descResp = kmsApiService.describeKey(entry.getKeyId());
-                            DescribeKeyResponse desc = descResp.getBody();
-                            if (desc != null && desc.getKeyMetadata() != null) {
-                                var meta = desc.getKeyMetadata();
-                                if (meta.getKeyStatus() == IEnumKeyStatus.Types.ENABLED) stats.activeKeys++;
-                                else if (meta.getKeyStatus() == IEnumKeyStatus.Types.DISABLED) stats.disabledKeys++;
-                                else if (meta.getKeyStatus() == IEnumKeyStatus.Types.PENDING_DELETION)
-                                    stats.pendingDeletion++;
-                                if (Boolean.TRUE.equals(meta.getRotationEnabled())) stats.rotationEnabled++;
-                                IEnumKeySpec.Types spec = meta.getKeySpec();
-                                if (spec != null) {
-                                    if (spec.isAsymmetric()) stats.asymmetricKeys++;
-                                    else stats.symmetricKeys++;
-                                }
-                                IEnumKeyUsage.Types usage = meta.getKeyUsage();
-                                if (usage != null) {
-                                    switch (usage) {
-                                        case ENCRYPT_DECRYPT -> stats.encryptUsage++;
-                                        case SIGN_VERIFY -> stats.signUsage++;
-                                        case GENERATE_VERIFY_MAC -> stats.macUsage++;
-                                    }
-                                }
-                                try {
-                                    ResponseEntity<ListGrantsResponse> grantsResp = kmsApiService.listGrants(entry.getKeyId(), 1000, null, null, null);
-                                    if (grantsResp.getBody() != null && grantsResp.getBody().getGrants() != null)
-                                        stats.totalGrants += grantsResp.getBody().getGrants().size();
-                                } catch (Exception e) { /* ignore */ }
+                        if (entry.getStatus() == IEnumKeyStatus.Types.ENABLED) stats.activeKeys++;
+                        else if (entry.getStatus() == IEnumKeyStatus.Types.DISABLED) stats.disabledKeys++;
+                        else if (entry.getStatus() == IEnumKeyStatus.Types.PENDING_DELETION) stats.pendingDeletion++;
+                        if (Boolean.TRUE.equals(entry.getRotationEnabled())) stats.rotationEnabled++;
+                        IEnumKeySpec.Types spec = entry.getKeySpec();
+                        if (spec != null) {
+                            if (spec.isAsymmetric()) stats.asymmetricKeys++;
+                            else stats.symmetricKeys++;
+                        }
+                        IEnumKeyUsage.Types usage = entry.getKeyUsage();
+                        if (usage != null) {
+                            switch (usage) {
+                                case ENCRYPT_DECRYPT -> stats.encryptUsage++;
+                                case SIGN_VERIFY -> stats.signUsage++;
+                                case GENERATE_VERIFY_MAC -> stats.macUsage++;
                             }
-                        } catch (Exception e) { /* ignore */ }
+                        }
                     }
+                    stats.totalGrants = keys.getTotalGrantCount() != null ? keys.getTotalGrantCount() : 0;
                 }
 
                 try {

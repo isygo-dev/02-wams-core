@@ -88,13 +88,7 @@ public class KeyManagementView extends AbstractPaginatedView<KeyManagementView.K
 
         List<KeyRow> rows = new ArrayList<>();
         for (ListKeysResponse.KeyEntry entry : keyEntries) {
-            try {
-                ResponseEntity<DescribeKeyResponse> descResponse = kmsApiService.describeKey(entry.getKeyId());
-                DescribeKeyResponse describe = descResponse.getBody();
-                rows.add(new KeyRow(entry.getKeyId(), describe != null ? describe.getKeyMetadata() : null));
-            } catch (Exception ex) {
-                rows.add(new KeyRow(entry.getKeyId(), null));
-            }
+            rows.add(new KeyRow(entry.getKeyId(), toMetadata(entry)));
         }
         return PaginatedResponseDto.<KeyRow>builder()
                 .content(rows)
@@ -102,6 +96,24 @@ public class KeyManagementView extends AbstractPaginatedView<KeyManagementView.K
                 .totalElements((body != null && body.getTotalElements() != null) ? body.getTotalElements() : 0L)
                 .pageNumber(page)
                 .pageSize(size)
+                .build();
+    }
+
+    private DescribeKeyResponse.KeyMetadata toMetadata(ListKeysResponse.KeyEntry entry) {
+        return DescribeKeyResponse.KeyMetadata.builder()
+                .keyId(entry.getKeyId())
+                .wrn(entry.getKeyWrn())
+                .keyAlias(entry.getAlias())
+                .keyStatus(entry.getStatus())
+                .keySpec(entry.getKeySpec())
+                .keyUsage(entry.getKeyUsage())
+                .origin(entry.getOrigin())
+                .currentVersion(entry.getCurrentVersion())
+                .description(entry.getDescription())
+                .rotationEnabled(entry.getRotationEnabled())
+                .rotationPeriodInDays(entry.getRotationPeriodInDays())
+                .pendingDeletionWindowDays(entry.getPendingDeletionWindowDays())
+                .deletionDate(entry.getDeletionDate())
                 .build();
     }
 

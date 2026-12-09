@@ -1,0 +1,5 @@
+app:
+  kms:
+    cache:
+      expiry-minutes: 30
+      maximum-size: 10000

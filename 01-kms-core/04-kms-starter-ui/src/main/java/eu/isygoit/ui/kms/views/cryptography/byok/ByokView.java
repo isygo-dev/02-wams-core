@@ -349,7 +349,10 @@ public class ByokView extends ManagementVerticalView {
             KmsDtos.ListKeysResponse keys = response.getBody();
             if (keys != null && keys.getKeys() != null) {
                 keyOptions = keys.getKeys().stream()
-                        .map(entry -> fetchAliasAndOrigin(entry.getKeyId()))
+                        .map(entry -> new KeyOption(
+                                entry.getKeyId(),
+                                entry.getAlias() != null && !entry.getAlias().isBlank() ? entry.getAlias() : entry.getKeyId(),
+                                entry.getOrigin() == IEnumKeyOrigin.Types.EXTERNAL))
                         .filter(KeyOption::isExternal)
                         .collect(Collectors.toList());
                 keyCombo.setItems(keyOptions);
@@ -373,27 +376,6 @@ public class ByokView extends ManagementVerticalView {
         } finally {
             showLoading(false);
         }
-    }
-
-    private KeyOption fetchAliasAndOrigin(String keyId) {
-        try {
-            ResponseEntity<KmsDtos.DescribeKeyResponse> response = kmsApiService.describeKey(keyId);
-            KmsDtos.DescribeKeyResponse desc = response.getBody();
-            if (desc != null && desc.getKeyMetadata() != null) {
-                String alias = desc.getKeyMetadata().getKeyAlias();
-                IEnumKeyOrigin.Types origin = desc.getKeyMetadata().getOrigin();
-                boolean isExternal = origin == IEnumKeyOrigin.Types.EXTERNAL;
-                return new KeyOption(keyId, alias, isExternal);
-            }
-        } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
-            showErrorNotification(I18n.t("kms.byok.view.fetch.key.error", errorMsg));
-            log.error("Error fetching key details for {}: {}", keyId, errorMsg);
-        } catch (Exception e) {
-            showErrorNotification(I18n.t("kms.byok.view.fetch.key.details.error", keyId, e.getMessage()));
-            log.error("Error fetching key details for {}: {}", keyId, e.getMessage());
-        }
-        return new KeyOption(keyId, keyId, false);
     }
 
     private void updateKeyStatus() {

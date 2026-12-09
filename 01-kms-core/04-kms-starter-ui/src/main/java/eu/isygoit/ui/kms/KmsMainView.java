@@ -109,12 +109,10 @@ public class KmsMainView extends ManagementVerticalView {
             var response = kmsApiService.listKeys(100, null);
             if (response.getBody() != null && response.getBody().getKeys() != null) {
                 List<KeyUsageStatsPanel.KeyOption> options = response.getBody().getKeys().stream()
-                        .map(entry -> {
-                            String keyId = entry.getKeyId();
-                            var usage = fetchKeyUsage(keyId);
-                            String alias = fetchAlias(keyId);
-                            return new KeyUsageStatsPanel.KeyOption(keyId, alias, usage);
-                        })
+                        .map(entry -> new KeyUsageStatsPanel.KeyOption(
+                                entry.getKeyId(),
+                                entry.getAlias() != null && !entry.getAlias().isBlank() ? entry.getAlias() : entry.getKeyId(),
+                                entry.getKeyUsage()))
                         .collect(Collectors.toList());
                 usageStatsPanel.setKeyOptions(options);
                 auditLogPanel.setKeyOptions(options);
@@ -122,28 +120,6 @@ public class KmsMainView extends ManagementVerticalView {
         } catch (Exception e) {
             // log error
         }
-    }
-
-    private eu.isygoit.enums.IEnumKeyUsage.Types fetchKeyUsage(String keyId) {
-        try {
-            var response = kmsApiService.describeKey(keyId);
-            var desc = response.getBody();
-            if (desc != null && desc.getKeyMetadata() != null) {
-                return desc.getKeyMetadata().getKeyUsage();
-            }
-        } catch (Exception e) { /* ignore */ }
-        return null;
-    }
-
-    private String fetchAlias(String keyId) {
-        try {
-            var response = kmsApiService.describeKey(keyId);
-            var desc = response.getBody();
-            if (desc != null && desc.getKeyMetadata() != null && desc.getKeyMetadata().getKeyAlias() != null) {
-                return desc.getKeyMetadata().getKeyAlias();
-            }
-        } catch (Exception e) { /* ignore */ }
-        return keyId;
     }
 
     private DashboardShortcutsBar buildShortcutsBar() {

@@ -48,11 +48,7 @@ public class TenantService extends CrudService<Long, Tenant, TenantRepository> i
     @Override
     public Tenant findByNameIgnoreCase(String tenantName) {
         Optional<Tenant> optional = repository().findByNameIgnoreCase(tenantName);
-        if (optional.isPresent()) {
-            return optional.get();
-        }
-
-        return null;
+        return optional.orElse(null);
     }
 
     @Override

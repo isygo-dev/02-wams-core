@@ -283,10 +283,13 @@ public final class KmsDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    @Schema(description = "Response listing keys (basic info)")
+    @Schema(description = "Response listing keys with summary metadata")
     public static class ListKeysResponse {
         @Schema(description = "List of key entries")
         private List<KeyEntry> keys;
+
+        @Schema(description = "Total number of grants across all keys")
+        private Long totalGrantCount;
 
         @Schema(description = "Pagination token for next page")
         private String nextToken;
@@ -307,7 +310,7 @@ public final class KmsDtos {
         @Builder
         @NoArgsConstructor
         @AllArgsConstructor
-        @Schema(description = "Basic key entry")
+        @Schema(description = "Key summary entry")
         public static class KeyEntry {
 
             @Schema(description = "Key ID")
@@ -321,6 +324,33 @@ public final class KmsDtos {
 
             @Schema(description = "Key status")
             private IEnumKeyStatus.Types status;
+
+            @Schema(description = "Key specification")
+            private IEnumKeySpec.Types keySpec;
+
+            @Schema(description = "Key usage")
+            private IEnumKeyUsage.Types keyUsage;
+
+            @Schema(description = "Key origin")
+            private IEnumKeyOrigin.Types origin;
+
+            @Schema(description = "Current active version ID")
+            private String currentVersion;
+
+            @Schema(description = "Key description")
+            private String description;
+
+            @Schema(description = "Whether automatic rotation is enabled")
+            private Boolean rotationEnabled;
+
+            @Schema(description = "Rotation period in days")
+            private Integer rotationPeriodInDays;
+
+            @Schema(description = "Pending deletion window in days")
+            private Integer pendingDeletionWindowDays;
+
+            @Schema(description = "Date when the key will be permanently deleted")
+            private LocalDateTime deletionDate;
         }
     }
 

@@ -19,4 +19,10 @@ public class AppProperties extends ComAppProperties {
 
     @Value("${app.quartz.password.less-remaining-days}")
     private Integer pwdExpiredLessRemainigDays;
+
+    @Value("${app.kms.cache.expiry-minutes:30}")
+    private Long kmsCacheExpiryMinutes = 30L;
+
+    @Value("${app.kms.cache.maximum-size:10000}")
+    private Long kmsCacheMaximumSize = 10_000L;
 }

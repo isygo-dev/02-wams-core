@@ -37,6 +37,10 @@ class KeyManagementServiceTest {
     @Mock
     private KmsKeyRepository kmsKeyRepository;
     @Mock
+    private KmsAuditLogRepository kmsAuditLogRepository;
+    @Mock
+    private KmsKeyGrantRepository kmsKeyGrantRepository;
+    @Mock
     private KmsKeyVersionRepository kmsKeyVersionRepository;
     @Mock
     private KmsAliasRepository kmsAliasRepository;
@@ -165,7 +169,10 @@ class KeyManagementServiceTest {
             ListKeysResponse response = keyManagementService.listKeys(tenant, 10, null);
 
             assertThat(response.getKeys()).hasSize(1);
+            assertThat(response.getKeys().get(0).getAlias()).isEqualTo("alias:my-key");
+            assertThat(response.getKeys().get(0).getStatus()).isEqualTo(IEnumKeyStatus.Types.ENABLED);
             assertThat(response.getTotalElements()).isEqualTo(1);
+            assertThat(response.getTotalGrantCount()).isZero();
             assertThat(response.getTruncated()).isFalse();
         }
     }
@@ -573,16 +580,46 @@ class KeyManagementServiceTest {
         @DisplayName("Retrieve usage counts and last used date")
         void getKeyUsageStats() {
             KmsKey key = createMockKey(IEnumKeyStatus.Types.ENABLED, IEnumKeyOrigin.Types.WAMS_KMS);
+            LocalDateTime lastUsed = LocalDateTime.now().minusDays(1);
+            KmsAuditLogRepository.UsageStatsProjection usageStats =
+                    mock(KmsAuditLogRepository.UsageStatsProjection.class);
             when(kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)).thenReturn(Optional.of(key));
-            when(cryptoService.getEncryptCount(tenant, keyId)).thenReturn(100L);
-            when(cryptoService.getDecryptCount(tenant, keyId)).thenReturn(50L);
-            when(cryptoService.getLastUsedDate(tenant, keyId)).thenReturn(LocalDateTime.now().minusDays(1));
+            when(kmsAuditLogRepository.getUsageStatsByTenantAndKeyId(
+                    tenant, keyId, IKmsActionType.Types.ENCRYPT, IKmsActionType.Types.DECRYPT))
+                    .thenReturn(usageStats);
+            when(usageStats.getEncryptCount()).thenReturn(100L);
+            when(usageStats.getDecryptCount()).thenReturn(50L);
+            when(usageStats.getLastUsedDate()).thenReturn(lastUsed);
 
             KeyUsageStatsResponse response = keyManagementService.getKeyUsageStats(tenant, keyId);
 
             assertThat(response.getEncryptCount()).isEqualTo(100L);
             assertThat(response.getDecryptCount()).isEqualTo(50L);
-            assertThat(response.getLastUsedDate()).isNotNull();
+            assertThat(response.getLastUsedDate()).isEqualTo(lastUsed);
+            verify(kmsAuditLogRepository).getUsageStatsByTenantAndKeyId(
+                    tenant, keyId, IKmsActionType.Types.ENCRYPT, IKmsActionType.Types.DECRYPT);
+            verifyNoInteractions(cryptoService);
+        }
+
+        @Test
+        @DisplayName("Return zero counts and no last-used date when no audit rows exist")
+        void getKeyUsageStatsWithoutAuditRows() {
+            KmsKey key = createMockKey(IEnumKeyStatus.Types.ENABLED, IEnumKeyOrigin.Types.WAMS_KMS);
+            KmsAuditLogRepository.UsageStatsProjection usageStats =
+                    mock(KmsAuditLogRepository.UsageStatsProjection.class);
+            when(kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)).thenReturn(Optional.of(key));
+            when(kmsAuditLogRepository.getUsageStatsByTenantAndKeyId(
+                    tenant, keyId, IKmsActionType.Types.ENCRYPT, IKmsActionType.Types.DECRYPT))
+                    .thenReturn(usageStats);
+            when(usageStats.getEncryptCount()).thenReturn(0L);
+            when(usageStats.getDecryptCount()).thenReturn(0L);
+            when(usageStats.getLastUsedDate()).thenReturn(null);
+
+            KeyUsageStatsResponse response = keyManagementService.getKeyUsageStats(tenant, keyId);
+
+            assertThat(response.getEncryptCount()).isZero();
+            assertThat(response.getDecryptCount()).isZero();
+            assertThat(response.getLastUsedDate()).isNull();
         }
     }
 }

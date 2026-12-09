@@ -307,7 +307,8 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
             KmsDtos.ListKeysResponse keys = response.getBody();
             if (keys != null && keys.getKeys() != null) {
                 availableKeyOptions = keys.getKeys().stream()
-                        .map(entry -> new KeyOption(entry.getKeyId(), fetchAlias(entry.getKeyId())))
+                        .map(entry -> new KeyOption(entry.getKeyId(),
+                                entry.getAlias() != null && !entry.getAlias().isBlank() ? entry.getAlias() : entry.getKeyId()))
                         .collect(Collectors.toList());
                 kmsKeyCombo.setItems(availableKeyOptions);
             } else {
@@ -321,19 +322,6 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
         } catch (Exception e) {
             log.error("Failed to load KMS keys", e);
         }
-    }
-
-    private String fetchAlias(String keyId) {
-        try {
-            ResponseEntity<KmsDtos.DescribeKeyResponse> response = kmsApiService.describeKey(keyId);
-            KmsDtos.DescribeKeyResponse desc = response.getBody();
-            if (desc != null && desc.getKeyMetadata() != null && desc.getKeyMetadata().getKeyAlias() != null) {
-                return desc.getKeyMetadata().getKeyAlias();
-            }
-        } catch (Exception e) {
-            // ignore
-        }
-        return keyId;
     }
 
     protected void setupAlgorithmChangeListener() {

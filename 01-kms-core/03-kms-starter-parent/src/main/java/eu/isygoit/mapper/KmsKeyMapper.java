@@ -31,6 +31,15 @@ public interface KmsKeyMapper {
                         .keyId(key.getKeyId())
                         .alias(key.getPrimaryKeyAlias())
                         .status(key.getKeyStatus())
+                        .keySpec(key.getKeySpec())
+                        .keyUsage(key.getKeyUsage())
+                        .origin(key.getOrigin())
+                        .currentVersion(key.getCurrentVersionId())
+                        .description(key.getDescription())
+                        .rotationEnabled(key.getRotationEnabled())
+                        .rotationPeriodInDays(key.getRotationPeriodInDays())
+                        .pendingDeletionWindowDays(key.getPendingDeletionWindowDays())
+                        .deletionDate(key.getDeletionDate())
                         .build())
                 .toList();
 
@@ -45,4 +54,3 @@ public interface KmsKeyMapper {
     }
 
 }
-

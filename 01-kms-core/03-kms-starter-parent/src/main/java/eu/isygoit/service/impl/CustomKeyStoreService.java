@@ -353,7 +353,8 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
 
     @Scheduled(fixedDelayString = "${kms.custom-key-store.health-check-interval-ms:300000}")
     public void healthCheckAllStores() {
-        List<KmsCustomKeyStore> stores = customKeyStoreRepository.findAll();
+        List<KmsCustomKeyStore> stores =
+                customKeyStoreRepository.findByStatus(IEnumCustomKeyStoreStatus.Types.CONNECTED);
         for (KmsCustomKeyStore store : stores) {
             if (store.getStatus() == IEnumCustomKeyStoreStatus.Types.CONNECTED) {
                 try {

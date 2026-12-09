@@ -159,7 +159,8 @@ public class CryptoOperationsView extends ManagementVerticalView {
             KmsDtos.ListKeysResponse keys = response.getBody();
             if (keys != null && keys.getKeys() != null) {
                 keyOptions = keys.getKeys().stream()
-                        .map(entry -> new KeyOption(entry.getKeyId(), fetchAlias(entry.getKeyId())))
+                        .map(entry -> new KeyOption(entry.getKeyId(),
+                                entry.getAlias() != null && !entry.getAlias().isBlank() ? entry.getAlias() : entry.getKeyId()))
                         .collect(Collectors.toList());
                 keyCombo.setItems(keyOptions);
             } else {
@@ -184,25 +185,6 @@ public class CryptoOperationsView extends ManagementVerticalView {
         } finally {
             showLoading(false);
         }
-    }
-
-    private String fetchAlias(String keyId) {
-        try {
-            ResponseEntity<KmsDtos.DescribeKeyResponse> response = kmsApiService.describeKey(keyId);
-            KmsDtos.DescribeKeyResponse desc = response.getBody();
-            if (desc != null && desc.getKeyMetadata() != null && StringUtils.hasText(desc.getKeyMetadata().getKeyAlias())) {
-                return desc.getKeyMetadata().getKeyAlias();
-            }
-        } catch (FeignException e) {
-            Notification.show(I18n.t("kms.crypto.view.fetch.alias.failed", (e.status() == 500 ? e.contentUTF8() : e.getMessage())),
-                    5000, Notification.Position.BOTTOM_END);
-            log.error("Failed to fetch alias for keyId: {}", keyId, e);
-        } catch (Exception e) {
-            Notification.show(I18n.t("kms.crypto.view.fetch.alias.failed", e.getMessage()),
-                    5000, Notification.Position.BOTTOM_END);
-            log.error("Failed to fetch alias for keyId: {}", keyId, e);
-        }
-        return keyId;
     }
 
     private void loadKeyMetadata() {

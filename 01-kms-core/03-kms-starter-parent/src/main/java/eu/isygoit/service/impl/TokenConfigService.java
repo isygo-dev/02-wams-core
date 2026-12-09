@@ -6,7 +6,6 @@ import eu.isygoit.com.rest.service.tenancy.CodeAssignableTenantService;
 import eu.isygoit.config.JwtProperties;
 import eu.isygoit.constants.TenantConstants;
 import eu.isygoit.enums.IEnumKeySpec;
-import eu.isygoit.enums.IEnumKeyStatus;
 import eu.isygoit.enums.IEnumToken;
 import eu.isygoit.exception.InvalidJwtKeySpecException;
 import eu.isygoit.exception.KmsKeyNotFoundException;
@@ -22,12 +21,14 @@ import eu.isygoit.repository.TokenConfigRepository;
 import eu.isygoit.service.ITokenConfigService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
@@ -102,7 +103,12 @@ public class TokenConfigService extends CodeAssignableTenantService<Long, TokenC
             TokenConfig tokenConfig = optional.get();
             // If a KMS key is linked, refresh its secrets from the current active version
             if (StringUtils.hasText(tokenConfig.getKmsKeyId())) {
-                return fillSecretsWithCurrentKmsKeyVersion(tenant, tokenConfig, kmsKeyVersionId);
+                TokenConfig runtimeConfig = new TokenConfig();
+                BeanUtils.copyProperties(tokenConfig, runtimeConfig);
+                if (tokenConfig.getAudience() != null) {
+                    runtimeConfig.setAudience(new HashSet<>(tokenConfig.getAudience()));
+                }
+                return fillSecretsWithCurrentKmsKeyVersion(tenant, runtimeConfig, kmsKeyVersionId);
             }
             return tokenConfig;
         }
@@ -166,8 +172,7 @@ public class TokenConfigService extends CodeAssignableTenantService<Long, TokenC
 
     /**
      * Fills the token configuration with the current active key material of the linked KMS key.
-     * This method is called every time the configuration is used (prepareTokenConfig)
-     * and also during create/update to persist a snapshot (optional).
+     * This method is called when a configuration is prepared and during create/update to populate key material.
      */
     public TokenConfig fillSecretsWithCurrentKmsKeyVersion(String tenant, TokenConfig tokenConfig, String kmsKeyVersionId) {
         if (!StringUtils.hasText(tokenConfig.getKmsKeyId())) {
@@ -183,7 +188,8 @@ public class TokenConfigService extends CodeAssignableTenantService<Long, TokenC
             kmsKeyVersionId = kmsKey.getCurrentVersionId();
         }
         KmsKeyVersion activeVersion = kmsKeyVersionRepository
-                .findByTenantAndKeyIdAndVersionIdAndKeyStatus(tenant, kmsKey.getKeyId(), kmsKeyVersionId, IEnumKeyStatus.Types.ENABLED)
+                .findByTenantAndKeyIdAndVersionId(tenant, kmsKey.getKeyId(), kmsKeyVersionId)
+                .filter(KmsKeyVersion::isEnabled)
                 .orElseThrow(() -> new NoActiveVersionException("No active version found for KMS key " + kmsKey.getKeyId()));
 
         // Derive signature algorithm from the key spec

@@ -3,16 +3,22 @@ package eu.isygoit.repository;
 import eu.isygoit.enums.IEnumAuth;
 import eu.isygoit.enums.IEnumPasswordStatus;
 import eu.isygoit.model.PasswordInfo;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The interface Password info repository.
  */
 public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<PasswordInfo, Long> {
+    @Cacheable(cacheNames = "passwordInfoLookup", key = "#p0", unless = "#result == null")
+    Optional<PasswordInfo> findById(Long id);
+
     /**
      * Gets password infos by user id and valid status.
      *
@@ -20,6 +26,7 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * @return the password infos by user id and valid status
      */
     @Query("SELECT p FROM PasswordInfo p WHERE p.userId = :userId AND p.status = 'VALID'")
+    @Cacheable(cacheNames = "passwordInfoLookup", key = "#p0", unless = "#result == null")
     List<PasswordInfo> getPasswordInfosByUserIdAndValidStatus(@Param("userId") Long userId);
 
     /**
@@ -29,6 +36,7 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * @param authType the auth type
      * @return the list
      */
+    @Cacheable(cacheNames = "passwordInfoLookup", key = "{#p0, #p1}", unless = "#result == null")
     List<PasswordInfo> findByStatusAndAuthType(IEnumPasswordStatus.Types status, IEnumAuth.Types authType);
 
     /**
@@ -38,6 +46,7 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * @param authType the auth type
      * @return the list
      */
+    @Cacheable(cacheNames = "passwordInfoLookup", key = "{#p0, #p1}", unless = "#result == null")
     List<PasswordInfo> findByUserIdAndAuthTypeOrderByCreateDateDesc(Long userId, IEnumAuth.Types authType);
 
     /**
@@ -48,6 +57,7 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * @return the int
      */
     @Modifying
+    @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
     @Query("update PasswordInfo pi set pi.status = 'DEPRECATED' where pi.userId= :userId and pi.authType= :authType")
     int deactivateOldPasswords(@Param("userId") Long userId,
                                @Param("authType") IEnumAuth.Types authType);
@@ -57,6 +67,7 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * 0 if the code was already used, locked or replaced.
      */
     @Modifying
+    @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
     @Query("update PasswordInfo pi set pi.status = 'DEPRECATED' where pi.id = :id and pi.status = 'VALID'")
     int consumeIfValid(@Param("id") Long id);
 
@@ -64,6 +75,7 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * Atomically counts one failed attempt (no lost updates under concurrent guessing).
      */
     @Modifying
+    @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
     @Query("update PasswordInfo pi set pi.failedAttempts = pi.failedAttempts + 1 where pi.id = :id")
     int incrementFailedAttempts(@Param("id") Long id);
 
@@ -77,6 +89,8 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
      * Locks a still-VALID credential once its attempt budget is exhausted.
      */
     @Modifying
+    @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
     @Query("update PasswordInfo pi set pi.status = 'LOCKED' where pi.id = :id and pi.status = 'VALID'")
     int lockIfValid(@Param("id") Long id);
+
 }
