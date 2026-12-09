@@ -1,8 +1,10 @@
 package eu.isygoit.ui.kms.views.cryptography.keyStore.dialog;
 
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.dependency.CssImport;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import eu.isygoit.dto.KmsDtos;
 import eu.isygoit.enums.IEnumCustomKeyStoreType;
 import eu.isygoit.helper.DateHelper;
@@ -64,16 +66,24 @@ public class CustomKeyStoreDetailsViewDialog extends KmsDetailsDialog {
     }
 
     private void buildCloudHsmSection(KmsDtos.DescribeCustomKeyStoreResponse.CustomKeyStore store) {
-        Div grid = createDetailGrid();
-        // Cluster IDs and PEM material remain copyable even when short.
-        addFieldToGrid(grid, VaadinIcon.CLOUD, I18n.t("kms.keystore.details.field.cloudhsm.cluster"),
+        Div credentialsGrid = createDetailGrid();
+        // Cluster IDs remain copyable even when short.
+        addFieldToGrid(credentialsGrid, VaadinIcon.CLOUD, I18n.t("kms.keystore.details.field.cloudhsm.cluster"),
                 store.getCloudHsmClusterId(), true);
         // Never expose the configured password in the details view.
-        addFieldToGrid(grid, VaadinIcon.LOCK, I18n.t("kms.keystore.details.field.keystore.password"),
+        addFieldToGrid(credentialsGrid, VaadinIcon.LOCK, I18n.t("kms.keystore.details.field.keystore.password"),
                 store.getKeyStorePassword() != null ? I18n.t("kms.keystore.details.value.redacted") : null);
-        addFieldToGrid(grid, VaadinIcon.FILE_TEXT, I18n.t("kms.keystore.details.field.trust.anchor"),
+
+        Div certificateGrid = createDetailGrid();
+        // Trust anchor certificates are PEM material and remain copyable.
+        addFieldToGrid(certificateGrid, VaadinIcon.FILE_TEXT, I18n.t("kms.keystore.details.field.trust.anchor"),
                 store.getTrustAnchorCertificate(), true);
-        addDetailsTab("cloudhsm", grid);
+
+        VerticalLayout content = new VerticalLayout(credentialsGrid, certificateGrid);
+        content.setWidthFull();
+        content.setPadding(false);
+        content.setSpacing(true);
+        addDetailsTab("cloudhsm", content);
     }
 
     private void buildExternalKeyStoreSection(KmsDtos.DescribeCustomKeyStoreResponse.CustomKeyStore store) {
@@ -131,9 +141,9 @@ public class CustomKeyStoreDetailsViewDialog extends KmsDetailsDialog {
         addDetailsTab("metadata", grid);
     }
 
-    private void addDetailsTab(String section, Div grid) {
+    private void addDetailsTab(String section, Component content) {
         String title = I18n.t("kms.keystore.details.section." + section);
-        addTab(title, createSection(title, grid));
+        addTab(title, createSection(title, content));
     }
 
     private void buildAudit(KmsDtos.DescribeCustomKeyStoreResponse.CustomKeyStore store) {
