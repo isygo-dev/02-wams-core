@@ -143,6 +143,12 @@
   animation: plan-job-blink 1.2s ease-in-out infinite;
 }
 
+.plan-job-live-dot--accepted,
+.plan-job-live-dot--validating { background: var(--lumo-contrast-50pct); }
+.plan-job-live-dot--normalizing { background: var(--lumo-primary-color); }
+.plan-job-live-dot--solving { background: var(--lumo-success-color); }
+.plan-job-live-dot--stopping { background: var(--lumo-warning-color); }
+
 @keyframes plan-job-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.2; }

@@ -49,7 +49,7 @@ public final class PlanEnumTag {
             return tag;
         }
         Span dot = new Span();
-        dot.addClassName("plan-job-live-dot");
+        dot.addClassNames("plan-job-live-dot", "plan-job-live-dot--" + status.name().toLowerCase(java.util.Locale.ROOT));
         dot.getElement().setAttribute("title", statusLabel(status));
         Span wrapper = new Span(dot, tag);
         wrapper.addClassName("plan-job-status");
