@@ -62,7 +62,7 @@ public class PlanJobCard extends BaseCodeAssignableCard<PlanJobsView, PlanFeignS
 
     @Override
     protected Span buildStatusTag() {
-        return PlanEnumTag.ofStatus(item.getStatus());
+        return PlanEnumTag.ofStatusLive(item.getStatus());
     }
 
     @Override

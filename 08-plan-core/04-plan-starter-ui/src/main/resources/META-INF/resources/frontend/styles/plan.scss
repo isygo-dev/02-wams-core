@@ -128,6 +128,30 @@
   gap: var(--lumo-space-xs);
 }
 
+/* blinking dot shown next to the status of a job that is being computed */
+.plan-job-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lumo-space-xs);
+}
+
+.plan-job-live-dot {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--lumo-success-color);
+  animation: plan-job-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes plan-job-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-job-live-dot { animation: none; }
+}
+
 @media (max-width: 640px) {
   .plan-job-lookup {
     flex-direction: column;

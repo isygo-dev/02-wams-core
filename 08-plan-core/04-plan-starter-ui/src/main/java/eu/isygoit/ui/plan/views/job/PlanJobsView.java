@@ -1,14 +1,18 @@
 package eu.isygoit.ui.plan.views.job;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.spring.annotation.RouteScope;
 import com.vaadin.flow.spring.annotation.SpringComponent;
+import eu.isygoit.async.ContextAwareAsync;
 import eu.isygoit.dto.common.CriteriaFieldDto;
 import eu.isygoit.dto.common.PaginatedResponseDto;
 import eu.isygoit.dto.data.PlanJobMinDto;
@@ -20,16 +24,20 @@ import eu.isygoit.ui.common.view.AbstractPaginatedView;
 import eu.isygoit.ui.plan.common.PlanEnumTag;
 import eu.isygoit.ui.plan.common.PlanErrors;
 import eu.isygoit.ui.plan.common.PlanFormats;
+import eu.isygoit.ui.plan.common.PlanJobStatusRules;
 import eu.isygoit.ui.plan.common.PlanPush;
 import eu.isygoit.ui.plan.layout.PlanMainLayout;
 import jakarta.annotation.security.PermitAll;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Planning jobs list (route {@code plan/jobs}), aligned on the EDYRA pilot {@code StudentView}: server-side
@@ -52,6 +60,11 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
     private final PlanFeignService service;
     private final PlanJobActions actions;
 
+    /** Status refresh period while at least one job of the page is being computed. */
+    private static final int STATUS_POLL_MILLIS = 15_000;
+    private Registration pollRegistration;
+    private volatile boolean pollInFlight;
+
     @Autowired
     public PlanJobsView(PlanFeignService service, ObjectMapper objectMapper) {
         this.service = service;
@@ -59,6 +72,86 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
         PlanPush.ensure(UI.getCurrent());
 
         initPaginatedView();   // template method
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Live status refresh (every 15 s, asynchronous)
+    // ══════════════════════════════════════════════════════════════
+
+    @Override
+    protected void onAttach(AttachEvent event) {
+        super.onAttach(event);
+        UI ui = event.getUI();
+        PlanPush.ensure(ui);
+        ui.setPollInterval(STATUS_POLL_MILLIS);
+        pollRegistration = ui.addPollListener(e -> pollActiveJobs(ui));
+    }
+
+    @Override
+    protected void onDetach(DetachEvent event) {
+        if (pollRegistration != null) {
+            pollRegistration.remove();
+            pollRegistration = null;
+        }
+        event.getUI().setPollInterval(-1);
+        super.onDetach(event);
+    }
+
+    /**
+     * Runs on the UI thread at each poll: when the page holds a job being computed, re-fetches the page off the
+     * UI thread and re-renders only if a status changed (open dialogs and scroll stay untouched).
+     */
+    private void pollActiveJobs(UI ui) {
+        if (pollInFlight || customModeActive
+                || currentItems.stream().noneMatch(j -> PlanJobStatusRules.isActive(j.getStatus()))) {
+            return;
+        }
+        pollInFlight = true;
+        final int page = currentPage;
+        final String criteria = currentCriteria;
+        ContextAwareAsync.supplyAsync(() -> {
+            boolean filtered = criteria != null && !criteria.isBlank();
+            PaginatedResponseDto<? extends PlanJobMinDto> body = filtered
+                    ? fetchFilteredPage(criteria, page, pageSize)
+                    : fetchPage(page, pageSize);
+            return body != null && body.getContent() != null
+                    ? new ArrayList<PlanJobMinDto>(body.getContent()) : null;
+        }).whenComplete((fresh, error) -> {
+            if (error != null || fresh == null) {
+                pollInFlight = false;
+                if (error != null) {
+                    log.debug("Job status poll failed", error);
+                }
+                return;
+            }
+            ui.access(() -> {
+                try {
+                    if (page == currentPage && statusChanged(currentItems, fresh)) {
+                        currentItems = new ArrayList<>(fresh);
+                        applyLocalFilter();
+                    }
+                } finally {
+                    pollInFlight = false;
+                }
+            });
+        });
+    }
+
+    private static boolean statusChanged(List<PlanJobMinDto> current, List<PlanJobMinDto> fresh) {
+        if (current.size() != fresh.size()) {
+            return true;
+        }
+        for (int i = 0; i < current.size(); i++) {
+            PlanJobMinDto a = current.get(i);
+            PlanJobMinDto b = fresh.get(i);
+            if (!Objects.equals(a.getId(), b.getId())
+                    || a.getStatus() != b.getStatus()
+                    || !Objects.equals(a.getCompletedAt(), b.getCompletedAt())
+                    || !Objects.equals(a.getMessage(), b.getMessage())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -120,7 +213,7 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
                 .setAutoWidth(true).setFlexGrow(1).setSortable(true);
         grid.addColumn(PlanJobMinDto::getEngine).setHeader(I18n.t("plan.ui.jobs.engine"))
                 .setAutoWidth(true).setSortable(true);
-        grid.addComponentColumn(job -> job.getStatus() == null ? new Span() : PlanEnumTag.ofStatus(job.getStatus()))
+        grid.addComponentColumn(job -> job.getStatus() == null ? new Span() : PlanEnumTag.ofStatusLive(job.getStatus()))
                 .setHeader(I18n.t("plan.ui.jobs.status")).setAutoWidth(true).setFlexGrow(0)
                 .setComparator(Comparator.comparing(PlanJobMinDto::getStatus,
                         Comparator.nullsLast(Comparator.naturalOrder())));

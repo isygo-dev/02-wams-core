@@ -31,6 +31,18 @@ public final class PlanJobStatusRules {
     }
 
     /**
+     * The job is being computed right now (picked up and not yet finished): the UI shows a blinking
+     * indicator and keeps polling its status.
+     */
+    public static boolean isActive(IEnumJobStatusCode.Types status) {
+        return status == IEnumJobStatusCode.Types.ACCEPTED
+                || status == IEnumJobStatusCode.Types.VALIDATING
+                || status == IEnumJobStatusCode.Types.NORMALIZING
+                || status == IEnumJobStatusCode.Types.SOLVING
+                || status == IEnumJobStatusCode.Types.STOPPING;
+    }
+
+    /**
      * The request can be replaced only while no worker has picked the job up.
      */
     public static boolean isEditable(IEnumJobStatusCode.Types status) {

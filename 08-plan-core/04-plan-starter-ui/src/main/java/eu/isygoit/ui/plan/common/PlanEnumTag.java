@@ -40,6 +40,23 @@ public final class PlanEnumTag {
     }
 
     /**
+     * Status tag preceded by a blinking dot while the job is being computed (see
+     * {@link PlanJobStatusRules#isActive}); the plain tag otherwise.
+     */
+    public static Span ofStatusLive(IEnumJobStatusCode.Types status) {
+        Span tag = ofStatus(status);
+        if (tag == null || !PlanJobStatusRules.isActive(status)) {
+            return tag;
+        }
+        Span dot = new Span();
+        dot.addClassName("plan-job-live-dot");
+        dot.getElement().setAttribute("title", statusLabel(status));
+        Span wrapper = new Span(dot, tag);
+        wrapper.addClassName("plan-job-status");
+        return wrapper;
+    }
+
+    /**
      * Translated job status ({@code plan.ui.status.*}); a dash when missing.
      */
     public static String statusLabel(IEnumJobStatusCode.Types status) {
