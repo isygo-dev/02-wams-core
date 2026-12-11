@@ -25,7 +25,7 @@
         <java.version>17</java.version>
 
         <!-- Main service stack version -->
-        <isygoit.service.stack.version>WS-1.0.261129-T0903</isygoit.service.stack.version>
+        <isygoit.service.stack.version>WS-1.0.261129-T0904</isygoit.service.stack.version>
 
         <!-- Spring Boot and Cloud -->
         <spring-boot.version>3.0.7</spring-boot.version>
