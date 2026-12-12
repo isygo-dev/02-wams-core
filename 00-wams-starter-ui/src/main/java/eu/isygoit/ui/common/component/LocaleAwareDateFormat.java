@@ -42,7 +42,7 @@ public final class LocaleAwareDateFormat {
     }
 
     /**
-     * Dates are written with the digits chosen for the session (Latin or Arabic-Indic).
+     * Dates use the session's digit preference, except Arabic-language UIs always use Latin digits.
      */
     private static DateTimeFormatter withDigits(DateTimeFormatter formatter) {
         return formatter.withDecimalStyle(java.time.format.DecimalStyle.of(NumberStyle.localize(I18n.getCurrentLocale())));

@@ -37,6 +37,7 @@ public final class UserLanguage {
             session.setAttribute(SESSION_LOCALE, locale);
         }
         if (ui != null) {
+            ui.setLocale(eu.isygoit.ui.common.component.NumberStyle.localize(locale));
             ui.getPage().executeJs("try{document.cookie='" + COOKIE
                     + "='+$0+'; path=/; max-age=31536000; SameSite=Lax'}catch(e){}", locale.toLanguageTag());
         }
@@ -72,10 +73,12 @@ public final class UserLanguage {
         }
         Locale locale = chosen().or(() -> institutionDefault == null
                 ? Optional.empty() : institutionDefault.defaultLanguage().flatMap(UserLanguage::supported)).orElse(null);
-        if (locale != null && !locale.equals(I18n.getCurrentLocale())) {
-            I18n.setLocale(locale);
+        if (locale != null) {
+            if (!locale.equals(I18n.getCurrentLocale())) {
+                I18n.setLocale(locale);
+            }
             if (ui != null) {
-                ui.setLocale(locale);
+                ui.setLocale(eu.isygoit.ui.common.component.NumberStyle.localize(locale));
             }
         }
     }

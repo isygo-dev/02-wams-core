@@ -8,8 +8,8 @@ import java.util.Locale;
 
 /**
  * Which digits numbers and dates are written with: Latin ({@code 1,600,000}) or Arabic-Indic
- * ({@code ١٬٦٠٠٬٠٠٠}). The institution sets it in its profile; it is kept per user session. Every number and date
- * display builds its formats through this class so the whole screen follows the setting. Latin is the default.
+ * ({@code ١٬٦٠٠٬٠٠٠}). The institution sets it in its profile; it is kept per user session. Arabic-language UIs
+ * always use Latin digits for familiarity. Other languages follow the session setting.
  */
 public final class NumberStyle {
 
@@ -47,11 +47,18 @@ public final class NumberStyle {
     }
 
     /**
-     * The locale with the numbering system of the session forced (e.g. {@code ar_SA} with Latin digits).
+     * The locale with the numbering system of the session forced. Arabic-language UIs use Latin digits.
      */
     public static Locale localize(Locale base) {
         Locale locale = base == null ? I18n.getCurrentLocale() : base;
-        return new Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("nu", system()).build();
+        Locale currentLocale = I18n.getCurrentLocale();
+        boolean arabicLanguage = isArabic(locale) || isArabic(currentLocale);
+        String numberingSystem = arabicLanguage ? LATIN : system();
+        return new Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("nu", numberingSystem).build();
+    }
+
+    private static boolean isArabic(Locale locale) {
+        return locale != null && "ar".equalsIgnoreCase(locale.getLanguage());
     }
 
     /**
