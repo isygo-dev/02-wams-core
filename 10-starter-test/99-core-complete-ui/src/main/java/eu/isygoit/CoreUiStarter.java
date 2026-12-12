@@ -13,7 +13,7 @@ import org.springframework.context.annotation.PropertySource;
 /**
  * The type Kms starter.
  */
-//http://localhost:60600/swagger-ui/index.html
+//http://localhost:41600/swagger-ui/index.html
 @SpringBootApplication
 @EnableFeignClients
 @EnableConfigurationProperties

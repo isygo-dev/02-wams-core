@@ -11,7 +11,7 @@ config, host starter), **the Edyra Pilot wins** and the plan code is refactored 
 pilot and any earlier statement in it that contradicts the pilot ("no API-permission model", "do not copy MMS-only
 mail/messaging") is superseded by this section. Only the parts without a pilot equivalent stay plan-specific: the
 solver/engine, the job/log Kafka-Camel pipeline and the Cassandra log store. Ports: plan-service `40417`, plan-ui
-`60607`.
+`41607`.
 
 ### Roadmap
 
@@ -139,7 +139,7 @@ starts with Docker Compose. Nothing below has been compiled, built or executed; 
   and `target/camel` (produced by the host POM), glibc `eclipse-temurin:17-jre` (OR-Tools natives),
   `MaxRAMPercentage=60`,
   `/actuator/health` healthcheck.
-- Ports `40417` (plan-service) and `60607` (plan-ui); `plan.server.port=40417` in the cloud profiles.
+- Ports `40417` (plan-service) and `41607` (plan-ui); `plan.server.port=40417` in the cloud profiles.
 - `docker-compose.yml`: PostgreSQL, KRaft Kafka with `kafka-init` (`isygo.plan.jobs`, `.jobs.dlq`, `.logs`,
   `.logs.dlq`),
   Cassandra, the plan service; named volumes, healthchecks, `service_healthy` dependencies; config mounted from

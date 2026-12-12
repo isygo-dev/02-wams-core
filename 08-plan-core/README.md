@@ -35,7 +35,7 @@ plan keeps the pilot infrastructure: API-permission registration (`register-api-
 Kafka e-mail sending (`send-email` towards MMS), Hazelcast/JCache, next-code service, JWT/jasypt/feign settings as in
 `edyra-pilot-service.yml`.
 
-Ports: plan-service `40417` (not `40414`, which is `scui.server.port` in the cloud profiles), plan-ui `60607`.
+Ports: plan-service `40417` (not `40414`, which is `scui.server.port` in the cloud profiles), plan-ui `41607`.
 
 ### Roadmap
 
@@ -45,7 +45,7 @@ Ports: plan-service `40417` (not `40414`, which is `scui.server.port` in the clo
 | 1     | Safety / reliability (limits, solve guard, retry/DLQ, dispatch claims, graceful shutdown, tenant scoping)                                          | Done (written, unverified)                                        |
 | 2     | Architecture refactor to the pilot (packages, base classes, DTO/mapper/service/controller, job identity, REST API, messaging, UI, docs; waves 1-4) | Done (written, unverified)                                        |
 | 3     | Engine v2 (solver improvements, new constraints/objectives)                                                                                        | Scoped tests pass; benchmark recorded; host job smoke pending     |
-| 4     | UI (host the starter UI, plan-ui on 60607)                                                                                                         | Todo                                                              |
+| 4     | UI (host the starter UI, plan-ui on 41607)                                                                                                         | Todo                                                              |
 | 5     | Tests / operations (unit and integration tests, CI, observability)                                                                                 | Partial: Plan Core tests pass; Pilot suite and host smoke pending |
 
 Engine v2 is present in source, including both solver engines and the planning pipeline. The scoped Plan Core reactor
@@ -272,7 +272,7 @@ created by `/submit` and their request is changed by `PUT /{id}/request`.
 The Vaadin UI is implemented in the separate library module `04-plan-starter-ui`, following the Edyra Pilot starter UI
 layout (`04-pilot-starter-ui`) and shared dashboard components. Its views call the plan API through `PlanFeignService`,
 a Feign client that extends `PlanJobServiceApi`; jobs are identified by their `Long` id and their code. Its central
-config is `plan-ui.yml` (port `60607`, derived from `edyra-pilot-ui.yml`; it has no datasource and no camel routes, it
+config is `plan-ui.yml` (port `41607`, derived from `edyra-pilot-ui.yml`; it has no datasource and no camel routes, it
 only calls `plan-service` through Feign). The runnable host `10-starter-test/80-plan-management/04-plan-service`
 currently depends only on `plan-management-starter-parent` (API, solver, Kafka/Camel, persistence): it does **not**
 include the UI starter, serves no `/plan` pages and has no plan navigation provider of its own. The UI is meant to be
