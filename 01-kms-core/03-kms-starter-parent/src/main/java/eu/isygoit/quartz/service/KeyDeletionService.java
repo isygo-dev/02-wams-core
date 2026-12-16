@@ -1,10 +1,12 @@
 package eu.isygoit.quartz.service;
 
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.enums.IKmsActionType;
 import eu.isygoit.model.KmsKey;
 import eu.isygoit.model.Tenant;
 import eu.isygoit.repository.KmsKeyRepository;
 import eu.isygoit.repository.TenantRepository;
+import eu.isygoit.service.IAuditService;
 import eu.isygoit.service.IKeyManagementService;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.JobExecutionContext;
@@ -33,6 +35,9 @@ public class KeyDeletionService extends AbstractJobService {
 
     @Autowired
     private TenantRepository tenantRepository;
+
+    @Autowired
+    private IAuditService auditService;
 
     @Override
     public void performJob(JobExecutionContext jobExecutionContext) {
@@ -89,9 +94,11 @@ public class KeyDeletionService extends AbstractJobService {
                 keyManagementService.deleteKey(tenant, key.getKeyId());
 
                 deletedCount++;
+                audit(tenant, key.getKeyId(), "SUCCESS", null);
             } catch (Exception e) {
                 log.error("Failed to delete key: {} (tenant: {})", key.getKeyId(), tenant, e);
                 errorCount++;
+                audit(tenant, key.getKeyId(), "FAILURE", e.getClass().getSimpleName());
             }
         }
 
@@ -99,6 +106,17 @@ public class KeyDeletionService extends AbstractJobService {
             log.info("Tenant {}: deleted={}, errors={}", tenant, deletedCount, errorCount);
         }
         return new DeletionResult(deletedCount, errorCount);
+    }
+
+    /**
+     * Records the automatic deletion in the audit trail; an audit problem never stops the job.
+     */
+    private void audit(String tenant, String keyId, String status, String errorCode) {
+        try {
+            auditService.logAction(tenant, IKmsActionType.Types.DELETE_KEY, keyId, "SYSTEM", null, status, errorCode, null);
+        } catch (Exception e) {
+            log.warn("Failed to audit the deletion of key {} (tenant: {}): {}", keyId, tenant, e.getMessage());
+        }
     }
 
     // Helper class to hold deletion results

@@ -205,7 +205,7 @@ class DataKeyServiceTest {
         }
 
         @Test
-        @DisplayName("Generate EC P-256 key pair (currently fails due to service bug)")
+        @DisplayName("Generate EC P-256 key pair")
         void generateEcKeyPair() {
             KmsKey masterKey = createSymmetricMasterKey(IEnumKeyStatus.Types.ENABLED);
             GenerateDataKeyPairRequest request = GenerateDataKeyPairRequest.builder()
@@ -218,8 +218,12 @@ class DataKeyServiceTest {
             when(cryptoService.encryptData(any(byte[].class), any(byte[].class), any(), anyString(), anyMap()))
                     .thenReturn("encryptedPrivateKey".getBytes());
 
-            assertThatThrownBy(() -> dataKeyService.generateDataKeyPair(tenant, request))
-                    .isInstanceOf(GenerateKeyException.class);
+            GenerateDataKeyPairResponse response = dataKeyService.generateDataKeyPair(tenant, request);
+
+            assertThat(response.getPublicKey()).isNotNull();
+            assertThat(response.getPrivateKeyCiphertextBlob()).isNotNull();
+            assertThat(response.getPrivateKeyPlaintext()).isNotNull();
+            assertThat(response.getKeyPairSpec()).isEqualTo(IEnumKeySpec.Types.ECC_NIST_P256);
         }
     }
 

@@ -78,6 +78,30 @@ public interface ICryptoService {
                        Map<String, String> encryptionContext);
 
     /**
+     * Encrypt binding the key id and version id to the authenticated data (AAD v2).
+     * Implementations that do not support it fall back to the legacy encoding.
+     */
+    default byte[] encryptData(byte[] plaintext, byte[] keyMaterial,
+                               IEnumKeySpec.Types keySpec,
+                               String encryptionAlgorithmSpec,
+                               Map<String, String> encryptionContext,
+                               String keyId, String versionId) {
+        return encryptData(plaintext, keyMaterial, keySpec, encryptionAlgorithmSpec, encryptionContext);
+    }
+
+    /**
+     * Decrypt data produced with {@link #encryptData(byte[], byte[], IEnumKeySpec.Types, String, Map, String, String)}.
+     */
+    default byte[] decryptData(String tenant, byte[] ciphertext, byte[] keyMaterial,
+                               IEnumKeySpec.Types keySpec,
+                               String encryptionAlgorithmSpec,
+                               Map<String, String> encryptionContext,
+                               String keyId, String versionId) {
+        return decryptData(tenant, ciphertext, keyMaterial, keySpec, encryptionAlgorithmSpec, encryptionContext);
+    }
+
+
+    /**
      * Sign data using asymmetric key
      *
      * @param message     message bytes to sign
@@ -106,8 +130,6 @@ public interface ICryptoService {
      * @return map containing "plaintextKey" and "encryptedKey"
      */
     Map<String, byte[]> generateDataKey(byte[] keyMaterial, Integer keySize);
-
-    byte[] extractPublicKey(byte[] keyMaterial, IEnumKeySpec.Types keySpec);
 
     KeyPairMaterial generateWrappingKey();
 

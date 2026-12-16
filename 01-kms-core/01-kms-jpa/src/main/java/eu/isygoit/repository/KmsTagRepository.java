@@ -1,8 +1,6 @@
 package eu.isygoit.repository;
 
 import eu.isygoit.model.KmsTag;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,7 +24,6 @@ public interface KmsTagRepository extends JpaRepository<KmsTag, Long> {
      * @param keyId  the key ID
      * @return List of tags
      */
-    @Cacheable(cacheNames = "kmsTagLookup", key = "{#p0, #p1}", unless = "#result == null")
     List<KmsTag> findByTenantAndKeyId(String tenant, String keyId);
 
     /**
@@ -37,7 +34,6 @@ public interface KmsTagRepository extends JpaRepository<KmsTag, Long> {
      * @param pageable pagination information
      * @return Page of tags
      */
-    @Cacheable(cacheNames = "kmsTagLookup", key = "{#p0, #p1, #p2}", unless = "#result == null")
     Page<KmsTag> findByTenantAndKeyId(String tenant, String keyId, Pageable pageable);
 
     /**
@@ -48,7 +44,6 @@ public interface KmsTagRepository extends JpaRepository<KmsTag, Long> {
      */
     @Modifying
     @Transactional
-    @CacheEvict(cacheNames = "kmsTagLookup", allEntries = true)
     void deleteByTenantAndKeyId(String tenant, String keyId);
 
     /**
@@ -60,14 +55,11 @@ public interface KmsTagRepository extends JpaRepository<KmsTag, Long> {
      */
     @Modifying
     @Transactional
-    @CacheEvict(cacheNames = "kmsTagLookup", allEntries = true)
     void deleteByTenantAndKeyIdAndTagKeyIn(String tenant, String keyId, List<String> tagKeys);
 
-    @Cacheable(cacheNames = "kmsTagLookup", key = "{#p0, #p1}", unless = "#result == null")
     boolean existsByTenantAndKeyId(String tenant, String keyId);
 
     @Override
-    @Cacheable(cacheNames = "kmsTagLookup", key = "#p0", unless = "#result == null")
     Optional<KmsTag> findById(Long id);
 
 }

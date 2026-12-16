@@ -12,6 +12,7 @@ import eu.isygoit.model.*;
 import eu.isygoit.repository.*;
 import eu.isygoit.service.ICryptoService;
 import eu.isygoit.service.IKeyManagementService;
+import eu.isygoit.utils.PaginationUtils;
 import eu.isygoit.validator.KeyPolicyValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,8 +41,17 @@ public class KeyManagementService implements IKeyManagementService {
     private static final int MIN_DELETION_WINDOW_DAYS = 7;
     private static final int MAX_DELETION_WINDOW_DAYS = 30;
 
+    /**
+     * Pending window used when the request gives none. Default 7 (the historical value); AWS uses 30. Set
+     * app.kms.deletion.default-window-days=30 to align; it applies to new schedules only.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.default-window-days:7}")
+    private int defaultDeletionWindowDays = MIN_DELETION_WINDOW_DAYS;
+
     @Autowired
     private CustomKeyStoreRepository customKeyStoreRepository;
+    @Autowired
+    private TokenConfigRepository tokenConfigRepository;
     @Autowired
     private KmsKeyRepository kmsKeyRepository;
     @Autowired
@@ -71,6 +81,13 @@ public class KeyManagementService implements IKeyManagementService {
                 tenant,
                 request.getKeySpec());
 
+        if (StringUtils.hasText(request.getKeyAlias())) {
+            validateAliasName(request.getKeyAlias());
+            if (kmsAliasRepository.findByTenantAndAliasName(tenant, request.getKeyAlias()).isPresent()) {
+                throw new AliasAlreadyExistsException("Alias already exists: " + request.getKeyAlias());
+            }
+        }
+
         UUID keyId = UUID.randomUUID();
 
         String keyWrn = WrnBuilder.builder()
@@ -84,7 +101,9 @@ public class KeyManagementService implements IKeyManagementService {
 
         try {
             // Generate key material
-            KeyPairMaterial keyMaterial = cryptoService.generateKeyMaterial(request.getKeySpec());
+            // A BYOK (EXTERNAL) key has no material until the customer imports it
+            boolean external = request.getOrigin() == IEnumKeyOrigin.Types.EXTERNAL;
+            KeyPairMaterial keyMaterial = external ? null : cryptoService.generateKeyMaterial(request.getKeySpec());
 
             // Compute signing algorithm for the version (if applicable)
             String signingAlgorithm = AlgorithmMapper.getDefaultAlgorithm(request.getKeySpec(), request.getKeyUsage());
@@ -118,8 +137,8 @@ public class KeyManagementService implements IKeyManagementService {
                     .currentVersionId(versionId)
                     .rotationEnabled(request.getRotationEnabled())
                     .rotationPeriodInDays(request.getRotationPeriodInDays())
-                    .keyMaterial(keyMaterial.privateKey())
-                    .publicKey(keyMaterial.publicKey())
+                    .keyMaterial(external ? null : keyMaterial.privateKey())
+                    .publicKey(external ? null : keyMaterial.publicKey())
                     .expirationModel(request.getExpirationModel())
                     .validTo(versionValidTo)
                     .build();
@@ -134,21 +153,23 @@ public class KeyManagementService implements IKeyManagementService {
             key.validateBeforeSave();
             KmsKey savedKey = kmsKeyRepository.save(key);
 
-            // Create initial version with extended fields
-            KmsKeyVersion keyVersion = KmsKeyVersion.builder()
-                    .tenant(tenant)
-                    .keyId(savedKey.getKeyId())
-                    .versionId(versionId)
-                    .keyStatus(IEnumKeyStatus.Types.ENABLED)
-                    .keyMaterial(keyMaterial.privateKey())
-                    .publicKey(keyMaterial.publicKey())
-                    .origin(request.getOrigin())
-                    .expirationModel(request.getExpirationModel())
-                    .validTo(versionValidTo)          // calculated as above
-                    .signingAlgorithm(signingAlgorithm)
-                    .build();
+            // Create initial version with extended fields (BYOK keys get theirs at import time)
+            if (!external) {
+                KmsKeyVersion keyVersion = KmsKeyVersion.builder()
+                        .tenant(tenant)
+                        .keyId(savedKey.getKeyId())
+                        .versionId(versionId)
+                        .keyStatus(IEnumKeyStatus.Types.ENABLED)
+                        .keyMaterial(keyMaterial.privateKey())
+                        .publicKey(keyMaterial.publicKey())
+                        .origin(request.getOrigin())
+                        .expirationModel(request.getExpirationModel())
+                        .validTo(versionValidTo)          // calculated as above
+                        .signingAlgorithm(signingAlgorithm)
+                        .build();
 
-            kmsKeyVersionRepository.save(keyVersion);
+                kmsKeyVersionRepository.save(keyVersion);
+            }
 
             if (request.getPolicy() != null && !request.getPolicy().isEmpty()) {
                 String policyString = KmsKeyPolicy.serializePolicy(request.getPolicy());
@@ -187,7 +208,7 @@ public class KeyManagementService implements IKeyManagementService {
             }
 
             log.info("Key created successfully: keyId={}, wrn={}",
-                    keyVersion.getKeyId(),
+                    savedKey.getKeyId(),
                     keyWrn);
 
             Map<String, Object> multiRegionConfig = null;
@@ -249,6 +270,7 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DescribeKeyResponse describeKey(String tenant, String keyId, List<String> grantTokens) {
         log.info("Getting key metadata for tenant: {} keyId: {}", tenant, keyId);
 
@@ -292,6 +314,7 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ListKeysResponse listKeys(
             String tenant,
             Integer limit,
@@ -305,9 +328,7 @@ public class KeyManagementService implements IKeyManagementService {
                 ? Math.min(limit, DEFAULT_PAGE_SIZE)
                 : DEFAULT_PAGE_SIZE;
 
-        int pageNum = (nextToken != null)
-                ? Integer.parseInt(nextToken)
-                : 0;
+        int pageNum = PaginationUtils.pageNumber(nextToken);
 
         Pageable pageable = PageRequest.of(
                 pageNum,
@@ -351,6 +372,17 @@ public class KeyManagementService implements IKeyManagementService {
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
+
+        if (IEnumKeyStatus.Types.PENDING_DELETION.equals(key.getKeyStatus())) {
+            throw new InvalidKeyStateException(
+                    "Cannot enable key scheduled for deletion, cancel the deletion first: " + keyId
+            );
+        }
+        if (IEnumKeyStatus.Types.PENDING_IMPORT.equals(key.getKeyStatus())) {
+            throw new InvalidKeyStateException(
+                    "Cannot enable key waiting for its key material import: " + keyId
+            );
+        }
 
         if (IEnumKeyStatus.Types.ENABLED.equals(key.getKeyStatus())) {
             log.warn("Key {} is already enabled", keyId);
@@ -408,9 +440,14 @@ public class KeyManagementService implements IKeyManagementService {
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
 
+        if (IEnumKeyStatus.Types.PENDING_DELETION.equals(key.getKeyStatus())) {
+            // Scheduling again would silently move the deletion date
+            throw new KeyDeletionException("Key is already pending deletion: " + keyId);
+        }
+
         int windowDays = (pendingWindowInDays != null)
                 ? pendingWindowInDays
-                : MIN_DELETION_WINDOW_DAYS;
+                : defaultDeletionWindowDays;
 
         if (windowDays < MIN_DELETION_WINDOW_DAYS || windowDays > MAX_DELETION_WINDOW_DAYS) {
             throw new KeyDeletionException(
@@ -508,6 +545,10 @@ public class KeyManagementService implements IKeyManagementService {
             // Update main key metadata
             key.setCurrentVersionId(versionId);
             key.setLastRotationDate(now);
+            // The material denormalized on the key must follow the current version: operations that still read it
+            // (data keys) would otherwise keep using the first version after a rotation.
+            key.setKeyMaterial(keyMaterial.privateKey());
+            key.setPublicKey(keyMaterial.publicKey());
 
             key.validateBeforeSave();
             kmsKeyRepository.save(key);
@@ -545,33 +586,38 @@ public class KeyManagementService implements IKeyManagementService {
             key.setDescription(request.getDescription());
         }
 
-        key.setRotationEnabled(request.getRotationEnabled());
-        key.setRotationPeriodInDays(request.getRotationPeriodInDays());
+        // Rotation settings are only changed when provided (a description-only update must not reset them)
+        if (request.getRotationEnabled() != null) {
+            key.setRotationEnabled(request.getRotationEnabled());
+        }
+        if (request.getRotationPeriodInDays() != null) {
+            key.setRotationPeriodInDays(request.getRotationPeriodInDays());
+        }
 
         // 2. Update alias if provided
         String newAlias = request.getKeyAlias();
         String currentAlias = key.getPrimaryKeyAlias();
         if (newAlias != null && !newAlias.equals(currentAlias)) {
 
-            // Check if alias already exists for another key
+            validateAliasName(newAlias);
+            assertAliasTargetUsable(key);
+
+            // An alias already bound to another key is never re-targeted silently
             Optional<KmsAlias> existingAlias = kmsAliasRepository.findByTenantAndAliasName(tenant, newAlias);
+            KmsAlias alias;
             if (existingAlias.isPresent()) {
-                // Reassign existing alias to this key
-                KmsAlias alias = existingAlias.get();
-                alias.setTargetKeyId(key.getKeyId());
-                kmsAliasRepository.save(alias);
+                alias = existingAlias.get();
+                if (!key.getKeyId().equals(alias.getTargetKeyId())) {
+                    throw new AliasAlreadyExistsException("Alias already bound to another key: " + newAlias);
+                }
             } else {
-                // Create new alias
-                KmsAlias alias = KmsAlias.builder()
+                alias = KmsAlias.builder()
                         .tenant(tenant)
                         .aliasName(newAlias)
                         .targetKeyId(key.getKeyId())
-                        .primaryKey(true)  // mark as primary if this is the main alias
                         .build();
-                kmsAliasRepository.save(alias);
             }
-            // Update denormalized field on KmsKey
-            key.setPrimaryKeyAlias(newAlias);
+            makePrimaryAlias(key, alias);
         }
 
         // 3. Update tags if provided (replace all existing tags)
@@ -671,26 +717,36 @@ public class KeyManagementService implements IKeyManagementService {
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
 
-        if (key.getRotationEnabled() == request.getEnableRotation()) {
+        if (request.getEnableRotation() == null) {
+            throw new MissingEnabledRotationException("enableRotation is required");
+        }
+        boolean enable = request.getEnableRotation();
+        boolean currentlyEnabled = Boolean.TRUE.equals(key.getRotationEnabled());
+        boolean periodChange = enable && request.getRotationPeriodInDays() != null
+                && !request.getRotationPeriodInDays().equals(key.getRotationPeriodInDays());
+
+        if (enable == currentlyEnabled && !periodChange) {
             throw new KeyRotationException(
-                    "Key rotation is already " + (request.getEnableRotation() ? "enabled" : "disabled") + " for key: " + keyId
+                    "Key rotation is already " + (enable ? "enabled" : "disabled") + " for key: " + keyId
             );
         }
 
-        key.setRotationEnabled(request.getEnableRotation());
+        key.setRotationEnabled(enable);
 
-        if (request.getEnableRotation() != null && request.getEnableRotation() && request.getRotationPeriodInDays() != null) {
-            key.setRotationPeriodInDays(request.getRotationPeriodInDays());
-        } else if (request.getEnableRotation() != null && !request.getEnableRotation() && key.getRotationPeriodInDays() == null) {
-            throw new KeyRotationException(
-                    "Key rotation period is required for key: " + keyId
-            );
+        if (enable) {
+            if (request.getRotationPeriodInDays() != null) {
+                key.setRotationPeriodInDays(request.getRotationPeriodInDays());
+            } else if (key.getRotationPeriodInDays() == null) {
+                key.setRotationPeriodInDays(request.getEffectiveRotationPeriod());
+            }
         }
+        // Disabling rotation never requires a period: the stored period is kept for a later re-enable
 
         key.validateBeforeSave();
         kmsKeyRepository.save(key);
 
-        if (request.getEnableRotation() != null && request.getEnableRotation()) {
+        // Enabling rotation does not rotate by itself: only when applyImmediately is explicitly true
+        if (enable && Boolean.TRUE.equals(request.getApplyImmediately())) {
             this.rotateKey(tenant, keyId);
         }
 
@@ -747,6 +803,7 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public GetKeyRotationStatusResponse getKeyRotationStatus(
             String tenant,
             String keyId) {
@@ -767,19 +824,59 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public GetPublicKeyResponse getPublicKey(String tenant, String keyId) {
         log.info("Getting public key for tenant: {} keyId: {}", tenant, keyId);
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
 
-        // Extract public key from key material (implementation depends on key spec)
-        byte[] publicKey = cryptoService.extractPublicKey(key.getKeyMaterial(), key.getKeySpec());
+        if (key.getKeySpec() == null || !key.getKeySpec().isAsymmetric()) {
+            throw new KeyNotAllowedForUsageException("Public key is only available for asymmetric keys");
+        }
+        if (!key.isEnabled()) {
+            throw new DisabledKeyException("KMS Key is not enabled");
+        }
+
+        // Public key of the current version (or of the last enabled one when the current version is disabled);
+        // a key without version row (legacy) falls back to the public key stored on the key.
+        String versionId = key.getCurrentVersionId();
+        byte[] publicKey = key.getPublicKey();
+        if (versionId != null) {
+            Optional<KmsKeyVersion> current = kmsKeyVersionRepository
+                    .findByTenantAndKeyIdAndVersionId(tenant, key.getKeyId(), versionId);
+            if (current.isPresent()) {
+                KmsKeyVersion version = current.get();
+                if (!version.isEnabled()) {
+                    version = kmsKeyVersionRepository
+                            .findFirstByTenantAndKeyIdAndKeyStatusOrderByCreateDateDesc(
+                                    tenant, key.getKeyId(), IEnumKeyStatus.Types.ENABLED)
+                            .orElseThrow(() -> new NoActiveVersionException(key.getKeyId()));
+                }
+                versionId = version.getVersionId();
+                publicKey = version.getPublicKey();
+            }
+        }
+        if (publicKey == null || publicKey.length == 0) {
+            throw new AsymmetricKeyMissingPublicKeyException("Asymmetric key has no public key");
+        }
+
+        List<String> encryptionAlgorithms = new ArrayList<>();
+        List<String> signingAlgorithms = new ArrayList<>();
+        if (key.getKeyUsage() == eu.isygoit.enums.IEnumKeyUsage.Types.ENCRYPT_DECRYPT) {
+            AlgorithmMapper.keySpecToEncryptionAlgo(key.getKeySpec()).forEach(a -> encryptionAlgorithms.add(a.name()));
+        } else if (key.getKeyUsage() == eu.isygoit.enums.IEnumKeyUsage.Types.SIGN_VERIFY) {
+            AlgorithmMapper.keySpecToSigningAlgo(key.getKeySpec()).forEach(a -> signingAlgorithms.add(a.name()));
+        }
 
         return GetPublicKeyResponse.builder()
-                .keyId(keyId)
-                .publicKey(Arrays.toString(publicKey))
+                .keyId(key.getKeyId())
+                .keyVersionId(versionId)
+                .publicKey(Base64.getEncoder().encodeToString(publicKey))
                 .customerMasterKeySpec(key.getKeySpec())
+                .keyUsage(key.getKeyUsage())
+                .encryptionAlgorithmSpecs(encryptionAlgorithms)
+                .signingAlgorithms(signingAlgorithms)
                 .build();
     }
 
@@ -788,13 +885,16 @@ public class KeyManagementService implements IKeyManagementService {
         log.info("Creating alias: {} for tenant: {} keyId: {}",
                 request.getAliasName(), tenant, request.getTargetKeyId());
 
+        validateAliasName(request.getAliasName());
+
         // Check if alias already exists
         if (kmsAliasRepository.findByTenantAndAliasName(tenant, request.getAliasName()).isPresent()) {
-            throw new KeyAliasNotFoundException("Alias already exists: " + request.getAliasName());
+            throw new AliasAlreadyExistsException("Alias already exists: " + request.getAliasName());
         }
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getTargetKeyId())
                 .orElseThrow(() -> new KeyNotFoundException(request.getTargetKeyId()));
+        assertAliasTargetUsable(key);
 
         KmsAlias alias = KmsAlias.builder()
                 .tenant(tenant)
@@ -804,13 +904,8 @@ public class KeyManagementService implements IKeyManagementService {
                 .build();
 
         // If primary alias, mark existing primary alias as non-primary
-        if (request.getPrimary() != null && request.getPrimary()) {
-            kmsAliasRepository.findByTenantAndAliasName(key.getTenant(), key.getPrimaryKeyAlias()).ifPresent(existingAlias -> {
-                existingAlias.setPrimaryKey(false);
-                kmsAliasRepository.save(existingAlias);
-            });
-            key.setPrimaryKeyAlias(request.getAliasName());
-            kmsKeyRepository.save(key);
+        if (Boolean.TRUE.equals(request.getPrimary())) {
+            makePrimaryAlias(key, alias);
         }
 
         KmsAlias savedAlias = kmsAliasRepository.save(alias);
@@ -831,6 +926,15 @@ public class KeyManagementService implements IKeyManagementService {
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getTargetKeyId())
                 .orElseThrow(() -> new KeyNotFoundException(request.getTargetKeyId()));
 
+        assertAliasTargetUsable(key);
+
+        // The alias leaves its previous key: that key's primary alias must stay consistent
+        String previousKeyId = alias.getTargetKeyId();
+        if (Boolean.TRUE.equals(alias.getPrimaryKey()) && previousKeyId != null && !previousKeyId.equals(key.getKeyId())) {
+            alias.setPrimaryKey(false);
+            releasePrimaryAlias(tenant, previousKeyId, alias);
+        }
+
         alias.setTargetKeyId(key.getKeyId());
         kmsAliasRepository.save(alias);
 
@@ -848,14 +952,68 @@ public class KeyManagementService implements IKeyManagementService {
                 .orElseThrow(() -> new KeyAliasNotFoundException("Alias not found: " + aliasName));
 
         kmsAliasRepository.delete(alias);
+
+        if (Boolean.TRUE.equals(alias.getPrimaryKey()) && alias.getTargetKeyId() != null) {
+            releasePrimaryAlias(tenant, alias.getTargetKeyId(), alias);
+        }
+    }
+
+    private static final java.util.regex.Pattern ALIAS_NAME_PATTERN = java.util.regex.Pattern.compile("^[a-zA-Z0-9:/_-]{1,255}$");
+
+    private void validateAliasName(String aliasName) {
+        if (aliasName == null || !ALIAS_NAME_PATTERN.matcher(aliasName).matches()) {
+            throw new KeyValidationException("Invalid alias name, expected pattern " + ALIAS_NAME_PATTERN.pattern());
+        }
+    }
+
+    private void assertAliasTargetUsable(KmsKey key) {
+        if (IEnumKeyStatus.Types.PENDING_DELETION.equals(key.getKeyStatus())) {
+            throw new InvalidKeyStateException("An alias cannot target a key pending deletion: " + key.getKeyId());
+        }
+    }
+
+    /**
+     * Makes the given alias the only primary alias of the key and syncs the denormalized KmsKey field.
+     * The alias itself is persisted by the caller's flow (saved here).
+     */
+    private void makePrimaryAlias(KmsKey key, KmsAlias alias) {
+        for (KmsAlias other : kmsAliasRepository.findByTenantAndTargetKeyId(key.getTenant(), key.getKeyId())) {
+            if (Boolean.TRUE.equals(other.getPrimaryKey()) && !other.getAliasName().equals(alias.getAliasName())) {
+                other.setPrimaryKey(false);
+                kmsAliasRepository.save(other);
+            }
+        }
+        alias.setPrimaryKey(true);
+        kmsAliasRepository.save(alias);
+        key.setPrimaryKeyAlias(alias.getAliasName());
+        kmsKeyRepository.save(key);
+    }
+
+    /**
+     * After the primary alias left a key (deleted or re-targeted), promote another alias of that key, or clear the field.
+     */
+    private void releasePrimaryAlias(String tenant, String keyId, KmsAlias leaving) {
+        kmsKeyRepository.findByTenantAndKeyId(tenant, keyId).ifPresent(oldKey -> {
+            KmsAlias next = kmsAliasRepository.findByTenantAndTargetKeyId(tenant, keyId).stream()
+                    .filter(a -> !a.getAliasName().equals(leaving.getAliasName()))
+                    .findFirst()
+                    .orElse(null);
+            if (next != null) {
+                next.setPrimaryKey(true);
+                kmsAliasRepository.save(next);
+            }
+            oldKey.setPrimaryKeyAlias(next != null ? next.getAliasName() : null);
+            kmsKeyRepository.save(oldKey);
+        });
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ListAliasesResponse listAliases(String tenant, Integer limit, String nextToken) {
         log.info("Listing aliases for tenant: {} with limit: {}", tenant, limit);
 
         int pageSize = (limit != null && limit > 0) ? Math.min(limit, DEFAULT_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
-        int pageNum = (nextToken != null) ? Integer.parseInt(nextToken) : 0;
+        int pageNum = PaginationUtils.pageNumber(nextToken);
 
         Pageable pageable = PageRequest.of(pageNum, pageSize, Sort.by("createDate"));
         Page<KmsAlias> page = kmsAliasRepository.findByTenant(tenant, pageable);
@@ -877,9 +1035,11 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ListAliasesResponse listAliasesForKey(String tenant, String keyId, Integer limit, String nextToken) {
         log.info("Listing aliases for key: {} tenant: {}", keyId, tenant);
 
+        PaginationUtils.pageNumber(nextToken); // reject a malformed token with InvalidPaginationTokenException
         Pageable pageable = RepoHelper.resolvePageable(limit, nextToken, "createDate");
 
         Page<KmsAlias> page = kmsAliasRepository.findByTenantAndKeyId(tenant, keyId, pageable);
@@ -930,6 +1090,7 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ListResourceTagsResponse listResourceTags(String tenant,
                                                      String keyId,
                                                      Integer limit,
@@ -940,9 +1101,7 @@ public class KeyManagementService implements IKeyManagementService {
                 ? Math.min(limit, 1000)
                 : 100;
 
-        int pageNum = (nextToken != null)
-                ? Integer.parseInt(nextToken)
-                : 0;
+        int pageNum = PaginationUtils.pageNumber(nextToken);
 
         Pageable pageable = PageRequest.of(
                 pageNum,
@@ -1023,10 +1182,10 @@ public class KeyManagementService implements IKeyManagementService {
 
         // 2. Validate import token
         byte[] requestToken = Base64.getDecoder().decode(request.getImportToken());
-        if (key.getImportToken() == null || !Arrays.equals(key.getImportToken(), requestToken)) {
+        if (key.getImportToken() == null || !java.security.MessageDigest.isEqual(key.getImportToken(), requestToken)) {
             throw new InvalidImportTokenException("Invalid or missing import token");
         }
-        if (key.getImportTokenValidTo().isBefore(LocalDateTime.now())) {
+        if (key.getImportTokenValidTo() == null || key.getImportTokenValidTo().isBefore(LocalDateTime.now())) {
             throw new ExpiredImportTokenException("Import token has expired. Generate new parameters.");
         }
 
@@ -1045,17 +1204,42 @@ public class KeyManagementService implements IKeyManagementService {
         }
 
         // 4. Set the key material and clear import parameters
+        if (decryptedMaterial == null || decryptedMaterial.length == 0) {
+            throw new ImportKeyMaterialException("Imported key material is empty");
+        }
         key.setKeyMaterial(decryptedMaterial);
         key.setImportDate(LocalDateTime.now());
         key.setValidTo(request.getValidTo());
+        if (request.getExpirationModel() != null) {
+            key.setExpirationModel(request.getExpirationModel());
+        }
         key.setKeyStatus(IEnumKeyStatus.Types.ENABLED);
         // Invalidate the import token and private wrapping key
         key.setImportToken(null);
         key.setImportTokenValidTo(null);
         key.setPrivateWrappingKey(null);
 
+        // The crypto operations read the key version: the imported material must live there too
+        String versionId = key.getCurrentVersionId() != null ? key.getCurrentVersionId() : "v-" + UUID.randomUUID();
+        key.setCurrentVersionId(versionId);
+        KmsKeyVersion version = kmsKeyVersionRepository
+                .findByTenantAndKeyIdAndVersionId(tenant, key.getKeyId(), versionId)
+                .orElseGet(() -> KmsKeyVersion.builder()
+                        .tenant(tenant)
+                        .keyId(key.getKeyId())
+                        .versionId(versionId)
+                        .origin(key.getOrigin())
+                        .signingAlgorithm(AlgorithmMapper.getDefaultAlgorithm(key.getKeySpec(), key.getKeyUsage()))
+                        .build());
+        version.setKeyMaterial(decryptedMaterial);
+        version.setKeyStatus(IEnumKeyStatus.Types.ENABLED);
+        version.setDeactivationDate(null);
+        version.setExpirationModel(key.getExpirationModel());
+        version.setValidTo(key.getValidTo());
+
         key.validateBeforeSave();
         kmsKeyRepository.save(key);
+        kmsKeyVersionRepository.save(version);
 
         return KeyDescriptionResponse.builder()
                 .keyId(key.getKeyId())
@@ -1074,7 +1258,9 @@ public class KeyManagementService implements IKeyManagementService {
             throw new InvalidKeyStateException("Key material was not imported: " + keyId);
         }
 
-        // Remove key material and reset to PENDING_IMPORT state
+        // Remove key material and reset to PENDING_IMPORT state. The version rows hold a copy of the material
+        // (not nullable): an EXTERNAL key has a single version, re-created with the same id at the next import.
+        kmsKeyVersionRepository.deleteByTenantAndKeyId(tenant, key.getKeyId());
         key.setKeyMaterial(null);
         key.setValidTo(null);
         key.setExpirationModel(null);
@@ -1133,10 +1319,25 @@ public class KeyManagementService implements IKeyManagementService {
             );
         }
 
+        // A key still used to sign tokens must not disappear: that would break token issuance
+        if (tokenConfigRepository.existsByTenantIgnoreCaseAndKmsKeyId(tenant, keyId)) {
+            throw new KeyDeletionException("Key is used by a token configuration, change it first: " + keyId);
+        }
+
+        // Leave the custom key store it was registered in (keeps its key count right)
+        if (key.getKeyStoreId() != null) {
+            customKeyStoreRepository.findByTenantAndId(tenant, key.getKeyStoreId()).ifPresent(store -> {
+                store.removeKey(key);
+                customKeyStoreRepository.save(store);
+            });
+        }
+
         // Delete associated resources
         kmsKeyVersionRepository.deleteByTenantAndKeyId(tenant, keyId);
         kmsAliasRepository.deleteByTenantAndTargetKeyId(tenant, keyId);
         kmsTagRepository.deleteByTenantAndKeyId(tenant, keyId);
+        kmsKeyGrantRepository.deleteByTenantAndKeyId(tenant, keyId);
+        kmsKeyPolicyRepository.deleteByTenantAndKeyId(tenant, keyId);
 
         // Delete key
         kmsKeyRepository.delete(key);
@@ -1145,6 +1346,7 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ListKeyRotationsResponse listKeyRotations(
             String tenant,
             String keyId,
@@ -1160,9 +1362,7 @@ public class KeyManagementService implements IKeyManagementService {
                 ? Math.min(limit, DEFAULT_PAGE_SIZE)
                 : DEFAULT_PAGE_SIZE;
 
-        int pageNum = (nextToken != null)
-                ? Integer.parseInt(nextToken)
-                : 0;
+        int pageNum = PaginationUtils.pageNumber(nextToken);
 
         Pageable pageable = PageRequest.of(
                 pageNum,
@@ -1193,6 +1393,7 @@ public class KeyManagementService implements IKeyManagementService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public KeyUsageStatsResponse getKeyUsageStats(String tenant, String keyId) {
         log.info("Getting key usage stats for tenant: {} keyId: {}", tenant, keyId);
 

@@ -49,6 +49,7 @@ public class PasswordInfo extends AuditableEntity<Long>
     private IEnumAuth.Types authType = IEnumAuth.Types.PWD;
 
     @Column(name = SchemaColumnConstantName.C_USER_PASSWORD, length = SchemaConstantSize.PASS_WORD, nullable = false, updatable = false)
+    @lombok.ToString.Exclude
     private String password;
 
     @Builder.Default

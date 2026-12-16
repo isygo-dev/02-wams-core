@@ -16,4 +16,32 @@ public class AppProperties extends ComAppProperties {
 
     @Value("${app.calendar.create-if-not-exists}")
     private Boolean createCalendarIfNotExists;
+
+    /**
+     * When true, the application refuses to start if a security-critical setting is missing or still has its
+     * well-known default value (internal HMAC key, JWT secret). Default false only logs warnings.
+     */
+    @Value("${app.security.fail-fast:false}")
+    private boolean securityFailFast;
+
+    @Value("${app.security.strict-perimeter:false}")
+    private boolean securityStrictPerimeter;
+
+    /**
+     * Swagger / OpenAPI routes are left open only when this is true (used in strict perimeter mode only).
+     */
+    @Value("${app.security.expose-api-docs:false}")
+    private boolean securityExposeApiDocs;
+
+    /**
+     * Comma separated list of allowed CORS origins. Default "*" keeps the legacy behavior.
+     */
+    @Value("${app.cors.allowed-origins:*}")
+    private String corsAllowedOrigins = "*";
+
+    @Value("${app.cors.allowed-methods:*}")
+    private String corsAllowedMethods = "*";
+
+    @Value("${app.cors.allowed-headers:*}")
+    private String corsAllowedHeaders = "*";
 }

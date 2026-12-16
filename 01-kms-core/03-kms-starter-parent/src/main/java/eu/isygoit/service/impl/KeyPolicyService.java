@@ -14,6 +14,7 @@ import eu.isygoit.repository.KmsKeyGrantRepository;
 import eu.isygoit.repository.KmsKeyPolicyRepository;
 import eu.isygoit.repository.RepoHelper;
 import eu.isygoit.service.IKeyPolicyService;
+import eu.isygoit.utils.PaginationUtils;
 import eu.isygoit.validator.KeyPolicyValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -160,6 +161,7 @@ public class KeyPolicyService implements IKeyPolicyService {
     public ListGrantsResponse listGrants(String tenant, String keyId, Integer limit, String nextToken) {
         log.info("Listing grants for tenant: {} keyId: {}", tenant, keyId);
 
+        PaginationUtils.pageNumber(nextToken); // reject a malformed token with InvalidPaginationTokenException
         Pageable pageable = RepoHelper.resolvePageable(limit, nextToken, "createDate");
         Page<KmsKeyGrant> page = kmsKeyGrantRepository.findByTenantAndKeyId(tenant, keyId, pageable);
 
@@ -208,6 +210,7 @@ public class KeyPolicyService implements IKeyPolicyService {
     public ListRetirableGrantsResponse listRetirableGrants(String tenant, String retiringPrincipal, Integer limit, String nextToken) {
         log.info("Listing retirable grants for tenant: {} retiringPrincipal: {}", tenant, retiringPrincipal);
 
+        PaginationUtils.pageNumber(nextToken); // reject a malformed token with InvalidPaginationTokenException
         Pageable pageable = RepoHelper.resolvePageable(limit, nextToken, "createDate");
 
         // Find active grants that the principal can retire

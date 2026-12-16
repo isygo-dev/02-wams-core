@@ -8,6 +8,7 @@ import eu.isygoit.quartz.types.SingleJobData;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.CronScheduleBuilder;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.JobDetail;
 import org.quartz.Trigger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import java.util.Date;
  */
 @Slf4j
 @Service
+@DisallowConcurrentExecution
 public class KeyExpiryNotificationJob extends AbstractQuartzJob {
 
     public static final String groupName = "kms_default";
@@ -51,8 +53,8 @@ public class KeyExpiryNotificationJob extends AbstractQuartzJob {
     @Bean
     public Trigger keyExpiryNotificationJobTrigger(@Autowired QuartzService quartzService,
                                                    @Autowired @Qualifier("keyExpiryNotificationJobDetail") JobDetail jobDetail) {
-        // Run daily at 09:00 AM (you can change this via appProperties if needed)
-        CronScheduleBuilder scheduleBuilder = CronScheduleBuilder.dailyAtHourAndMinute(1, 0);
+        // Schedule from app.quartz.kms.expiry-cron (default: every day at 01:00)
+        CronScheduleBuilder scheduleBuilder = CronScheduleBuilder.cronSchedule(appProperties.getKmsExpiryCron());
 
         return quartzService.createJobTrigger(
                 jobDetail,

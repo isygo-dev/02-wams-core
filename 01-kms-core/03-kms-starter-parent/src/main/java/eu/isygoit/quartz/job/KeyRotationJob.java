@@ -8,6 +8,7 @@ import eu.isygoit.quartz.types.SingleJobData;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.CronScheduleBuilder;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.JobDetail;
 import org.quartz.Trigger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import java.util.Date;
  */
 @Slf4j
 @Service
+@DisallowConcurrentExecution
 public class KeyRotationJob extends AbstractQuartzJob {
 
     /**
@@ -73,8 +75,8 @@ public class KeyRotationJob extends AbstractQuartzJob {
     @Bean
     public Trigger keyRotateJobTrigger(@Autowired QuartzService quartzService,
                                        @Autowired @Qualifier("keyRotateJobDetail") JobDetail keyRotateJobDetail) {
-        // Run at 00:00 (midnight) every day
-        CronScheduleBuilder scheduleBuilder = CronScheduleBuilder.dailyAtHourAndMinute(2, 0);
+        // Schedule from app.quartz.kms.rotation-cron (default: every day at 02:00)
+        CronScheduleBuilder scheduleBuilder = CronScheduleBuilder.cronSchedule(appProperties.getKmsRotationCron());
 
         return quartzService.createJobTrigger(
                 keyRotateJobDetail,

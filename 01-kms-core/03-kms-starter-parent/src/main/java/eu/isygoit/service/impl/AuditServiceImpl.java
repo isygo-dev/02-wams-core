@@ -28,6 +28,7 @@ public class AuditServiceImpl implements IAuditService {
     private KmsAuditLogRepository auditLogRepository;
 
     @Override
+    @Transactional(readOnly = true)
     public AuditLogResponse getAuditLogs(String tenant, String keyId,
                                          LocalDateTime fromDate, LocalDateTime toDate, Integer limit) {
         log.info("Getting audit logs for tenant: {} keyId: {} from: {} to: {}", tenant, keyId, fromDate, toDate);
@@ -68,7 +69,15 @@ public class AuditServiceImpl implements IAuditService {
 
     @Override
     public void logAction(String tenant, IKmsActionType.Types action, String keyId, String principal, String ip) {
-        log.info("Logging action: {} for tenant: {} keyId: {} principal: {} ip: {}", action, tenant, keyId, principal, ip);
+        logAction(tenant, action, keyId, principal, ip, "SUCCESS", null, null);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void logAction(String tenant, IKmsActionType.Types action, String keyId, String principal, String ip,
+                          String status, String errorMessage, Long executionTimeMs) {
+        log.info("Logging action: {} for tenant: {} keyId: {} principal: {} ip: {} status: {}",
+                action, tenant, keyId, principal, ip, status);
 
         KmsAuditLog auditLog = KmsAuditLog.builder()
                 .tenant(tenant)
@@ -77,7 +86,9 @@ public class AuditServiceImpl implements IAuditService {
                 .principal(principal)
                 .ipAddress(ip)
                 .timestamp(LocalDateTime.now())
-                .status("SUCCESS")
+                .status(status)
+                .errorMessage(errorMessage != null && errorMessage.length() > 1024 ? errorMessage.substring(0, 1024) : errorMessage)
+                .executionTimeMs(executionTimeMs)
                 .build();
 
         auditLogRepository.save(auditLog);

@@ -23,13 +23,6 @@ public class CacheConfig {
         registerCache(cacheManager, "accessTokenLookup", expiryMinutes, maximumSize);
         registerCache(cacheManager, "accessTokenLookupWithApplication", expiryMinutes, maximumSize);
         registerCache(cacheManager, "accountLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsKeyLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsAliasLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsCustomKeyStoreLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsKeyGrantLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsKeyPolicyLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsKeyVersionLookup", expiryMinutes, maximumSize);
-        registerCache(cacheManager, "kmsTagLookup", expiryMinutes, maximumSize);
         registerCache(cacheManager, "passwordConfigLookup", expiryMinutes, maximumSize);
         registerCache(cacheManager, "passwordInfoLookup", expiryMinutes, maximumSize);
         registerCache(cacheManager, "pebConfigLookup", expiryMinutes, maximumSize);

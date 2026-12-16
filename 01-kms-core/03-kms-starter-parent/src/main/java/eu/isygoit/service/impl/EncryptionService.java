@@ -13,6 +13,7 @@ import eu.isygoit.service.IEncryptionService;
 import eu.isygoit.utils.CiphertextEnvelope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +22,7 @@ import java.util.List;
 
 @Slf4j
 @Service
-@Transactional
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class EncryptionService implements IEncryptionService {
 
@@ -29,12 +30,20 @@ public class EncryptionService implements IEncryptionService {
     private final KmsKeyVersionRepository kmsKeyVersionRepository; // new
     private final ICryptoService cryptoService;
 
+    /** Produce self-describing v2 envelopes (key id + version id) for new ciphertexts. Off by default for rolling upgrades. */
+    @Value("${app.kms.crypto.envelope-v2:false}")
+    private boolean envelopeV2 = false;
+
     @Override
     public EncryptResponse encrypt(String tenant, EncryptRequest request) {
         log.info("Encrypt for tenant {} keyId {}", tenant, request.getKeyId());
 
         KmsKey kmsKey = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getKeyId())
                 .orElseThrow(() -> new KeyNotFoundException(request.getKeyId()));
+
+        if (kmsKey.isExpired()) {
+            throw new KeyExpiredException("KMS Key material has expired: " + kmsKey.getKeyId());
+        }
 
         if (!kmsKey.isEnabled()) {
             throw new DisabledKeyException("KMS Key is not enabled");
@@ -74,7 +83,12 @@ public class EncryptionService implements IEncryptionService {
                 keyMaterial = version.getKeyMaterial();
             }
 
-            byte[] ciphertext = cryptoService.encryptData(
+            // With v2 envelopes the key id and version id are bound to the authenticated data (AAD v2)
+            byte[] ciphertext = envelopeV2
+                    ? cryptoService.encryptData(plaintext, keyMaterial, kmsKey.getKeySpec(),
+                    request.getEncryptionAlgorithmSpec(), request.getEncryptionContext(),
+                    kmsKey.getKeyId(), version.getVersionId())
+                    : cryptoService.encryptData(
                     plaintext,
                     keyMaterial,
                     kmsKey.getKeySpec(),
@@ -83,13 +97,17 @@ public class EncryptionService implements IEncryptionService {
             );
 
             // Wrap ciphertext with version ID
-            byte[] wrappedCiphertext = CiphertextEnvelope.wrap(version.getVersionId(), ciphertext);
+            byte[] wrappedCiphertext = envelopeV2
+                    ? CiphertextEnvelope.wrapV2(kmsKey.getKeyId(), version.getVersionId(), ciphertext)
+                    : CiphertextEnvelope.wrap(version.getVersionId(), ciphertext);
 
             return EncryptResponse.builder()
                     .ciphertextBlob(Base64.getEncoder().encodeToString(wrappedCiphertext))
                     .keyId(kmsKey.getKeyId())
                     .keyVersionId(version.getVersionId())
                     .build();
+        } catch (UnsupportedEncryptionAlgorithmException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Encrypt failed", e);
             throw new EncryptionException("Encrypt failed", e);
@@ -100,10 +118,15 @@ public class EncryptionService implements IEncryptionService {
     public DecryptResponse decrypt(String tenant, DecryptRequest request) {
         log.info("Decrypt for tenant {}", tenant);
         String keyId = request.getKeyId();
-        if (keyId == null) throw new MissingKeyIdException("keyId required");
+        if (keyId == null) {
+            // A v2 envelope names its key: only that key id is looked up, and only in the caller's tenant
+            keyId = keyIdFromEnvelope(request.getCiphertextBlob());
+            if (keyId == null) throw new MissingKeyIdException("keyId required");
+        }
+        final String resolvedKeyId = keyId;
 
         KmsKey kmsKey = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
-                .orElseThrow(() -> new KeyNotFoundException(keyId));
+                .orElseThrow(() -> new KeyNotFoundException(resolvedKeyId));
 
         if (!kmsKey.isEnabled()) {
             throw new DisabledKeyException("KMS Key is not enabled");
@@ -117,10 +140,22 @@ public class EncryptionService implements IEncryptionService {
             throw new WrongAlgorithmException("Decryption algorithm is required");
         }
 
+        byte[] wrappedCiphertext;
         try {
-            byte[] wrappedCiphertext = Base64.getDecoder().decode(request.getCiphertextBlob());
+            wrappedCiphertext = Base64.getDecoder().decode(request.getCiphertextBlob());
+        } catch (Exception e) {
+            log.error("Decrypt failed", e);
+            throw new DecryptionException("Decrypt failed", e);
+        }
 
-            // Extract version ID from envelope
+        // v2 envelope: the key version is explicit, no fallback and no brute force; typed errors are preserved
+        CiphertextEnvelope.Parsed parsed = CiphertextEnvelope.parseV2(wrappedCiphertext);
+        if (parsed != null) {
+            return decryptV2(tenant, kmsKey, parsed, request);
+        }
+
+        try {
+            // Extract version ID from envelope (legacy format)
             String versionId = CiphertextEnvelope.unwrapVersionId(wrappedCiphertext);
             byte[] ciphertext = CiphertextEnvelope.unwrapCiphertext(wrappedCiphertext);
 
@@ -172,6 +207,49 @@ public class EncryptionService implements IEncryptionService {
         }
     }
 
+    private String keyIdFromEnvelope(String ciphertextBlob) {
+        if (ciphertextBlob == null) return null;
+        try {
+            CiphertextEnvelope.Parsed parsed = CiphertextEnvelope.parseV2(Base64.getDecoder().decode(ciphertextBlob));
+            return parsed != null ? parsed.keyId() : null;
+        } catch (IllegalArgumentException e) {
+            return null; // invalid Base64: reported later (or keyId required)
+        }
+    }
+
+    private DecryptResponse decryptV2(String tenant, KmsKey kmsKey, CiphertextEnvelope.Parsed parsed, DecryptRequest request) {
+        if (!kmsKey.getKeyId().equals(parsed.keyId())) {
+            throw new InvalidCipherTextException("Ciphertext was not produced by this key");
+        }
+        KmsKeyVersion version = kmsKeyVersionRepository
+                .findByTenantAndKeyIdAndVersionId(tenant, kmsKey.getKeyId(), parsed.versionId())
+                .orElseThrow(() -> new NoActiveVersionException(kmsKey.getKeyId()));
+        if (!version.isEnabled()) {
+            throw new DisabledKeyException("KMS Key version is not enabled");
+        }
+        try {
+            byte[] plaintext = cryptoService.decryptData(
+                    kmsKey.getTenant(),
+                    parsed.payload(),
+                    version.getKeyMaterial(),
+                    kmsKey.getKeySpec(),
+                    request.getEncryptionAlgorithmSpec(),
+                    request.getEncryptionContext(),
+                    kmsKey.getKeyId(),
+                    version.getVersionId());
+            return DecryptResponse.builder()
+                    .plaintext(Base64.getEncoder().encodeToString(plaintext))
+                    .keyId(kmsKey.getKeyId())
+                    .keyVersionId(version.getVersionId())
+                    .build();
+        } catch (ManagedException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Decrypt failed", e);
+            throw new DecryptionException("Decrypt failed", e);
+        }
+    }
+
     private byte[] decryptWithVersion(KmsKeyVersion version, byte[] ciphertext,
                                       KmsKey kmsKey, DecryptRequest request) {
         byte[] keyMaterial;
@@ -198,7 +276,48 @@ public class EncryptionService implements IEncryptionService {
 
     @Override
     public ReEncryptResponse reEncrypt(String tenant, ReEncryptRequest request) {
-        // Similar pattern: decrypt with source version, encrypt with current version
-        throw new ReEncryptNotImplementedException("reEncrypt not yet implemented");
+        log.info("ReEncrypt for tenant {} to key {}", tenant, request.getDestinationKeyId());
+        if (request.getDestinationKeyId() == null) {
+            throw new MissingKeyIdException("destinationKeyId required");
+        }
+
+        // The source key may be omitted when the ciphertext is a v2 envelope that names it
+        String sourceKeyId = request.getSourceKeyId();
+        if (sourceKeyId == null && request.getCiphertextBlob() != null) {
+            try {
+                CiphertextEnvelope.Parsed parsed = CiphertextEnvelope.parseV2(
+                        Base64.getDecoder().decode(request.getCiphertextBlob()));
+                if (parsed != null) sourceKeyId = parsed.keyId();
+            } catch (IllegalArgumentException ignored) {
+                // invalid Base64: reported by decrypt below
+            }
+        }
+
+        // 1. Decrypt with the source key (envelope aware, typed errors preserved)
+        DecryptResponse decrypted = decrypt(tenant, DecryptRequest.builder()
+                .keyId(sourceKeyId)
+                .ciphertextBlob(request.getCiphertextBlob())
+                .encryptionContext(request.getSourceEncryptionContext())
+                .grantTokens(request.getGrantTokens())
+                .encryptionAlgorithmSpec(request.getSourceEncryptionAlgorithmSpec())
+                .build());
+
+        // 2. Encrypt with the destination key (current version); the plaintext never leaves the service
+        EncryptResponse encrypted = encrypt(tenant, EncryptRequest.builder()
+                .keyId(request.getDestinationKeyId())
+                .plaintext(decrypted.getPlaintext())
+                .encryptionContext(request.getDestinationEncryptionContext())
+                .grantTokens(request.getGrantTokens())
+                .encryptionAlgorithmSpec(request.getDestinationEncryptionAlgorithmSpec())
+                .build());
+        decrypted.setPlaintext(null);
+
+        return ReEncryptResponse.builder()
+                .ciphertextBlob(encrypted.getCiphertextBlob())
+                .sourceKeyId(decrypted.getKeyId())
+                .destinationKeyId(encrypted.getKeyId())
+                .destinationKeyVersionId(encrypted.getKeyVersionId())
+                .destinationEncryptionAlgorithmSpec(request.getDestinationEncryptionAlgorithmSpec())
+                .build();
     }
 }

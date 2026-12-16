@@ -233,6 +233,16 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
     private Boolean rotationEnabled = Boolean.FALSE;
 
     /**
+     * Optimistic locking version: a concurrent lifecycle change (rotate, disable, schedule/cancel deletion...)
+     * of the same key is detected at commit instead of silently overwriting the other change.
+     * Existing rows get 0 through the column default.
+     */
+    @Version
+    @ColumnDefault("0")
+    @Column(name = SchemaColumnConstantName.C_ENTITY_VERSION, nullable = false)
+    private Long entityVersion;
+
+    /**
      * Rotation period in days (default 365). Only meaningful if `rotationEnabled` is true.
      * Minimum 90 days, maximum 365 days (10 years).
      * <p>
@@ -288,6 +298,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Lob
     @Column(name = SchemaColumnConstantName.C_KEY_MATERIAL, nullable = true)
+    @lombok.ToString.Exclude
     private byte[] keyMaterial;
 
     @JdbcTypeCode(SqlTypes.VARBINARY)
@@ -312,6 +323,13 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Column(name = SchemaColumnConstantName.C_EXPIRATION_DATE)
     private LocalDateTime validTo;
+
+    /**
+     * The {@code validTo} value for which an expiry warning was already sent, so that each
+     * expiration date is notified only once (a new import with another date is notified again).
+     */
+    @Column(name = SchemaColumnConstantName.C_EXPIRY_NOTIFIED_VALID_TO)
+    private LocalDateTime expiryNotifiedValidTo;
 
     // =========================================================================
     // Origin and custom key stores
@@ -376,6 +394,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
                             updatable = false
                     )
             })
+    @lombok.ToString.Exclude
     private KmsCustomKeyStore customKeyStore;
 
     /**
@@ -443,6 +462,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Lob
     @Column(name = SchemaColumnConstantName.C_IMPORT_TOKEN)
+    @lombok.ToString.Exclude
     private byte[] importToken;
 
     /**
@@ -465,6 +485,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Lob
     @Column(name = SchemaColumnConstantName.C_PRIVATE_WRAPPING_KEY)
+    @lombok.ToString.Exclude
     private byte[] privateWrappingKey;
 
     // =========================================================================
@@ -765,18 +786,18 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
         // 7. External key import/expiration consistency
         if (origin == IEnumKeyOrigin.Types.EXTERNAL) {
             if (keyStatus == IEnumKeyStatus.Types.PENDING_IMPORT) {
-                // When waiting for import, material should be null, token and private key should be present
+                // When waiting for import, material must be null. The import token and the private wrapping key only
+                // exist once the import parameters were requested (they are generated together).
                 if (keyMaterial != null && keyMaterial.length > 0) {
                     throw new KeyValidationException("Key material must be null while key is in PENDING_IMPORT state");
                 }
-                if (importToken == null || importToken.length == 0) {
-                    throw new KeyValidationException("Import token must be set for keys in PENDING_IMPORT state");
+                boolean hasToken = importToken != null && importToken.length > 0;
+                boolean hasWrappingKey = privateWrappingKey != null && privateWrappingKey.length > 0;
+                if (hasToken != hasWrappingKey) {
+                    throw new KeyValidationException("Import token and private wrapping key must be set together");
                 }
-                if (privateWrappingKey == null || privateWrappingKey.length == 0) {
-                    throw new KeyValidationException("Private wrapping key must be set for keys in PENDING_IMPORT state");
-                }
-                if (importTokenValidTo == null || importTokenValidTo.isBefore(LocalDateTime.now())) {
-                    throw new KeyValidationException("Import token validTo must be in the future");
+                if (hasToken && importTokenValidTo == null) {
+                    throw new KeyValidationException("Import token validTo must be set with the import token");
                 }
             } else if (hasImportedMaterial()) {
                 // After successful import, token/privateKey should be cleared

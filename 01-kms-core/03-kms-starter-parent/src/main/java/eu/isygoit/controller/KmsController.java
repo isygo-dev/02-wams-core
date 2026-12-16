@@ -89,6 +89,22 @@ public class KmsController extends ControllerUtils implements KmsServiceApi {
 
     private ObjectMapper objectMapper = new ObjectMapper();
 
+    /**
+     * Request attribute holding the exception class name of the error response (read by the audit aspect).
+     */
+    public static final String AUDIT_ERROR_CODE_ATTRIBUTE = "kms.audit.errorCode";
+
+    @Override
+    public ResponseEntity getBackExceptionResponse(Throwable e) {
+        org.springframework.web.context.request.RequestAttributes attributes =
+                org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes != null && e != null) {
+            attributes.setAttribute(AUDIT_ERROR_CODE_ATTRIBUTE, e.getClass().getSimpleName(),
+                    org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        }
+        return super.getBackExceptionResponse(e);
+    }
+
     // ============================================================================
     // KEY MANAGEMENT APIs
     // ============================================================================
@@ -574,7 +590,12 @@ public class KmsController extends ControllerUtils implements KmsServiceApi {
 
         try {
             String tenant = requestContextService().getCurrentContext().getSenderTenant();
-            request.setKeyId(dataKeyService.resolveKeyId(tenant, request.getKeyId()));
+            // keyId is optional: a v2 ciphertext envelope carries it (US-KMS-043)
+            if (request.getKeyId() != null && !request.getKeyId().isBlank()) {
+                request.setKeyId(dataKeyService.resolveKeyId(tenant, request.getKeyId()));
+            } else {
+                request.setKeyId(null);
+            }
 
             DecryptResponse response = encryptionService.decrypt(tenant, request);
 
@@ -1486,6 +1507,9 @@ public class KmsController extends ControllerUtils implements KmsServiceApi {
         keyId = dataKeyService.resolveKeyId(tenant, keyId);
         try {
             AuditLogResponse response = auditService.getAuditLogs(tenant, keyId, fromDate, toDate, limit);
+            auditService.logAction(tenant, IKmsActionType.Types.GET_AUDIT_LOGS, keyId,
+                    requestContextService().getCurrentContext().getSenderUser(),
+                    requestContextService().getCurrentContext().getIpOrigin());
             return ResponseFactory.responseOk(response);
         } catch (Throwable e) {
             return getBackExceptionResponse(e);
@@ -1498,6 +1522,9 @@ public class KmsController extends ControllerUtils implements KmsServiceApi {
         keyId = dataKeyService.resolveKeyId(tenant, keyId);
         try {
             KeyUsageStatsResponse response = keyManagementService.getKeyUsageStats(tenant, keyId);
+            auditService.logAction(tenant, IKmsActionType.Types.GET_KEY_USAGE_STATS, keyId,
+                    requestContextService().getCurrentContext().getSenderUser(),
+                    requestContextService().getCurrentContext().getIpOrigin());
             return ResponseFactory.responseOk(response);
         } catch (Throwable e) {
             return getBackExceptionResponse(e);
@@ -1509,10 +1536,6 @@ public class KmsController extends ControllerUtils implements KmsServiceApi {
         String tenant = requestContextService().getCurrentContext().getSenderTenant();
         try {
             GenerateRandomResponse response = dataKeyService.generateRandom(request);
-            auditService.logAction(tenant, IKmsActionType.Types.GENERATE_RANDOM, null,
-                    requestContextService().getCurrentContext().getSenderUser(),
-                    requestContextService().getCurrentContext().getIpOrigin());
-
             auditService.logAction(
                     tenant,
                     IKmsActionType.Types.GENERATE_RANDOM,

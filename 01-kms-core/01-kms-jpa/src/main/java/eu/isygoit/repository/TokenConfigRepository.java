@@ -22,6 +22,11 @@ public interface TokenConfigRepository extends JpaPagingAndSortingTenantAndCodeA
     @Cacheable(cacheNames = "tokenConfigLookup", key = "{#p0, #p1}", unless = "#result == null")
     Optional<TokenConfig> findByTenantIgnoreCaseAndTokenType(String tenant /*senderTenant*/, IEnumToken.Types tokenType);
 
+    /**
+     * Whether a token configuration of the tenant is signed with the given KMS key
+     */
+    boolean existsByTenantIgnoreCaseAndKmsKeyId(String tenant, String kmsKeyId);
+
     @Override
     @Cacheable(cacheNames = "tokenConfigLookup", key = "#p0", unless = "#result == null")
     Optional<TokenConfig> findById(Long id);

@@ -132,6 +132,8 @@ public class PasswordService implements IPasswordService {
                 }
                 //Generate OTP code
                 AccessKeyResponseDto accessKeyResponse = this.registerNewPassword(tenant, account, null, authType);
+                log.info("OTP code sent tenant {} username {} length {} lifeTime {}", tenant, userName,
+                        accessKeyResponse.getLength(), accessKeyResponse.getLifeTime());
                 log.info("/******* critical ********* to be removed in production mode ***********/");
                 log.info("/* OTP code sent tenant {}", tenant);
                 log.info("/*               username {}", userName);

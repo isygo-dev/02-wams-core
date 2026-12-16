@@ -23,6 +23,7 @@ public class MatchesRequestDto {
     @NotEmpty
     private String userName;
     @NotEmpty
+    @lombok.ToString.Exclude
     private String password;
     @NotNull
     private IEnumAuth.Types authType;

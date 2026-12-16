@@ -1,10 +1,13 @@
 package eu.isygoit.quartz.service;
 
 import eu.isygoit.enums.IEnumKeyExpirationModel;
+import eu.isygoit.enums.IKmsActionType;
+import eu.isygoit.enums.IEnumKeyStatus;
 import eu.isygoit.model.KmsKey;
 import eu.isygoit.model.Tenant;
 import eu.isygoit.repository.KmsKeyRepository;
 import eu.isygoit.repository.TenantRepository;
+import eu.isygoit.service.IAuditService;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.JobExecutionContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,8 +33,8 @@ public class KeyExpiryNotificationService extends AbstractJobService {
     @Autowired
     private TenantRepository tenantRepository;
 
-    //@Autowired(required = false) // optional if you have a notification service
-    //private INotificationService notificationService;
+    @Autowired
+    private IAuditService auditService;
 
     @Value("${kms.key.expiry.warning.days:7}") // configurable warning period, default 7 days
     private int warningDays;
@@ -73,10 +76,11 @@ public class KeyExpiryNotificationService extends AbstractJobService {
         LocalDateTime warningThreshold = now.plusDays(warningDays);
 
         // Find enabled keys whose expiration date is between now and now+warningDays
-        List<KmsKey> expiringKeys = kmsKeyRepository.findByTenantAndExpirationModelAndValidToBefore(
+        List<KmsKey> expiringKeys = kmsKeyRepository.findByTenantAndExpirationModelAndValidToBetween(
                 tenant,
                 IEnumKeyExpirationModel.Types.KEY_MATERIAL_EXPIRES,
-                now
+                now,
+                warningThreshold
         );
 
         if (CollectionUtils.isEmpty(expiringKeys)) {
@@ -89,10 +93,17 @@ public class KeyExpiryNotificationService extends AbstractJobService {
 
         for (KmsKey key : expiringKeys) {
             try {
+                // Only enabled keys are notified, and each expiration date only once
+                if (!IEnumKeyStatus.Types.ENABLED.equals(key.getKeyStatus())
+                        || key.getValidTo().equals(key.getExpiryNotifiedValidTo())) {
+                    continue;
+                }
                 log.info("Key will expire soon: {} (tenant: {}, expiration date: {})",
                         key.getKeyId(), tenant, key.getValidTo());
 
                 sendNotification(tenant, key);
+                key.setExpiryNotifiedValidTo(key.getValidTo());
+                kmsKeyRepository.save(key);
                 notifiedCount++;
 
             } catch (Exception e) {
@@ -107,15 +118,18 @@ public class KeyExpiryNotificationService extends AbstractJobService {
         return new NotificationResult(notifiedCount, errorCount);
     }
 
+    /**
+     * Records the expiry warning in the audit trail and logs it. E-mail delivery to the tenant
+     * administrators is not wired yet (no recipient/template available in the service).
+     */
     private void sendNotification(String tenant, KmsKey key) {
-        /*if (notificationService != null) {
-            // Example: send an email to the tenant admin
-            notificationService.sendKeyExpiryWarning(tenant, key.getKeyId(), key.getExpirationDate());
-        } else {
-            // Fallback: just log a warning (could also write to a dedicated alert table)
-            log.warn("No notification service configured. Key {} for tenant {} expires on {}",
-                    key.getKeyId(), tenant, key.getExpirationDate());
-        }*/
+        log.warn("KMS key {} of tenant {} expires on {}", key.getKeyId(), tenant, key.getValidTo());
+        try {
+            auditService.logAction(tenant, IKmsActionType.Types.KEY_EXPIRY_WARNING, key.getKeyId(), "SYSTEM", null,
+                    "SUCCESS", "Key material expires on " + key.getValidTo(), null);
+        } catch (Exception e) {
+            log.warn("Failed to audit the expiry warning of key {} (tenant: {}): {}", key.getKeyId(), tenant, e.getMessage());
+        }
     }
 
     // Helper class to hold notification results

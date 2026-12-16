@@ -137,6 +137,7 @@ public class KmsCustomKeyStore extends AuditableEntity<Long>
      * Encrypted password for accessing the CloudHSM cluster
      */
     @Column(name = SchemaColumnConstantName.C_KEY_STORE_PASSWORD, length = 512)
+    @lombok.ToString.Exclude
     private String keyStorePassword;
 
     /**
@@ -166,6 +167,7 @@ public class KmsCustomKeyStore extends AuditableEntity<Long>
      * Authentication credential for the XKS proxy (encrypted)
      */
     @Column(name = SchemaColumnConstantName.C_XKS_PROXY_AUTH_CREDENTIAL, length = 512)
+    @lombok.ToString.Exclude
     private String xksProxyAuthenticationCredential;
 
     @Column(name = SchemaColumnConstantName.C_XKS_PROXY_CONNECTIVITY, length = 255)
@@ -236,6 +238,7 @@ public class KmsCustomKeyStore extends AuditableEntity<Long>
      * This is a bidirectional OneToMany mapping; the owning side is KmsKey.customKeyStore.
      */
     @OneToMany(mappedBy = "customKeyStore", fetch = FetchType.LAZY, cascade = {})
+    @lombok.ToString.Exclude
     private List<KmsKey> keys = new ArrayList<>();
 
     // ============================================================================

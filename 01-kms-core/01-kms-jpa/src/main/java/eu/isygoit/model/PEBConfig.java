@@ -60,6 +60,7 @@ public class PEBConfig extends AuditableEntity<Long> implements ITenantAssignabl
     private IEnumAlgoPEBConfig.Types algorithm;
 
     @Column(name = SchemaColumnConstantName.C_PASSWORD)
+    @lombok.ToString.Exclude
     private String password;
 
     @Column(name = SchemaColumnConstantName.C_KEY_OBTENTION_ITERATIONS)

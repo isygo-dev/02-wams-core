@@ -17,6 +17,7 @@ import lombok.experimental.SuperBuilder;
 public class AccessKeyResponseDto {
 
     @NotNull
+    @lombok.ToString.Exclude
     private String key;
     @NotNull
     private int length;

@@ -76,6 +76,7 @@ public class TokenConfig extends AuditableEntity<Long> implements ITenantAssigna
 
     @Lob
     @Column(name = SchemaColumnConstantName.C_SECRET_KEY, nullable = false)
+    @lombok.ToString.Exclude
     private String secretKey;
 
     @Lob

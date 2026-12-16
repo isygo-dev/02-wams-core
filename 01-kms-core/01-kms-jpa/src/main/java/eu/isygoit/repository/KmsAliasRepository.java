@@ -1,8 +1,6 @@
 package eu.isygoit.repository;
 
 import eu.isygoit.model.KmsAlias;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -25,7 +24,6 @@ public interface KmsAliasRepository extends JpaRepository<KmsAlias, Long> {
      * @param aliasName the alias name
      * @return Optional containing the alias if found
      */
-    @Cacheable(cacheNames = "kmsAliasLookup", key = "{#p0, #p1}", unless = "#result == null")
     Optional<KmsAlias> findByTenantAndAliasName(String tenant, String aliasName);
 
     /**
@@ -35,7 +33,6 @@ public interface KmsAliasRepository extends JpaRepository<KmsAlias, Long> {
      * @param pageable pagination information
      * @return Page of aliases
      */
-    @Cacheable(cacheNames = "kmsAliasLookup", key = "{#p0, #p1}", unless = "#result == null")
     Page<KmsAlias> findByTenant(String tenant, Pageable pageable);
 
 
@@ -46,8 +43,16 @@ public interface KmsAliasRepository extends JpaRepository<KmsAlias, Long> {
      * @param keyId  the key ID
      * @return List of aliases
      */
-    @Cacheable(cacheNames = "kmsAliasLookup", key = "{#p0, #p1, #p2}", unless = "#result == null")
     Page<KmsAlias> findByTenantAndKeyId(String tenant, String keyId, Pageable pageable);
+
+    /**
+     * Find all aliases targeting a specific key (not paginated)
+     *
+     * @param tenant      the tenant
+     * @param targetKeyId the key ID
+     * @return List of aliases
+     */
+    List<KmsAlias> findByTenantAndTargetKeyId(String tenant, String targetKeyId);
 
     /**
      * Delete all aliases for a specific key
@@ -57,11 +62,9 @@ public interface KmsAliasRepository extends JpaRepository<KmsAlias, Long> {
      */
     @Modifying
     @Transactional
-    @CacheEvict(cacheNames = "kmsAliasLookup", allEntries = true)
     void deleteByTenantAndTargetKeyId(String tenant, String keyId);
 
     @Override
-    @Cacheable(cacheNames = "kmsAliasLookup", key = "#p0", unless = "#result == null")
     Optional<KmsAlias> findById(Long id);
 
 }

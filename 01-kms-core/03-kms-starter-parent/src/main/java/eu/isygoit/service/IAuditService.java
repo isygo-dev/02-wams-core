@@ -32,5 +32,20 @@ public interface IAuditService {
      * @param ip        the ip
      */
     void logAction(String tenant, IKmsActionType.Types action, String keyId, String principal, String ip);
-}
 
+    /**
+     * Records an action with its outcome in its own transaction, so that the record survives a rollback of the
+     * business operation and a failure to write it never affects that operation.
+     *
+     * @param tenant          the tenant
+     * @param action          the action
+     * @param keyId           the key id (or alias name), may be null
+     * @param principal       the principal
+     * @param ip              the client ip
+     * @param status          SUCCESS or FAILURE
+     * @param errorMessage    error code (exception class or HTTP status), never a sensitive message
+     * @param executionTimeMs the execution time in milliseconds, may be null
+     */
+    void logAction(String tenant, IKmsActionType.Types action, String keyId, String principal, String ip,
+                   String status, String errorMessage, Long executionTimeMs);
+}

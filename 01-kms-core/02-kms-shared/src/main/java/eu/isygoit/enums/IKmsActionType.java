@@ -51,6 +51,7 @@ public interface IKmsActionType {
         DISABLE_KEY_ROTATION("DisableKeyRotation"),
         GET_KEY_ROTATION_STATUS("GetKeyRotationStatus"),
         ROTATE_KEY_ON_DEMAND("RotateKeyOnDemand"),
+        ROTATE_KEY_AUTOMATIC("RotateKeyAutomatic"),
 
         SCHEDULE_KEY_DELETION("ScheduleKeyDeletion"),
         CANCEL_KEY_DELETION("CancelKeyDeletion"),
@@ -142,7 +143,10 @@ public interface IKmsActionType {
         GET_KEY_VERSION("GetKeyVersion"),
         DELETE_KEY("DeleteKey"),
         DISABLE_KEY_VERSION("DisableKeyVersion"),
-        ENABLE_KEY_VERSION("EnableKeyVersion");
+        ENABLE_KEY_VERSION("EnableKeyVersion"),
+        GET_AUDIT_LOGS("GetAuditLogs"),
+        GET_KEY_USAGE_STATS("GetKeyUsageStats"),
+        KEY_EXPIRY_WARNING("KeyExpiryWarning");
 
         private final String meaning;
 

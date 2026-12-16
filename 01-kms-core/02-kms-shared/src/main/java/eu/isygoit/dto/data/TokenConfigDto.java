@@ -31,6 +31,7 @@ public class TokenConfigDto extends AuditableIdAssignableDto<Long> {
     private String kmsKeyId;
 
     @ExcludeOnResponse
+    @lombok.ToString.Exclude
     private String secretKey;
     @ExcludeOnResponse
     private String publicKey;

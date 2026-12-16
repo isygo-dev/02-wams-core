@@ -11,6 +11,7 @@ import eu.isygoit.exception.NoActiveVersionException;
 import eu.isygoit.model.KmsKeyVersion;
 import eu.isygoit.repository.KmsKeyVersionRepository;
 import eu.isygoit.service.IKeyVersionService;
+import eu.isygoit.utils.PaginationUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -43,6 +44,15 @@ public class KeyVersionService implements IKeyVersionService {
         if (IEnumKeyStatus.Types.DISABLED.equals(keyVersion.getKeyStatus())) {
             throw new InvalidKeyStateException(
                     "Key already disabled " + keyId + " v: " + keyVersionId
+            );
+        }
+
+        // A key must keep at least one usable version
+        List<KmsKeyVersion> enabledVersions = kmsKeyVersionRepository
+                .findByTenantAndKeyIdAndKeyStatusOrderByCreateDateDesc(tenant, keyId, IEnumKeyStatus.Types.ENABLED);
+        if (enabledVersions.size() == 1 && keyVersionId.equals(enabledVersions.get(0).getVersionId())) {
+            throw new InvalidKeyStateException(
+                    "Cannot disable the last enabled version of key " + keyId + " v: " + keyVersionId
             );
         }
 
@@ -82,6 +92,7 @@ public class KeyVersionService implements IKeyVersionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ListKeyVersionsResponse listKeyVersions(
             String tenant,
             String keyId,
@@ -94,9 +105,7 @@ public class KeyVersionService implements IKeyVersionService {
                 ? Math.min(limit, 1000)
                 : 100;
 
-        int pageNum = (nextToken != null)
-                ? Integer.parseInt(nextToken)
-                : 0;
+        int pageNum = PaginationUtils.pageNumber(nextToken);
 
         Pageable pageable = PageRequest.of(
                 pageNum,
@@ -138,6 +147,7 @@ public class KeyVersionService implements IKeyVersionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ActiveVersionResponse getActiveVersion(String tenant, String keyId) {
         log.info("Getting active version for tenant: {} keyId: {}", tenant, keyId);
 

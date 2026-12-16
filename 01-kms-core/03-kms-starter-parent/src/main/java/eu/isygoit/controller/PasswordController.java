@@ -55,7 +55,7 @@ public class PasswordController extends ControllerUtils implements PasswordServi
                     generatePwdRequest.getFullName(),
                     IEnumAuth.Types.TOKEN);
             //Never return the password
-            log.info("password generated for {}/{} : {}", generatePwdRequest.getTenant(), generatePwdRequest.getUserName(), accessKeyResponse.getKey());
+            log.info("password generated for {}/{}", generatePwdRequest.getTenant(), generatePwdRequest.getUserName());
             return ResponseFactory.responseOk(accessKeyResponse.getLength());
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
@@ -77,7 +77,7 @@ public class PasswordController extends ControllerUtils implements PasswordServi
                     generatePwdRequest.getFullName(),
                     IEnumAuth.Types.PWD);
             //Never return the password
-            log.info("password generated for {}/{} : {}", generatePwdRequest.getTenant(), generatePwdRequest.getUserName(), accessKeyResponse.getKey());
+            log.info("password generated for {}/{}", generatePwdRequest.getTenant(), generatePwdRequest.getUserName());
             return ResponseFactory.responseOk(accessKeyResponse.getLength());
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);

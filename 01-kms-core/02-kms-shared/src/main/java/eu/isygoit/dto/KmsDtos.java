@@ -770,12 +770,16 @@ public final class KmsDtos {
     @Schema(description = "Encrypt request")
     public static class EncryptRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Plaintext as base64‑encoded string", required = true)
+        @lombok.ToString.Exclude
+        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String plaintext;
 
         @Schema(description = "Encryption context (key‑value pairs)")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> encryptionContext;
 
         @Schema(description = "Grant tokens (optional)")
@@ -811,15 +815,18 @@ public final class KmsDtos {
     @Schema(description = "Decrypt request")
     public static class DecryptRequest {
         @Schema(description = "Ciphertext as base64‑encoded string", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_CIPHERTEXT_BASE64_LENGTH)
         private String ciphertextBlob;
 
         @Schema(description = "Encryption context (key‑value pairs)")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> encryptionContext;
 
         @Schema(description = "Grant tokens (optional)")
         private List<String> grantTokens;
 
         @Schema(description = "Key ID (optional, can be derived)")
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Encryption algorithm spec")
@@ -839,6 +846,7 @@ public final class KmsDtos {
         private String keyVersionId;
 
         @Schema(description = "Plaintext as base64‑encoded string")
+        @lombok.ToString.Exclude
         private String plaintext;
 
         @Schema(description = "Algorithm used")
@@ -852,18 +860,23 @@ public final class KmsDtos {
     @Schema(description = "Re‑encrypt request")
     public static class ReEncryptRequest {
         @Schema(description = "Source key ID", required = true)
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String sourceKeyId;
 
         @Schema(description = "Destination key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String destinationKeyId;
 
         @Schema(description = "Ciphertext to re‑encrypt", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_CIPHERTEXT_BASE64_LENGTH)
         private String ciphertextBlob;
 
         @Schema(description = "Source encryption context")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> sourceEncryptionContext;
 
         @Schema(description = "Destination encryption context")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> destinationEncryptionContext;
 
         @Schema(description = "Grant tokens")
@@ -905,12 +918,22 @@ public final class KmsDtos {
     @Schema(description = "Generate data key request")
     public static class GenerateDataKeyRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key size in bits (e.g., 256)")
         private Integer keySize;
 
+        @Schema(description = "AWS-style data key spec (AES_128 or AES_256). Alternative to keySize / numberOfBytes")
+        private String keySpec;
+
+        @Schema(description = "Data key length in bytes (1-1024). 16, 24 and 32 give an AES key, any other length a raw random key. Alternative to keySize / keySpec")
+        @jakarta.validation.constraints.Min(1)
+        @jakarta.validation.constraints.Max(KmsLimits.MAX_RANDOM_BYTES)
+        private Integer numberOfBytes;
+
         @Schema(description = "Encryption context")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> encryptionContext;
 
         @Schema(description = "Encryption algorithm spec")
@@ -930,10 +953,14 @@ public final class KmsDtos {
         private String ciphertextBlob;
 
         @Schema(description = "Plaintext data key (base64‑encoded)")
+        @lombok.ToString.Exclude
         private String plaintext;
 
         @Schema(description = "Key ID")
         private String keyId;
+
+        @Schema(description = "Key (version) the data key was wrapped with")
+        private String keyVersionId;
 
         @Schema(description = "Encryption algorithm used")
         private String encryptionAlgorithmSpec;
@@ -946,6 +973,7 @@ public final class KmsDtos {
     @Schema(description = "Generate data key without plaintext request")
     public static class GenerateDataKeyWithoutPlaintextRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key specification")
@@ -955,6 +983,7 @@ public final class KmsDtos {
         private Integer keySize;
 
         @Schema(description = "Encryption context")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> encryptionContext;
 
         @Schema(description = "Encryption algorithm spec")
@@ -988,6 +1017,7 @@ public final class KmsDtos {
     public static class GenerateDataKeyPairRequest {
         @NotNull
         @Schema(description = "Key ID", required = true)
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @NotNull
@@ -995,6 +1025,7 @@ public final class KmsDtos {
         private IEnumKeySpec.Types keyPairSpec;
 
         @Schema(description = "Encryption context")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> encryptionContext;
 
         @Schema(description = "Encryption algorithm spec")
@@ -1016,6 +1047,10 @@ public final class KmsDtos {
         @Schema(description = "Encrypted private key (ciphertext)")
         private String privateKeyCiphertextBlob;
 
+        @lombok.ToString.Exclude
+        @Schema(description = "Plaintext private key (PKCS#8, base64). Returned by GenerateDataKeyPair only; protect it and discard after use")
+        private String privateKeyPlaintext;
+
         @Schema(description = "Key ID")
         private String keyId;
 
@@ -1036,12 +1071,14 @@ public final class KmsDtos {
     @Schema(description = "Generate data key pair without plaintext request")
     public static class GenerateDataKeyPairWithoutPlaintextRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key pair specification", required = true)
         private IEnumKeySpec.Types keyPairSpec;
 
         @Schema(description = "Encryption context")
+        @Size(max = KmsLimits.MAX_ENCRYPTION_CONTEXT_ENTRIES)
         private Map<String, String> encryptionContext;
 
         @Schema(description = "Encryption algorithm spec")
@@ -1083,9 +1120,11 @@ public final class KmsDtos {
     @Schema(description = "Sign request")
     public static class SignRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Message (base64‑encoded)", required = true)
+        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "Message type (RAW or DIGEST)")
@@ -1124,15 +1163,21 @@ public final class KmsDtos {
     @Schema(description = "Verify signature request")
     public static class VerifyRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
+        @Schema(description = "Key version to verify with (optional; when absent every enabled version is tried, current first)")
+        private String keyVersionId;
+
         @Schema(description = "Original message (base64‑encoded)", required = true)
+        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "Message type")
         private String messageType;
 
         @Schema(description = "Signature to verify (base64‑encoded)", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_SIGNATURE_BASE64_LENGTH)
         private String signature;
 
         @Schema(description = "Signing algorithm", required = true)
@@ -1157,6 +1202,9 @@ public final class KmsDtos {
         @Schema(description = "Key ID")
         private String keyId;
 
+        @Schema(description = "Key version that verified the signature")
+        private String keyVersionId;
+
         @Schema(description = "Signing algorithm used")
         private String signingAlgorithm;
     }
@@ -1168,9 +1216,11 @@ public final class KmsDtos {
     @Schema(description = "Generate MAC request")
     public static class GenerateMacRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Message (base64‑encoded)", required = true)
+        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "MAC algorithm (e.g., HMAC_SHA_256)", required = true)
@@ -1192,6 +1242,9 @@ public final class KmsDtos {
         @Schema(description = "Key ID")
         private String keyId;
 
+        @Schema(description = "Key version used to generate the MAC")
+        private String keyVersionId;
+
         @Schema(description = "MAC algorithm used")
         private String macAlgorithm;
     }
@@ -1203,12 +1256,18 @@ public final class KmsDtos {
     @Schema(description = "Verify MAC request")
     public static class VerifyMacRequest {
         @Schema(description = "Key ID", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
+        @Schema(description = "Key version to verify with (optional; when absent every enabled version is tried, current first)")
+        private String keyVersionId;
+
         @Schema(description = "Original message (base64‑encoded)", required = true)
+        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "MAC to verify (base64‑encoded)", required = true)
+        @NotBlank @Size(max = KmsLimits.MAX_MAC_BASE64_LENGTH)
         private String mac;
 
         @Schema(description = "MAC algorithm", required = true)
@@ -1230,6 +1289,9 @@ public final class KmsDtos {
         @Schema(description = "Key ID")
         private String keyId;
 
+        @Schema(description = "Key version that verified the MAC")
+        private String keyVersionId;
+
         @Schema(description = "MAC algorithm used")
         private String macAlgorithm;
     }
@@ -1242,6 +1304,9 @@ public final class KmsDtos {
     public static class GetPublicKeyResponse {
         @Schema(description = "Key ID")
         private String keyId;
+
+        @Schema(description = "Key version the public key belongs to")
+        private String keyVersionId;
 
         @Schema(description = "Public key (base64‑encoded DER/PEM)")
         private String publicKey;
@@ -1266,6 +1331,7 @@ public final class KmsDtos {
     @Schema(description = "Generate random bytes request")
     public static class GenerateRandomRequest {
         @Schema(description = "Number of random bytes (1‑1024)", required = true)
+        @NotNull @Min(0) @Max(KmsLimits.MAX_RANDOM_BYTES)
         private Integer numberOfBytes;
     }
 
@@ -1276,6 +1342,7 @@ public final class KmsDtos {
     @Schema(description = "Generate random bytes response")
     public static class GenerateRandomResponse {
         @Schema(description = "Random bytes (base64‑encoded)")
+        @lombok.ToString.Exclude
         private String plaintext;
     }
 
@@ -1823,6 +1890,7 @@ public final class KmsDtos {
         private String keyId;
 
         @Schema(description = "Import token (base64‑encoded)")
+        @lombok.ToString.Exclude
         private String importToken;
 
         @Schema(description = "Public wrapping key (base64‑encoded)")
@@ -1843,9 +1911,11 @@ public final class KmsDtos {
         private String keyId;
 
         @Schema(description = "Import token (base64‑encoded)", required = true)
+        @lombok.ToString.Exclude
         private String importToken;
 
         @Schema(description = "Encrypted key material (base64‑encoded)", required = true)
+        @lombok.ToString.Exclude
         private String encryptedKeyMaterial;
 
         @Schema(description = "Expiration date for imported material")
@@ -2023,6 +2093,7 @@ public final class KmsDtos {
         private String cloudHsmClusterId;
 
         @Schema(description = "Password for CloudHSM cluster authentication (will be encrypted)")
+        @lombok.ToString.Exclude
         private String keyStorePassword;
 
         @Schema(description = "Trust anchor certificate (PEM format) – required for CLOUDHSM type")
@@ -2036,6 +2107,7 @@ public final class KmsDtos {
         private String xksProxyUriPath;
 
         @Schema(description = "Authentication credential for XKS proxy (will be encrypted)")
+        @lombok.ToString.Exclude
         private String xksProxyAuthenticationCredential;
 
         @Schema(description = "XKS proxy connectivity type (e.g., PUBLIC_ENDPOINT, VPC_ENDPOINT_SERVICE)")
@@ -2136,6 +2208,7 @@ public final class KmsDtos {
             private String cloudHsmClusterId;
 
             @Schema(description = "Encrypted key store password (masked)")
+            @lombok.ToString.Exclude
             private String keyStorePassword;
 
             @Schema(description = "Trust anchor certificate (PEM format)")
@@ -2148,6 +2221,7 @@ public final class KmsDtos {
             private String xksProxyUriPath;
 
             @Schema(description = "Encrypted authentication credential for XKS proxy")
+            @lombok.ToString.Exclude
             private String xksProxyAuthenticationCredential;
 
             @Schema(description = "New XKS proxy connectivity type")
@@ -2207,6 +2281,7 @@ public final class KmsDtos {
         private String cloudHsmClusterId;
 
         @Schema(description = "New password for CloudHSM cluster (will be encrypted)")
+        @lombok.ToString.Exclude
         private String keyStorePassword;
 
         @Schema(description = "New trust anchor certificate (PEM format)")
@@ -2220,6 +2295,7 @@ public final class KmsDtos {
         private String xksProxyUriPath;
 
         @Schema(description = "New authentication credential for XKS proxy (will be encrypted)")
+        @lombok.ToString.Exclude
         private String xksProxyAuthenticationCredential;
 
 
@@ -2355,6 +2431,7 @@ public final class KmsDtos {
         private KeyPairMaterial wrappingKey;
 
         @Schema(description = "Import token")
+        @lombok.ToString.Exclude
         private byte[] importToken;
 
         @Schema(description = "Wrapping algorithm")

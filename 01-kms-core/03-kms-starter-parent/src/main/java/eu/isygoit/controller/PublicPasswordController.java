@@ -233,7 +233,7 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                     generatePwdRequest.getFullName(),
                     IEnumAuth.Types.QRC);
             //Never return the password
-            log.info("password generated for {}/{} : {}", generatePwdRequest.getTenant(), generatePwdRequest.getUserName(), accessKeyResponse.getKey());
+            log.info("password generated for {}/{}", generatePwdRequest.getTenant(), generatePwdRequest.getUserName());
             return ResponseFactory.responseOk(accessKeyResponse.getLength());
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);

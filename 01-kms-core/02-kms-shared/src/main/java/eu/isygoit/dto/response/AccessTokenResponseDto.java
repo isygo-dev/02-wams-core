@@ -24,9 +24,12 @@ public class AccessTokenResponseDto {
     @NotNull
     private IEnumWebToken.Types tokenType;
     @NotEmpty
+    @lombok.ToString.Exclude
     private String accessToken;
     @NotEmpty
+    @lombok.ToString.Exclude
     private String refreshToken;
     @NotEmpty
+    @lombok.ToString.Exclude
     private String authorityToken;
 }

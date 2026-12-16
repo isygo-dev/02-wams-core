@@ -127,8 +127,6 @@ class KeyManagementServiceTest {
                     .validTo(LocalDateTime.now().plusDays(365))
                     .build();
 
-            KeyPairMaterial keyMaterial = new KeyPairMaterial("publicKey".getBytes(), "privateKey".getBytes());
-            when(cryptoService.generateKeyMaterial(IEnumKeySpec.Types.RSA_2048)).thenReturn(keyMaterial);
             when(kmsKeyRepository.save(any(KmsKey.class))).thenAnswer(inv -> inv.getArgument(0));
 
             CreateKeyResponse response = keyManagementService.createKey(tenant, request);

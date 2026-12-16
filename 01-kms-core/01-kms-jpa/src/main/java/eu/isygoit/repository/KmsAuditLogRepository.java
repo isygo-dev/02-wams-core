@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -41,6 +42,10 @@ public interface KmsAuditLogRepository extends JpaRepository<KmsAuditLog, Long> 
 
     // Optional: count by action (unused in service but kept)
     long countByTenantAndActionAndKeyId(String tenant, IKmsActionType.Types action, String keyId);
+
+    /** Ids of the audit rows older than the given date (one bounded batch, used by the retention purge). */
+    @Query("select audit.id from KmsAuditLog audit where audit.timestamp < :before order by audit.id")
+    List<Long> findIdsOlderThan(@Param("before") LocalDateTime before, Pageable pageable);
 
     // Latest log for a key
     Optional<KmsAuditLog> findFirstByTenantAndKeyIdOrderByTimestampDesc(String tenant, String keyId);

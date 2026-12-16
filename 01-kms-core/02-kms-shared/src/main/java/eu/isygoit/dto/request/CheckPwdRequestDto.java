@@ -19,5 +19,6 @@ public class CheckPwdRequestDto {
     @NotEmpty
     private String tenant;
     @NotEmpty
+    @lombok.ToString.Exclude
     private String password;
 }

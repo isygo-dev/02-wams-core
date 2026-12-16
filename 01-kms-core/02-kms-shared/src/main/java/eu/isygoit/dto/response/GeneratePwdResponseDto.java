@@ -17,5 +17,6 @@ import lombok.experimental.SuperBuilder;
 public class GeneratePwdResponseDto {
 
     @NotEmpty
+    @lombok.ToString.Exclude
     private String password;
 }

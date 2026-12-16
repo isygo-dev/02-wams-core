@@ -8,6 +8,7 @@ import eu.isygoit.quartz.types.SingleJobData;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.CronScheduleBuilder;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.JobDetail;
 import org.quartz.Trigger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import java.util.Date;
  */
 @Slf4j
 @Service
+@DisallowConcurrentExecution
 public class KeyDeletionJob extends AbstractQuartzJob {
 
     /**
@@ -73,9 +75,8 @@ public class KeyDeletionJob extends AbstractQuartzJob {
     @Bean
     public Trigger keyDeletionJobTrigger(@Autowired QuartzService quartzService,
                                          @Autowired @Qualifier("keyDeletionJobDetail") JobDetail keyDeletionJobDetail) {
-        // Cron expression: run at 00:00 every day
-        CronScheduleBuilder scheduleBuilder = CronScheduleBuilder
-                .dailyAtHourAndMinute(0, 0); // midnight
+        // Schedule from app.quartz.kms.deletion-cron (default: every day at 00:00)
+        CronScheduleBuilder scheduleBuilder = CronScheduleBuilder.cronSchedule(appProperties.getKmsDeletionCron());
 
         return quartzService.createJobTrigger(
                 keyDeletionJobDetail,

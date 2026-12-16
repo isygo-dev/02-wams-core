@@ -3,6 +3,7 @@ package eu.isygoit.service.impl;
 import eu.isygoit.dto.KmsDtos.*;
 import eu.isygoit.enums.IEnumKeyOrigin;
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.exception.FeatureNotEnabledException;
 import eu.isygoit.exception.InvalidMultiRegionKeyException;
 import eu.isygoit.exception.KeyNotFoundException;
 import eu.isygoit.exception.KmsException;
@@ -11,6 +12,7 @@ import eu.isygoit.repository.KmsKeyRepository;
 import eu.isygoit.service.IMultiRegionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -25,8 +27,22 @@ public class MultiRegionService implements IMultiRegionService {
 
     private final KmsKeyRepository kmsKeyRepository;
 
+    /**
+     * Multi-region operations are not backed by a real replication mechanism. They stay available (current
+     * behavior) unless app.kms.multi-region.enabled=false, in which case they are refused explicitly.
+     */
+    @Value("${app.kms.multi-region.enabled:true}")
+    private boolean multiRegionEnabled = true;
+
+    private void assertMultiRegionEnabled() {
+        if (!multiRegionEnabled) {
+            throw new FeatureNotEnabledException("Multi-region keys are not enabled (app.kms.multi-region.enabled=false)");
+        }
+    }
+
     @Override
     public UpdatePrimaryRegionResponse updatePrimaryRegion(String tenant, String keyId, UpdatePrimaryRegionRequest request) {
+        assertMultiRegionEnabled();
         log.info("Updating primary region for key: {} to: {}", keyId, request.getPrimaryRegion());
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
@@ -44,6 +60,7 @@ public class MultiRegionService implements IMultiRegionService {
 
     @Override
     public ReplicateKeyResponse replicateKey(String tenant, String keyId, ReplicateKeyRequest request) {
+        assertMultiRegionEnabled();
         log.info("Replicating key: {} to region: {}", keyId, request.getReplicaRegion());
         if (!StringUtils.hasText(request.getReplicaRegion())) {
             throw new KmsException("Replica region must be specified");
@@ -107,6 +124,7 @@ public class MultiRegionService implements IMultiRegionService {
 
     @Override
     public SynchronizeMultiRegionKeyResponse synchronizeMultiRegionKey(String tenant, String keyId) {
+        assertMultiRegionEnabled();
         log.info("Synchronizing multi-region key: {}", keyId);
 
         // Fetch the replica key

@@ -1,10 +1,12 @@
 package eu.isygoit.quartz.service;
 
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.enums.IKmsActionType;
 import eu.isygoit.model.KmsKey;
 import eu.isygoit.model.Tenant;
 import eu.isygoit.repository.KmsKeyRepository;
 import eu.isygoit.repository.TenantRepository;
+import eu.isygoit.service.IAuditService;
 import eu.isygoit.service.IKeyManagementService;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.JobExecutionContext;
@@ -32,6 +34,9 @@ public class KeyRotationService extends AbstractJobService {
 
     @Autowired
     private TenantRepository tenantRepository;
+
+    @Autowired
+    private IAuditService auditService;
 
     @Override
     public void performJob(JobExecutionContext jobExecutionContext) {
@@ -84,36 +89,47 @@ public class KeyRotationService extends AbstractJobService {
         int errorCount = 0;
 
         for (KmsKey key : keys) {
-            // Skip replica keys – only primary keys should be rotated
-            if (key.isReplicaKey()) {
-                log.debug("Skipping replica key: {} (tenant: {})", key.getKeyId(), tenant);
-                skippedReplicaCount++;
-                continue;
-            }
+            // Each key is processed in isolation: one misconfigured key must not stop the others of the tenant
+            try {
+                // Skip replica keys – only primary keys should be rotated
+                if (key.isReplicaKey()) {
+                    log.debug("Skipping replica key: {} (tenant: {})", key.getKeyId(), tenant);
+                    skippedReplicaCount++;
+                    continue;
+                }
 
-            // Determine base date for rotation
-            LocalDateTime baseDate = key.getLastRotationDate() != null
-                    ? key.getLastRotationDate()
-                    : key.getCreateDate();
+                if (key.getRotationPeriodInDays() == null) {
+                    log.error("Key {} (tenant: {}) has rotation enabled but no rotation period, skipping",
+                            key.getKeyId(), tenant);
+                    errorCount++;
+                    continue;
+                }
 
-            if (baseDate == null) {
-                log.warn("Key {} has no creation date or last rotation date, skipping", key.getKeyId());
-                skippedReplicaCount++;
-                continue;
-            }
+                // Determine base date for rotation
+                LocalDateTime baseDate = key.getLastRotationDate() != null
+                        ? key.getLastRotationDate()
+                        : key.getCreateDate();
 
-            // Calculate next rotation due date
-            LocalDateTime dueDate = baseDate.plusDays(key.getRotationPeriodInDays());
-            if (dueDate.isBefore(now) || dueDate.isEqual(now)) {
-                try {
+                if (baseDate == null) {
+                    log.error("Key {} (tenant: {}) has no creation date or last rotation date, skipping",
+                            key.getKeyId(), tenant);
+                    errorCount++;
+                    continue;
+                }
+
+                // Calculate next rotation due date
+                LocalDateTime dueDate = baseDate.plusDays(key.getRotationPeriodInDays());
+                if (dueDate.isBefore(now) || dueDate.isEqual(now)) {
                     log.info("Rotating key: {} (tenant: {}, last rotation: {}, period: {} days)",
                             key.getKeyId(), tenant, key.getLastRotationDate(), key.getRotationPeriodInDays());
                     keyManagementService.rotateKey(tenant, key.getKeyId());
                     rotatedCount++;
-                } catch (Exception e) {
-                    log.error("Failed to rotate key: {} (tenant: {})", key.getKeyId(), tenant, e);
-                    errorCount++;
+                    audit(tenant, key.getKeyId(), "SUCCESS", null);
                 }
+            } catch (Exception e) {
+                log.error("Failed to rotate key: {} (tenant: {})", key.getKeyId(), tenant, e);
+                errorCount++;
+                audit(tenant, key.getKeyId(), "FAILURE", e.getClass().getSimpleName());
             }
         }
 
@@ -122,6 +138,17 @@ public class KeyRotationService extends AbstractJobService {
                     tenant, rotatedCount, skippedReplicaCount, errorCount);
         }
         return new RotationResult(rotatedCount, skippedReplicaCount, errorCount);
+    }
+
+    /**
+     * Records the automatic rotation in the audit trail; an audit problem never stops the job.
+     */
+    private void audit(String tenant, String keyId, String status, String errorCode) {
+        try {
+            auditService.logAction(tenant, IKmsActionType.Types.ROTATE_KEY_AUTOMATIC, keyId, "SYSTEM", null, status, errorCode, null);
+        } catch (Exception e) {
+            log.warn("Failed to audit the rotation of key {} (tenant: {}): {}", keyId, tenant, e.getMessage());
+        }
     }
 
     // Helper class to hold rotation results

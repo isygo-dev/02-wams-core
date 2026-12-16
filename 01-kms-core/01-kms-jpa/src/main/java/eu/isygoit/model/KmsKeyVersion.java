@@ -63,6 +63,7 @@ public class KmsKeyVersion extends AuditableEntity<Long> implements ITenantAssig
 
     @Lob
     @Column(name = SchemaColumnConstantName.C_KEY_MATERIAL, nullable = false)
+    @lombok.ToString.Exclude
     private byte[] keyMaterial;
 
     @JdbcTypeCode(SqlTypes.VARBINARY)

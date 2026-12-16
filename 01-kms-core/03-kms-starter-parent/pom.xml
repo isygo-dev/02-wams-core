@@ -91,10 +91,6 @@
             <artifactId>service-stack-crypt</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.mchange</groupId>
-            <artifactId>c3p0</artifactId>
-        </dependency>
-        <dependency>
             <groupId>eu.isygo-it.services</groupId>
             <artifactId>service-stack-quartz</artifactId>
         </dependency>
