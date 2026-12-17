@@ -10,17 +10,17 @@ Alignment principle (from the audit brief): align where it gives WAMS **client p
 
 | Story | Status |
 |---|---|
-| US-KMS-040 | NOT STARTED |
+| US-KMS-040 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
 | US-KMS-041 | IMPLEMENTED (not compiled; partial) — default window configurable, default 30 days; no pending-deletion use alert/email. Awaiting confirmation |
-| US-KMS-042 | NOT STARTED |
+| US-KMS-042 | IMPLEMENTED (not compiled) — awaiting confirmation |
 | US-KMS-043 | IMPLEMENTED (not compiled; partial) — decrypt without keyId for v2 envelopes; no `encryptionAlgorithm` in responses, no authorization. Awaiting confirmation |
-| US-KMS-044 | NOT STARTED |
-| US-KMS-046 | NOT STARTED |
-| US-KMS-047 | NOT STARTED |
+| US-KMS-044 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
+| US-KMS-046 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
+| US-KMS-047 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
 | US-KMS-048 | DEFERRED (D-08) |
-| US-KMS-049 | NOT STARTED |
-| US-KMS-050 | NOT STARTED |
-| US-KMS-051 | NOT STARTED |
+| US-KMS-049 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
+| US-KMS-050 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
+| US-KMS-051 | IMPLEMENTED (not compiled; partial) — awaiting confirmation |
 | US-KMS-052 | DEFERRED (D-08) |
 | US-KMS-053 | IMPLEMENTED (not compiled) — `keySpec` (AES_128/AES_256) and `numberOfBytes` accepted next to `keySize`; at most one selector. Awaiting confirmation |
 
@@ -121,6 +121,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given a WRN from another tenant, when used as key id, then HTTP 404 (not resolved).
   - Given alias `alias/wams/ims` requested by a tenant admin, when created, then HTTP 400 (reserved).
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. `DataKeyService#resolveKeyId` accepts key id, key WRN (`key/<id>`, tenant checked: another tenant → KeyNotFound), `alias/<name>`, alias WRN and legacy `alias:<name>`; `alias/<name>` also matches a legacy alias stored without prefix. Prefix `alias/wams/` reserved at creation; `app.kms.alias.require-prefix` (default false) enforces `alias/` on new aliases. Not done: data migration of existing names, `KeyIdResolver` extraction (US-031), WRN-resolution in services other than the controller path.
 
 **US-KMS-041 — AWS-aligned deletion semantics**
 
@@ -163,6 +164,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given rotation enabled with a 90-day period on 2026-01-01, when the job runs on 2026-02-01, then no rotation; on 2026-04-01 one rotation.
   - Given the on-demand limit reached, when `rotateKey` is called, then HTTP 429/409 `LimitExceeded`.
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled) — awaiting confirmation. Symmetric-only rule on create/enable (`app.kms.rotation.allow-asymmetric`), period bounds `min/max-period-days` (90/2560) checked when rotation is enabled or its period changes (the entity no longer rejects other periods, so grandfathered keys keep rotating), first rotation one period after `rotationEnabledDate` (new column), on-demand quota (`on-demand-limit`, 10, `KeyLimitExceededException`), `KmsKeyVersion.rotationType` (enum `IEnumRotationType.Types`: AUTOMATIC, ON_DEMAND, IMPORT), `rotateKeyAutomatic` used by the job, `listKeyRotations` excludes the initial version and returns `type` (`list-only-rotation-events`). Not done: grandfather warning/audit, HTTP status mapping of the new exception, explicit `UnsupportedOperation` code (uses `KeyRotationException`).
 
 **US-KMS-043 — Decrypt without key id for symmetric ciphertexts**
 
@@ -204,6 +206,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given a tampered ciphertext, when decrypt is called, then code `InvalidCiphertext` and HTTP 400.
   - Given the same tag key submitted twice, when `tagResource` is called, then the value is updated, no 500.
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. `tagResource` is an upsert, rejects duplicate tag keys in one request (`KeyValidationException`), tag key ≤128 / value ≤256, ≤50 tags per key (`app.kms.limits.max-tags-per-key`, `KeyLimitExceededException`), also checked at key creation. Input size limits (4096 bytes, numberOfBytes) were already in place (US-009, `KmsLimits`). Not done: stable error body `{code,message,requestId}` and code mapping (the response body is produced by the shared `ControllerExceptionHandler` library), description 8192 (column size), removal of generic re-wrapping in crypto services.
 
 **US-KMS-046 — Policy conditions and grant constraints**
 
@@ -222,6 +225,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given a grant with `EncryptionContextSubset {app:"ims"}`, when decrypt is called with context `{app:"mms"}`, then HTTP 403.
   - Given a policy with an unsupported condition key, when put, then HTTP 400.
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. `KeyAuthorizationService` evaluates statement `Condition`s (operators `StringEquals`, `StringLike`, `ForAllValues:StringEquals`; keys `kms:EncryptionContext:<name>`, `kms:EncryptionContextKeys`, `kms:CallerTenant`) and grant constraints `encryptionContextSubset`/`encryptionContextEquals`, using the encryption context read from the request body by `KmsAuthorizationAspect` (new default method `IKeyAuthorizationService#evaluate(..., encryptionContext)`). Deviation (decision D-14): a statement with an unsupported operator/key is ignored with a warning instead of being rejected at PutKeyPolicy, because `KeyPolicyValidator` already accepts a wider operator set and rejecting would invalidate existing policies. Not done: `kms:KeyUsage`, `kms:CallerAccount`/`ViaService`.
 
 **US-KMS-047 — DescribeKey, GetPublicKey and ListKeys response parity**
 
@@ -240,6 +244,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given an RSA_2048 `SIGN_VERIFY` key, when described, then `signingAlgorithms` lists the RSASSA PKCS1/PSS variants and `encryptionAlgorithms` is empty.
   - Given `listKeys` without parameters, then entries contain only id and WRN.
 - Estimated complexity: S
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. `describeKey` now fills `encryptionAlgorithmSpecs`, `signingAlgorithms`, new `macAlgorithms` (per key usage), `keyManager` (WAMS/CUSTOMER) and `validTo` (`macAlgorithms` also added to the create-key metadata DTO). `getPublicKey` already returned the algorithm lists (US-013). Not done: reduced `listKeys` by default / `details=true` — it would remove fields the UI and other consumers read; `keyWrn` is already present in the entries. `SERVICE` key manager waits for US-049.
 
 **US-KMS-048 — Sign/Verify with message digest** *(DEFERRED — decision D-08: no WAMS consumer identified; implement when one appears)*
 
@@ -275,6 +280,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given service `ims` calls for its key twice, when executed, then one key and one alias exist.
   - Given a tenant admin tries to schedule deletion of `alias/wams/ims`, when called, then HTTP 403.
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. Opt-in: `app.kms.service-keys.enabled` (default false) enables `POST /api/v1/private/kms/service-keys/{service}` (caller `svc:<service>` or tenant admin) calling `KeyManagementService#getOrCreateServiceKey` (idempotent, symmetric, rotation 365 days, alias `alias/wams/<service>`). Service-managed keys cannot be disabled, scheduled for deletion or deleted by tenant users (`OperationNotAllowedException`). Not done: marker column (the reserved alias is the marker), restriction of use to the owning principal in `KeyAuthorizationService`, `keyManager=SERVICE` in DescribeKey, principal naming agreement with IMS.
 
 **US-KMS-050 — Per-tenant quotas and throttling**
 
@@ -293,6 +299,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given a tenant limit of 10 req/s, when 20 requests arrive within a second, then at least 10 receive 429 with `Retry-After`.
   - Given the key quota reached, when `createKey` is called, then HTTP 409/429 `LimitExceeded`.
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. All off by default (0): `app.kms.quota.max-keys`, `max-aliases`, `max-grants-per-key` (`KeyLimitExceededException`); `TenantRateLimitInterceptor` on `/api/**` with `requests-per-second` and `crypto-requests-per-second` per tenant (fixed 1-second window, Caffeine, node-local, HTTP 429 + `Retry-After: 1`). Not done: per-tenant overrides, quota usage endpoint, `Throttling` error body.
 
 **US-KMS-051 — CloudTrail-grade audit events**
 
@@ -311,6 +318,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
   - Given an encrypt with context `{app:"ims"}`, when audited, then the row contains key version and the context.
   - Given the rotation job rotates a key, when audited, then a `SYSTEM` event with the new version id exists.
 - Estimated complexity: M
+- Status: IMPLEMENTED (not compiled; partial) — awaiting confirmation. New `RequestIdFilter` (X-Request-Id accepted/generated, MDC `requestId`, response header); `KmsAuditLog` columns `requestId`, `callerType` (USER/SYSTEM), `keyVersionId` exposed in `AuditLogResponse.LogEntry`; `IAuditService#logSystemEvent` used by the rotation job to record the new version id. Not done: encryption context in audit rows, `SERVICE` caller type, other system events (deletion, import expiry), requestId in error bodies, query by action/principal and export endpoint.
 
 **US-KMS-052 — BYOK wrapping parity** *(DEFERRED — decision D-08: schedule after all other stories, only when a tenant needs to import asymmetric/HMAC keys)*
 

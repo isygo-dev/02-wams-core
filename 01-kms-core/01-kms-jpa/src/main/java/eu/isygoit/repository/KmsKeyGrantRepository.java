@@ -16,6 +16,8 @@ public interface KmsKeyGrantRepository extends JpaRepository<KmsKeyGrant, Long> 
 
     long countByTenant(String tenant);
 
+    long countByTenantAndKeyIdAndRevocationDateIsNull(String tenant, String keyId);
+
     /**
      * Delete every grant of a key (used when the key is permanently deleted)
      */

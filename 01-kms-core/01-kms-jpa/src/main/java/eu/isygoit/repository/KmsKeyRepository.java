@@ -27,6 +27,8 @@ public interface KmsKeyRepository extends JpaRepository<KmsKey, Long> {
 
     Page<KmsKey> findByTenant(String tenant, Pageable pageable);
 
+    long countByTenant(String tenant);
+
     List<KmsKey> findByTenantAndKeyStatusAndDeletionDateBefore(String tenant, IEnumKeyStatus.Types status, LocalDateTime deletionDateBefore);
 
     boolean existsByTenantAndPrimaryKeyIdAndRegion(String tenant, String keyId, @NotBlank String replicaRegion);

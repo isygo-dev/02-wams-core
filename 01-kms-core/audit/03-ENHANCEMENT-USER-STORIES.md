@@ -40,9 +40,9 @@ Status legend: NOT STARTED · IN PROGRESS · IMPLEMENTED · BLOCKED · DEFERRED
 | US-KMS-027 | IMPLEMENTED — confirmed | Malformed page token → InvalidPaginationTokenException; projections not done |
 | US-KMS-028 | IMPLEMENTED — confirmed | Quartz clustered, no concurrent run, schedules configurable, rotation audited |
 | US-KMS-029 | IMPLEMENTED — confirmed | Audit retention purge (off by default); usage counters not done |
-| US-KMS-030 | NOT STARTED |  |
-| US-KMS-031 | NOT STARTED |  |
-| US-KMS-032 | NOT STARTED |  |
+| US-KMS-030 | DEFERRED — decision D-15 |  |
+| US-KMS-031 | DEFERRED — decision D-15 |  |
+| US-KMS-032 | DEFERRED — decision D-16 |  |
 | US-KMS-033 | IMPLEMENTED — confirmed | Unused interfaces, constant and c3p0 removed; multi-region gate (default on); RandomKeyController kept |
 | US-KMS-034 | IMPLEMENTED — confirmed | Fail-fast switch for weak secrets; secrets still in YAML (needs your action) |
 

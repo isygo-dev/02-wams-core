@@ -35,6 +35,8 @@ public interface KmsAliasRepository extends JpaRepository<KmsAlias, Long> {
      */
     Page<KmsAlias> findByTenant(String tenant, Pageable pageable);
 
+    long countByTenant(String tenant);
+
 
     /**
      * Find all aliases associated with a specific key

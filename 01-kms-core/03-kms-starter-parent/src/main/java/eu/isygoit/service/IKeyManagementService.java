@@ -79,6 +79,20 @@ public interface IKeyManagementService {
      */
     RotateKeyResponse rotateKey(String tenant, String keyId);
 
+    /**
+     * Returns the id of the service-managed key alias/wams/&lt;service&gt; of the tenant, creating it (symmetric, automatic
+     * rotation) on first use. Idempotent (US-KMS-049).
+     */
+    String getOrCreateServiceKey(String tenant, String service);
+
+    /**
+     * Rotation triggered by the scheduled job: same as {@link #rotateKey} but recorded as AUTOMATIC and not counted
+     * against the on-demand rotation quota (US-KMS-042).
+     */
+    default RotateKeyResponse rotateKeyAutomatic(String tenant, String keyId) {
+        return rotateKey(tenant, keyId);
+    }
+
     UpdateKeyDescriptionResponse updateKeyDescription(
             String tenant,
             String keyId,

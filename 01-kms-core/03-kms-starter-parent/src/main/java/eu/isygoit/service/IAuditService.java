@@ -48,4 +48,13 @@ public interface IAuditService {
      */
     void logAction(String tenant, IKmsActionType.Types action, String keyId, String principal, String ip,
                    String status, String errorMessage, Long executionTimeMs);
+
+    /**
+     * Records a system event (scheduled job) with the key version it concerns; the caller type is SYSTEM.
+     * The default implementation keeps the version out of the row.
+     */
+    default void logSystemEvent(String tenant, IKmsActionType.Types action, String keyId, String keyVersionId,
+                                String status, String errorCode) {
+        logAction(tenant, action, keyId, "SYSTEM", null, status, errorCode, null);
+    }
 }

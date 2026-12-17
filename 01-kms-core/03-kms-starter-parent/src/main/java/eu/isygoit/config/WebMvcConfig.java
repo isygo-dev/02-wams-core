@@ -14,6 +14,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
         this.stringToMapConverter = stringToMapConverter;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantRateLimitInterceptor rateLimitInterceptor;
+
+    @Override
+    public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+        if (rateLimitInterceptor != null) {
+            registry.addInterceptor(rateLimitInterceptor).addPathPatterns("/api/**");
+        }
+    }
+
     @Override
     public void addFormatters(FormatterRegistry registry) {
         registry.addConverter(stringToMapConverter);

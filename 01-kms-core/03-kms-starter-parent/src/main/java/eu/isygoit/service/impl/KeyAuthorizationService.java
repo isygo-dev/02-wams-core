@@ -19,11 +19,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * Evaluates key policies (AWS-like JSON: Statement[{Effect, Principal, Action, Resource}]) and grants.
- * Statements carrying a Condition are not evaluated yet (US-KMS-046) and are ignored.
+ * Conditions (StringEquals, StringLike, ForAllValues:StringEquals on the encryption context and the caller tenant) and
+ * grant constraints are evaluated (US-KMS-046); a statement with an unsupported condition is ignored.
  */
 @Slf4j
 @Service
@@ -55,6 +57,12 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
 
     @Override
     public Decision evaluate(String tenant, String keyId, IKmsActionType.Types action, String principal, boolean tenantAdmin) {
+        return evaluate(tenant, keyId, action, principal, tenantAdmin, null);
+    }
+
+    @Override
+    public Decision evaluate(String tenant, String keyId, IKmsActionType.Types action, String principal,
+                             boolean tenantAdmin, Map<String, String> encryptionContext) {
         if (!StringUtils.hasText(principal)) {
             return Decision.deny("no authenticated principal");
         }
@@ -64,7 +72,7 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
         boolean policyAllows = false;
         if (policy.isPresent() && StringUtils.hasText(policy.get().getPolicyDocument())) {
             JsonNode statements = statementsOf(policy.get().getPolicyDocument());
-            boolean[] result = evaluateStatements(statements, names, action);
+            boolean[] result = evaluateStatements(statements, names, action, encryptionContext, tenant);
             if (result[0]) {
                 return Decision.deny("explicit deny in the key policy");
             }
@@ -75,7 +83,7 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
         if (policyAllows) {
             return Decision.allow("allowed by the key policy");
         }
-        if (hasActiveGrant(tenant, keyId, action, names)) {
+        if (hasActiveGrant(tenant, keyId, action, names, encryptionContext)) {
             return Decision.allow("allowed by a grant");
         }
         if (tenantAdmin) {
@@ -99,7 +107,8 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
     /**
      * @return [explicitDeny, allow]
      */
-    private boolean[] evaluateStatements(JsonNode statements, List<String> principals, IKmsActionType.Types action) {
+    private boolean[] evaluateStatements(JsonNode statements, List<String> principals, IKmsActionType.Types action,
+                                          Map<String, String> encryptionContext, String callerTenant) {
         boolean deny = false;
         boolean allow = false;
         if (statements == null) {
@@ -112,12 +121,18 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
             statements.forEach(list::add);
         }
         for (JsonNode stmt : list) {
-            if (stmt.has("Condition")) {
-                log.debug("Policy statement with a Condition is not evaluated (US-KMS-046)");
-                continue;
-            }
             if (!principalMatches(stmt.get("Principal"), principals) || !actionMatches(stmt.get("Action"), action)) {
                 continue;
+            }
+            if (stmt.has("Condition")) {
+                Boolean holds = conditionHolds(stmt.get("Condition"), encryptionContext, callerTenant);
+                if (holds == null) {
+                    log.warn("Policy statement ignored: it uses a condition operator or key that is not supported");
+                    continue;
+                }
+                if (!holds) {
+                    continue;
+                }
             }
             String effect = stmt.path("Effect").asText("");
             if ("Deny".equalsIgnoreCase(effect)) {
@@ -127,6 +142,66 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
             }
         }
         return new boolean[]{deny, allow};
+    }
+
+    /**
+     * Evaluates a statement Condition (all operators and keys must hold). Supported: operators StringEquals, StringLike,
+     * ForAllValues:StringEquals; keys kms:EncryptionContext:&lt;name&gt;, kms:EncryptionContextKeys, kms:CallerTenant.
+     *
+     * @return true/false, or null when the condition uses something not supported (the statement is then ignored)
+     */
+    private Boolean conditionHolds(JsonNode condition, Map<String, String> context, String callerTenant) {
+        if (condition == null || !condition.isObject()) {
+            return null;
+        }
+        Map<String, String> ctx = context == null ? Map.of() : context;
+        for (var ops = condition.fields(); ops.hasNext(); ) {
+            var op = ops.next();
+            String operator = op.getKey();
+            if (!List.of("StringEquals", "StringLike", "ForAllValues:StringEquals").contains(operator)) {
+                return null;
+            }
+            for (var keys = op.getValue().fields(); keys.hasNext(); ) {
+                var entry = keys.next();
+                String condKey = entry.getKey();
+                List<String> expected = new ArrayList<>();
+                if (entry.getValue().isArray()) {
+                    entry.getValue().forEach(v -> expected.add(v.asText()));
+                } else {
+                    expected.add(entry.getValue().asText());
+                }
+                boolean like = "StringLike".equals(operator);
+                if (condKey.regionMatches(true, 0, "kms:EncryptionContext:", 0, 22)) {
+                    String actual = ctx.get(condKey.substring(22));
+                    if (actual == null || expected.stream().noneMatch(e -> stringMatches(e, actual, like))) {
+                        return false;
+                    }
+                } else if ("kms:EncryptionContextKeys".equalsIgnoreCase(condKey)) {
+                    if (operator.startsWith("ForAllValues")) {
+                        if (!ctx.keySet().stream().allMatch(k -> expected.stream().anyMatch(e -> stringMatches(e, k, false)))) {
+                            return false;
+                        }
+                    } else if (ctx.keySet().stream().noneMatch(k -> expected.stream().anyMatch(e -> stringMatches(e, k, like)))) {
+                        return false;
+                    }
+                } else if ("kms:CallerTenant".equalsIgnoreCase(condKey)) {
+                    if (callerTenant == null || expected.stream().noneMatch(e -> stringMatches(e, callerTenant, like))) {
+                        return false;
+                    }
+                } else {
+                    return null;
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean stringMatches(String expected, String actual, boolean wildcard) {
+        if (!wildcard) {
+            return expected.equals(actual);
+        }
+        String regex = java.util.regex.Pattern.quote(expected).replace("*", "\\E.*\\Q").replace("?", "\\E.\\Q");
+        return actual.matches(regex);
     }
 
     private boolean principalMatches(JsonNode node, List<String> principals) {
@@ -187,7 +262,8 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
 
     // -- grants ------------------------------------------------------------------------------
 
-    private boolean hasActiveGrant(String tenant, String keyId, IKmsActionType.Types action, List<String> principals) {
+    private boolean hasActiveGrant(String tenant, String keyId, IKmsActionType.Types action, List<String> principals,
+                                   Map<String, String> encryptionContext) {
         List<KmsKeyGrant> grants = kmsKeyGrantRepository
                 .findByTenantAndKeyIdAndRevocationDateIsNullAndRetirementDateIsNull(tenant, keyId);
         if (grants == null) {
@@ -197,11 +273,54 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
             if (!matchesName(String.valueOf(grant.getGranteePrincipal()), principals)) {
                 continue;
             }
-            if (grantOperations(grant).stream().anyMatch(op -> operationMatches(op, action))) {
+            if (grantOperations(grant).stream().anyMatch(op -> operationMatches(op, action))
+                    && constraintsHold(grant, encryptionContext)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Grant constraints: EncryptionContextSubset (every listed pair is in the request context) and
+     * EncryptionContextEquals (same pairs). A grant without constraints has none to satisfy.
+     */
+    private boolean constraintsHold(KmsKeyGrant grant, Map<String, String> context) {
+        if (!StringUtils.hasText(grant.getConstraints())) {
+            return true;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(grant.getConstraints());
+            if (node == null || !node.isObject()) {
+                return true;
+            }
+            Map<String, String> ctx = context == null ? Map.of() : context;
+            JsonNode subset = node.get("encryptionContextSubset");
+            if (subset != null && subset.isObject()) {
+                for (var it = subset.fields(); it.hasNext(); ) {
+                    var e = it.next();
+                    if (!e.getValue().asText().equals(ctx.get(e.getKey()))) {
+                        return false;
+                    }
+                }
+            }
+            JsonNode equal = node.get("encryptionContextEquals");
+            if (equal != null && equal.isObject()) {
+                if (equal.size() != ctx.size()) {
+                    return false;
+                }
+                for (var it = equal.fields(); it.hasNext(); ) {
+                    var e = it.next();
+                    if (!e.getValue().asText().equals(ctx.get(e.getKey()))) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("Unreadable grant constraints, the grant is not applied: {}", e.getMessage());
+            return false;
+        }
     }
 
     private List<String> grantOperations(KmsKeyGrant grant) {

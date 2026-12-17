@@ -48,6 +48,21 @@ public final class KmsLimits {
      */
     public static final int MAX_RANDOM_BYTES = 1024;
 
+    /**
+     * Default maximum number of tags per key (configurable with app.kms.limits.max-tags-per-key).
+     */
+    public static final int MAX_TAGS_PER_KEY = 50;
+
+    /**
+     * Maximum length of a tag key.
+     */
+    public static final int MAX_TAG_KEY_LENGTH = 128;
+
+    /**
+     * Maximum length of a tag value.
+     */
+    public static final int MAX_TAG_VALUE_LENGTH = 256;
+
     private KmsLimits() {
     }
 }

@@ -59,6 +59,9 @@ public class AuditServiceImpl implements IAuditService {
                         .status(log.getStatus())
                         .errorMessage(log.getErrorMessage())
                         .executionTimeMs(log.getExecutionTimeMs())
+                        .requestId(log.getRequestId())
+                        .callerType(log.getCallerType())
+                        .keyVersionId(log.getKeyVersionId())
                         .build())
                 .collect(Collectors.toList());
 
@@ -89,8 +92,29 @@ public class AuditServiceImpl implements IAuditService {
                 .status(status)
                 .errorMessage(errorMessage != null && errorMessage.length() > 1024 ? errorMessage.substring(0, 1024) : errorMessage)
                 .executionTimeMs(executionTimeMs)
+                .requestId(org.slf4j.MDC.get(eu.isygoit.filter.RequestIdFilter.MDC_KEY))
+                .callerType("SYSTEM".equals(principal) ? "SYSTEM" : "USER")
                 .build();
 
         auditLogRepository.save(auditLog);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void logSystemEvent(String tenant, IKmsActionType.Types action, String keyId, String keyVersionId,
+                               String status, String errorCode) {
+        log.info("Logging system event: {} for tenant: {} keyId: {} version: {} status: {}",
+                action, tenant, keyId, keyVersionId, status);
+        auditLogRepository.save(KmsAuditLog.builder()
+                .tenant(tenant)
+                .keyId(keyId)
+                .action(action)
+                .principal("SYSTEM")
+                .timestamp(LocalDateTime.now())
+                .status(status)
+                .errorMessage(errorCode != null && errorCode.length() > 1024 ? errorCode.substring(0, 1024) : errorCode)
+                .callerType("SYSTEM")
+                .keyVersionId(keyVersionId)
+                .build());
     }
 }

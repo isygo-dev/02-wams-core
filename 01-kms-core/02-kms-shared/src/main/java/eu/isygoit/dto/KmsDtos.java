@@ -174,6 +174,9 @@ public final class KmsDtos {
             @Schema(description = "List of supported signing algorithms (derived)")
             private List<String> signingAlgorithms;
 
+            @Schema(description = "List of supported MAC algorithms (derived)")
+            private List<String> macAlgorithms;
+
             @Schema(description = "Key manager (WAMS or CUSTOMER)")
             private String keyManager;
 
@@ -261,6 +264,9 @@ public final class KmsDtos {
 
             @Schema(description = "List of supported signing algorithms (derived)")
             private List<String> signingAlgorithms;
+
+            @Schema(description = "List of supported MAC algorithms (derived)")
+            private List<String> macAlgorithms;
 
             @Schema(description = "Key manager (WAMS or CUSTOMER)")
             private String keyManager;
@@ -661,6 +667,9 @@ public final class KmsDtos {
 
             @Schema(description = "Optional description")
             private String description;
+
+            @Schema(description = "Rotation type: AUTOMATIC, ON_DEMAND or IMPORT (null when unknown)")
+            private String type;
         }
     }
 
@@ -731,8 +740,8 @@ public final class KmsDtos {
         }
 
         public static UpdateKeyRotationRequest withCustomPeriod(Integer periodDays) {
-            if (periodDays < 90 || periodDays > 365) {
-                throw new InvalidRotationPeriodException("Rotation period must be between 90 and 365 days");
+            if (periodDays < 90 || periodDays > 2560) {
+                throw new InvalidRotationPeriodException("Rotation period must be between 90 and 2560 days");
             }
             return UpdateKeyRotationRequest.builder()
                     .enableRotation(true)
@@ -743,8 +752,8 @@ public final class KmsDtos {
 
         public void validate() {
             if (enableRotation == null) throw new MissingEnabledRotationException("enableRotation is required");
-            if (enableRotation && rotationPeriodInDays != null && (rotationPeriodInDays < 90 || rotationPeriodInDays > 365)) {
-                throw new InvalidRotationPeriodException("Rotation period must be between 90 and 365 days");
+            if (enableRotation && rotationPeriodInDays != null && (rotationPeriodInDays < 90 || rotationPeriodInDays > 2560)) {
+                throw new InvalidRotationPeriodException("Rotation period must be between 90 and 2560 days");
             }
             if (reason != null && reason.length() > 512)
                 throw new InvalidReasonException("Reason too long (max 512)");
@@ -2056,6 +2065,15 @@ public final class KmsDtos {
 
             @Schema(description = "Execution time in milliseconds")
             private Long executionTimeMs;
+
+            @Schema(description = "Request correlation id")
+            private String requestId;
+
+            @Schema(description = "Caller type: USER or SYSTEM")
+            private String callerType;
+
+            @Schema(description = "Key version concerned by the event, if any")
+            private String keyVersionId;
         }
     }
 

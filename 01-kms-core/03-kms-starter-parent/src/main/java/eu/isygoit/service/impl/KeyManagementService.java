@@ -49,6 +49,40 @@ public class KeyManagementService implements IKeyManagementService {
     @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.default-window-days:30}")
     private int defaultDeletionWindowDays = MAX_DELETION_WINDOW_DAYS;
 
+    /** When true a pending key can only be deleted once its deletion date is reached (decision D-14). */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.enforce-waiting-period:false}")
+    private boolean enforceDeletionWaitingPeriod = false;
+
+    /** Resource quotas per tenant (US-KMS-050); 0 or less = unlimited. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-keys:0}")
+    private int quotaMaxKeys = 0;
+
+    @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-aliases:0}")
+    private int quotaMaxAliases = 0;
+
+    /** Maximum number of tags per key (AWS KMS: 50); 0 or less disables the limit. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.limits.max-tags-per-key:50}")
+    private int maxTagsPerKey = eu.isygoit.dto.KmsLimits.MAX_TAGS_PER_KEY;
+
+    /** Bounds of the automatic rotation period (US-KMS-042); AWS KMS uses 90-2560 days. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.min-period-days:90}")
+    private int rotationMinPeriodDays = 90;
+
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.max-period-days:2560}")
+    private int rotationMaxPeriodDays = 2560;
+
+    /** WAMS extension: allow automatic rotation of asymmetric and HMAC keys (off by default, as AWS KMS). */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.allow-asymmetric:false}")
+    private boolean rotationAllowAsymmetric = false;
+
+    /** Maximum number of on-demand rotations per key (AWS KMS: 10); 0 or less disables the limit. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.on-demand-limit:10}")
+    private int onDemandRotationLimit = 10;
+
+    /** When true listKeyRotations returns rotation events only (the initial version is not a rotation). */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.list-only-rotation-events:true}")
+    private boolean listOnlyRotationEvents = true;
+
     @Autowired
     private CustomKeyStoreRepository customKeyStoreRepository;
     @Autowired
@@ -87,6 +121,19 @@ public class KeyManagementService implements IKeyManagementService {
             if (kmsAliasRepository.findByTenantAndAliasName(tenant, request.getKeyAlias()).isPresent()) {
                 throw new AliasAlreadyExistsException("Alias already exists: " + request.getKeyAlias());
             }
+        }
+
+        if (quotaMaxKeys > 0 && kmsKeyRepository.countByTenant(tenant) >= quotaMaxKeys) {
+            throw new KeyLimitExceededException("Key quota reached for the tenant (" + quotaMaxKeys + ")");
+        }
+        if (request.getTags() != null) {
+            if (maxTagsPerKey > 0 && request.getTags().size() > maxTagsPerKey) {
+                throw new KeyLimitExceededException("A key cannot have more than " + maxTagsPerKey + " tags");
+            }
+            request.getTags().forEach(tag -> assertTagShape(tag.getTagKey(), tag.getTagValue()));
+        }
+        if (Boolean.TRUE.equals(request.getRotationEnabled())) {
+            assertRotationRules(request.getKeySpec(), request.getRotationPeriodInDays());
         }
 
         UUID keyId = UUID.randomUUID();
@@ -138,6 +185,7 @@ public class KeyManagementService implements IKeyManagementService {
                     .currentVersionId(versionId)
                     .rotationEnabled(request.getRotationEnabled())
                     .rotationPeriodInDays(request.getRotationPeriodInDays())
+                    .rotationEnabledDate(Boolean.TRUE.equals(request.getRotationEnabled()) ? now : null)
                     .keyMaterial(external ? null : keyMaterial.privateKey())
                     .publicKey(external ? null : keyMaterial.publicKey())
                     .expirationModel(request.getExpirationModel())
@@ -305,6 +353,11 @@ public class KeyManagementService implements IKeyManagementService {
                 .rotationPeriodInDays(key.getRotationPeriodInDays())
                 .origin(key.getOrigin())
                 .expirationModel(key.getExpirationModel())
+                .validTo(key.getValidTo())
+                .keyManager(IEnumKeyOrigin.Types.EXTERNAL.equals(key.getOrigin()) ? "CUSTOMER" : "WAMS")
+                .encryptionAlgorithmSpecs(algorithmNames(key, eu.isygoit.enums.IEnumKeyUsage.Types.ENCRYPT_DECRYPT))
+                .signingAlgorithms(algorithmNames(key, eu.isygoit.enums.IEnumKeyUsage.Types.SIGN_VERIFY))
+                .macAlgorithms(algorithmNames(key, eu.isygoit.enums.IEnumKeyUsage.Types.GENERATE_VERIFY_MAC))
                 .multiRegion(key.getMultiRegion())
                 .enabled(IEnumKeyStatus.Types.ENABLED.equals(key.getKeyStatus()))
                 .pendingDeletionWindowDays(key.getPendingDeletionWindowDays())
@@ -406,6 +459,7 @@ public class KeyManagementService implements IKeyManagementService {
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
+        assertNotServiceManaged(key);
 
         if (IEnumKeyStatus.Types.PENDING_DELETION.equals(key.getKeyStatus())) {
             throw new InvalidKeyStateException(
@@ -440,6 +494,7 @@ public class KeyManagementService implements IKeyManagementService {
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
+        assertNotServiceManaged(key);
 
         if (IEnumKeyStatus.Types.PENDING_DELETION.equals(key.getKeyStatus())) {
             // Scheduling again would silently move the deletion date
@@ -486,8 +541,20 @@ public class KeyManagementService implements IKeyManagementService {
     public RotateKeyResponse rotateKey(
             String tenant,
             String keyId) {
+        return rotate(tenant, keyId, eu.isygoit.enums.IEnumRotationType.Types.ON_DEMAND);
+    }
 
-        log.info("Rotating key: {} for tenant: {}", keyId, tenant);
+    @Override
+    public RotateKeyResponse rotateKeyAutomatic(String tenant, String keyId) {
+        return rotate(tenant, keyId, eu.isygoit.enums.IEnumRotationType.Types.AUTOMATIC);
+    }
+
+    private RotateKeyResponse rotate(
+            String tenant,
+            String keyId,
+            eu.isygoit.enums.IEnumRotationType.Types rotationType) {
+
+        log.info("Rotating key: {} for tenant: {} ({})", keyId, tenant, rotationType);
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
@@ -502,6 +569,13 @@ public class KeyManagementService implements IKeyManagementService {
             throw new KeyRotationException(
                     "Cannot rotate key with status: " + key.getKeyStatus()
             );
+        }
+
+        if (eu.isygoit.enums.IEnumRotationType.Types.ON_DEMAND == rotationType && onDemandRotationLimit > 0
+                && kmsKeyVersionRepository.countByTenantAndKeyIdAndRotationType(tenant, keyId, eu.isygoit.enums.IEnumRotationType.Types.ON_DEMAND)
+                >= onDemandRotationLimit) {
+            throw new KeyLimitExceededException(
+                    "On-demand rotation limit (" + onDemandRotationLimit + ") reached for key: " + keyId);
         }
 
         String versionId = "v-" + UUID.randomUUID();
@@ -538,6 +612,7 @@ public class KeyManagementService implements IKeyManagementService {
                     .origin(key.getOrigin())
                     .expirationModel(key.getExpirationModel())
                     .validTo(versionValidTo)          // calculated as above
+                    .rotationType(rotationType)
                     .signingAlgorithm(signingAlgorithm)
                     .build();
 
@@ -571,6 +646,96 @@ public class KeyManagementService implements IKeyManagementService {
                     "Failed to rotate key: " + e.getMessage(),
                     e
             );
+        }
+    }
+
+    /**
+     * Algorithms usable with the key for one usage (empty when the key has another usage), derived from its spec.
+     */
+    private List<String> algorithmNames(KmsKey key, eu.isygoit.enums.IEnumKeyUsage.Types usage) {
+        List<String> names = new ArrayList<>();
+        if (key.getKeySpec() == null || key.getKeyUsage() != usage) {
+            return names;
+        }
+        switch (usage) {
+            case ENCRYPT_DECRYPT -> AlgorithmMapper.keySpecToEncryptionAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
+            case SIGN_VERIFY -> AlgorithmMapper.keySpecToSigningAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
+            case GENERATE_VERIFY_MAC -> AlgorithmMapper.keySpecToMacAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
+            default -> {
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Service-managed keys (alias/wams/<service>, US-KMS-049) cannot be disabled or deleted by tenant users.
+     */
+    private void assertNotServiceManaged(KmsKey key) {
+        if (key.getPrimaryKeyAlias() != null && key.getPrimaryKeyAlias().startsWith(RESERVED_ALIAS_PREFIX)) {
+            throw new OperationNotAllowedException("A service-managed key cannot be disabled or deleted: " + key.getKeyId());
+        }
+    }
+
+    @Override
+    public String getOrCreateServiceKey(String tenant, String service) {
+        if (service == null || !service.matches("[a-z0-9-]{1,64}")) {
+            throw new KeyValidationException("Invalid service name, expected [a-z0-9-]{1,64}");
+        }
+        String aliasName = RESERVED_ALIAS_PREFIX + service;
+        Optional<KmsAlias> existing = kmsAliasRepository.findByTenantAndAliasName(tenant, aliasName);
+        if (existing.isPresent()) {
+            return existing.get().getTargetKeyId();
+        }
+
+        CreateKeyResponse created = createKey(tenant, CreateKeyRequest.builder()
+                .description("Service-managed key of " + service)
+                .keySpec(eu.isygoit.enums.IEnumKeySpec.Types.SYMMETRIC_DEFAULT)
+                .keyUsage(eu.isygoit.enums.IEnumKeyUsage.Types.ENCRYPT_DECRYPT)
+                .origin(IEnumKeyOrigin.Types.WAMS_KMS)
+                .rotationEnabled(true)
+                .rotationPeriodInDays(365)
+                .multiRegion(false)
+                .build());
+        String keyId = String.valueOf(created.getKeyMetadata().getKeyId());
+
+        KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
+                .orElseThrow(() -> new KeyNotFoundException(keyId));
+        KmsAlias alias = KmsAlias.builder()
+                .tenant(tenant)
+                .aliasName(aliasName)
+                .targetKeyId(keyId)
+                .primaryKey(true)
+                .build();
+        key.setPrimaryKeyAlias(aliasName);
+        kmsKeyRepository.save(key);
+        kmsAliasRepository.save(alias);
+        log.info("Service-managed key {} created for service {} (tenant {})", keyId, service, tenant);
+        return keyId;
+    }
+
+    private void assertTagShape(String tagKey, String tagValue) {
+        if (tagKey == null || tagKey.isBlank()) {
+            throw new KeyValidationException("Tag key is required");
+        }
+        if (tagKey.length() > eu.isygoit.dto.KmsLimits.MAX_TAG_KEY_LENGTH) {
+            throw new KeyValidationException("Tag key too long (max " + eu.isygoit.dto.KmsLimits.MAX_TAG_KEY_LENGTH + ")");
+        }
+        if (tagValue != null && tagValue.length() > eu.isygoit.dto.KmsLimits.MAX_TAG_VALUE_LENGTH) {
+            throw new KeyValidationException("Tag value too long (max " + eu.isygoit.dto.KmsLimits.MAX_TAG_VALUE_LENGTH + ")");
+        }
+    }
+
+    /**
+     * Rules for enabling automatic rotation or changing its period (US-KMS-042). Keys that already rotate with
+     * another spec or period are grandfathered: they are not re-validated unless their rotation settings change.
+     */
+    private void assertRotationRules(eu.isygoit.enums.IEnumKeySpec.Types keySpec, Integer periodInDays) {
+        if (!rotationAllowAsymmetric && !eu.isygoit.enums.IEnumKeySpec.Types.SYMMETRIC_DEFAULT.equals(keySpec)) {
+            throw new KeyRotationException("UnsupportedOperation: automatic rotation is only supported for symmetric encryption keys (key spec: " + keySpec + ")");
+        }
+        if (periodInDays != null && (periodInDays < rotationMinPeriodDays || periodInDays > rotationMaxPeriodDays)) {
+            throw new InvalidRotationPeriodException(
+                    "Rotation period must be between " + rotationMinPeriodDays + " and " + rotationMaxPeriodDays + " days");
         }
     }
 
@@ -732,6 +897,15 @@ public class KeyManagementService implements IKeyManagementService {
             );
         }
 
+        if (enable) {
+            Integer effectivePeriod = request.getRotationPeriodInDays() != null
+                    ? request.getRotationPeriodInDays()
+                    : (key.getRotationPeriodInDays() != null ? key.getRotationPeriodInDays() : request.getEffectiveRotationPeriod());
+            assertRotationRules(key.getKeySpec(), effectivePeriod);
+        }
+        if (enable && !currentlyEnabled) {
+            key.setRotationEnabledDate(LocalDateTime.now());
+        }
         key.setRotationEnabled(enable);
 
         if (enable) {
@@ -768,6 +942,10 @@ public class KeyManagementService implements IKeyManagementService {
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
 
+        if (!Boolean.TRUE.equals(key.getRotationEnabled())) {
+            assertRotationRules(key.getKeySpec(), key.getRotationPeriodInDays());
+            key.setRotationEnabledDate(LocalDateTime.now());
+        }
         key.setRotationEnabled(true);
 
         key.validateBeforeSave();
@@ -892,6 +1070,9 @@ public class KeyManagementService implements IKeyManagementService {
         if (kmsAliasRepository.findByTenantAndAliasName(tenant, request.getAliasName()).isPresent()) {
             throw new AliasAlreadyExistsException("Alias already exists: " + request.getAliasName());
         }
+        if (quotaMaxAliases > 0 && kmsAliasRepository.countByTenant(tenant) >= quotaMaxAliases) {
+            throw new KeyLimitExceededException("Alias quota reached for the tenant (" + quotaMaxAliases + ")");
+        }
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getTargetKeyId())
                 .orElseThrow(() -> new KeyNotFoundException(request.getTargetKeyId()));
@@ -961,9 +1142,22 @@ public class KeyManagementService implements IKeyManagementService {
 
     private static final java.util.regex.Pattern ALIAS_NAME_PATTERN = java.util.regex.Pattern.compile("^[a-zA-Z0-9:/_-]{1,255}$");
 
+    /** Prefix reserved for the keys managed by WAMS services (US-KMS-049). */
+    private static final String RESERVED_ALIAS_PREFIX = "alias/wams/";
+
+    /** AWS style: when true every new alias must be named alias/<name> (off by default: existing clients use free names). */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.alias.require-prefix:false}")
+    private boolean aliasRequirePrefix = false;
+
     private void validateAliasName(String aliasName) {
         if (aliasName == null || !ALIAS_NAME_PATTERN.matcher(aliasName).matches()) {
             throw new KeyValidationException("Invalid alias name, expected pattern " + ALIAS_NAME_PATTERN.pattern());
+        }
+        if (aliasName.startsWith(RESERVED_ALIAS_PREFIX)) {
+            throw new KeyValidationException("The alias prefix " + RESERVED_ALIAS_PREFIX + " is reserved");
+        }
+        if (aliasRequirePrefix && !aliasName.startsWith("alias/")) {
+            throw new KeyValidationException("An alias name must start with alias/");
         }
     }
 
@@ -1068,13 +1262,40 @@ public class KeyManagementService implements IKeyManagementService {
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
 
-        for (ListResourceTagsResponse.Tag tag : request.getTags()) {
-            KmsTag kmsTag = KmsTag.builder()
-                    .tenant(tenant)
-                    .keyId(keyId)
-                    .tagKey(tag.getTagKey())
-                    .tagValue(tag.getTagValue())
-                    .build();
+        List<ListResourceTagsResponse.Tag> tags = request.getTags() != null ? request.getTags() : List.of();
+
+        // Shape of the request: valid tags, no duplicated tag key
+        Set<String> requested = new HashSet<>();
+        for (ListResourceTagsResponse.Tag tag : tags) {
+            assertTagShape(tag.getTagKey(), tag.getTagValue());
+            if (!requested.add(tag.getTagKey())) {
+                throw new KeyValidationException("Duplicate tag key in the request: " + tag.getTagKey());
+            }
+        }
+
+        // TagResource is an upsert on the tag key
+        Map<String, KmsTag> existing = new HashMap<>();
+        List<KmsTag> stored = kmsTagRepository.findByTenantAndKeyId(tenant, keyId);
+        if (stored != null) {
+            stored.forEach(t -> existing.putIfAbsent(t.getTagKey(), t));
+        }
+        long created = requested.stream().filter(k -> !existing.containsKey(k)).count();
+        if (maxTagsPerKey > 0 && existing.size() + created > maxTagsPerKey) {
+            throw new KeyLimitExceededException("A key cannot have more than " + maxTagsPerKey + " tags: " + keyId);
+        }
+
+        for (ListResourceTagsResponse.Tag tag : tags) {
+            KmsTag kmsTag = existing.get(tag.getTagKey());
+            if (kmsTag != null) {
+                kmsTag.setTagValue(tag.getTagValue());
+            } else {
+                kmsTag = KmsTag.builder()
+                        .tenant(tenant)
+                        .keyId(keyId)
+                        .tagKey(tag.getTagKey())
+                        .tagValue(tag.getTagValue())
+                        .build();
+            }
             kmsTagRepository.save(kmsTag);
         }
 
@@ -1234,6 +1455,7 @@ public class KeyManagementService implements IKeyManagementService {
                         .build());
         version.setKeyMaterial(decryptedMaterial);
         version.setKeyStatus(IEnumKeyStatus.Types.ENABLED);
+        version.setRotationType(eu.isygoit.enums.IEnumRotationType.Types.IMPORT);
         version.setDeactivationDate(null);
         version.setExpirationModel(key.getExpirationModel());
         version.setValidTo(key.getValidTo());
@@ -1319,6 +1541,12 @@ public class KeyManagementService implements IKeyManagementService {
                     "Key must be in PENDING_DELETION state before permanent deletion: " + keyId
             );
         }
+        assertNotServiceManaged(key);
+        // Optional: the waiting period must be over (off by default, immediate deletion of a pending key is the legacy behavior)
+        if (enforceDeletionWaitingPeriod
+                && (key.getDeletionDate() == null || key.getDeletionDate().isAfter(LocalDateTime.now()))) {
+            throw new InvalidKeyStateException("The deletion waiting period is not over for key: " + keyId);
+        }
 
         // A key still used to sign tokens must not disappear: that would break token issuance
         if (tokenConfigRepository.existsByTenantIgnoreCaseAndKmsKeyId(tenant, keyId)) {
@@ -1371,18 +1599,29 @@ public class KeyManagementService implements IKeyManagementService {
                 Sort.by("createDate")
         );
 
-        Page<KmsKeyVersion> page =
-                kmsKeyVersionRepository.findByTenantAndKeyIdAndCreateDateIsNotNull(
-                        tenant,
-                        keyId,
-                        pageable
-                );
+        Page<KmsKeyVersion> page = null;
+        if (listOnlyRotationEvents) {
+            // The initial version is the key creation, not a rotation
+            Optional<KmsKeyVersion> initial = kmsKeyVersionRepository.findFirstByTenantAndKeyIdOrderByCreateDateAsc(tenant, keyId);
+            if (initial != null && initial.isPresent()) {
+                page = kmsKeyVersionRepository.findByTenantAndKeyIdAndVersionIdNot(
+                        tenant, keyId, initial.get().getVersionId(), pageable);
+            }
+        }
+        if (page == null) {
+            page = kmsKeyVersionRepository.findByTenantAndKeyIdAndCreateDateIsNotNull(
+                    tenant,
+                    keyId,
+                    pageable
+            );
+        }
 
         return ListKeyRotationsResponse.builder()
                 .rotations(page.getContent().stream()
                         .map(version -> ListKeyRotationsResponse.Rotation.builder()
                                 .versionId(version.getVersionId())
                                 .rotationDate(version.getCreateDate())
+                                .type(version.getRotationType() != null ? version.getRotationType().name() : null)
                                 .build())
                         .collect(Collectors.toList()))
                 .nextToken(page.hasNext() ? String.valueOf(pageable.getPageNumber() + 1) : null)

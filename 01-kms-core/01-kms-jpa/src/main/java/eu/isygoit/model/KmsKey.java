@@ -253,6 +253,13 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
     private Integer rotationPeriodInDays;
 
     /**
+     * Date at which automatic rotation was last enabled: the first rotation is scheduled one period after it
+     * (US-KMS-042). Null for keys that had rotation enabled before this column existed.
+     */
+    @Column(name = SchemaColumnConstantName.C_ROTATION_ENABLED_DATE)
+    private LocalDateTime rotationEnabledDate;
+
+    /**
      * Date and time of the last automatic or manual rotation.
      * <p>
      * WAMS equivalent: LastRotationDate.
@@ -742,8 +749,10 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
             if (rotationPeriodInDays == null) {
                 throw new KeyValidationException("Rotation period must be specified when rotation is enabled");
             }
-            if (rotationPeriodInDays < 90 || rotationPeriodInDays > 365) {
-                throw new KeyValidationException("Rotation period must be between 90 and 365 days");
+            // Range (default 90-2560 days) is enforced by KeyManagementService when rotation is enabled or the period
+            // changes, so that keys already rotating with another period (grandfathered) can still be saved.
+            if (rotationPeriodInDays < 1) {
+                throw new KeyValidationException("Rotation period must be a positive number of days");
             }
         }
 

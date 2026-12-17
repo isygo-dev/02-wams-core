@@ -4,6 +4,7 @@ import eu.isygoit.constants.TenantConstants;
 import eu.isygoit.enums.IEnumKeyExpirationModel;
 import eu.isygoit.enums.IEnumKeyOrigin;
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.enums.IEnumRotationType;
 import eu.isygoit.model.jakarta.AuditableEntity;
 import eu.isygoit.model.schema.*;
 import jakarta.persistence.*;
@@ -87,6 +88,14 @@ public class KmsKeyVersion extends AuditableEntity<Long> implements ITenantAssig
     @Enumerated(EnumType.STRING)
     @Column(name = SchemaColumnConstantName.C_ORIGIN, length = 50)
     private IEnumKeyOrigin.Types origin;
+
+    /**
+     * How this version was created (US-KMS-042). Null for the initial version and for versions created before this
+     * column existed.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = SchemaColumnConstantName.C_ROTATION_TYPE, length = IEnumRotationType.STR_ENUM_SIZE)
+    private IEnumRotationType.Types rotationType;
 
     // =========================================================================
     // Helper methods (derived fields)

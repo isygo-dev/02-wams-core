@@ -80,7 +80,7 @@ public class KmsAuthorizationAspect {
                 principal = context.getSenderUser();
                 keyId = dataKeyService.resolveKeyId(tenant, keyOrAlias);
                 decision = authorizationService.evaluate(tenant, keyId, action, principal,
-                        Boolean.TRUE.equals(context.getIsAdmin()));
+                        Boolean.TRUE.equals(context.getIsAdmin()), extractEncryptionContext(joinPoint));
             }
         } catch (Exception e) {
             // Unknown key/alias, no context...: the controller reports the real error itself
@@ -119,6 +119,32 @@ public class KmsAuthorizationAspect {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Encryption context of the request body, when it has one.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, String> extractEncryptionContext(ProceedingJoinPoint joinPoint) {
+        for (Object arg : joinPoint.getArgs()) {
+            if (arg == null || arg instanceof String || arg instanceof Number) {
+                continue;
+            }
+            for (String getter : new String[]{"getEncryptionContext", "getSourceEncryptionContext"}) {
+                try {
+                    Method method = arg.getClass().getMethod(getter);
+                    if (Map.class.isAssignableFrom(method.getReturnType())) {
+                        Object value = method.invoke(arg);
+                        if (value != null) {
+                            return (Map<String, String>) value;
+                        }
+                    }
+                } catch (ReflectiveOperationException ignored) {
+                    // this request type has no encryption context
+                }
+            }
+        }
+        return null;
     }
 
     private String extractKeyId(ProceedingJoinPoint joinPoint) {

@@ -46,4 +46,13 @@ public interface IKeyAuthorizationService {
      * @param tenantAdmin whether the caller is a tenant administrator
      */
     Decision evaluate(String tenant, String keyId, IKmsActionType.Types action, String principal, boolean tenantAdmin);
+
+    /**
+     * Same as above, also evaluating the policy conditions and the grant constraints on the encryption context of the
+     * request (US-KMS-046). A null context means the operation carries none.
+     */
+    default Decision evaluate(String tenant, String keyId, IKmsActionType.Types action, String principal,
+                              boolean tenantAdmin, java.util.Map<String, String> encryptionContext) {
+        return evaluate(tenant, keyId, action, principal, tenantAdmin);
+    }
 }

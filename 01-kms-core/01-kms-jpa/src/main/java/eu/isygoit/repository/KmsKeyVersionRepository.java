@@ -1,6 +1,7 @@
 package eu.isygoit.repository;
 
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.enums.IEnumRotationType;
 import eu.isygoit.model.KmsKeyVersion;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +36,21 @@ public interface KmsKeyVersionRepository extends JpaRepository<KmsKeyVersion, Lo
     Page<KmsKeyVersion> findByTenantAndKeyIdAndCreateDateIsNotNull(String tenant,
                                                                    String keyId,
                                                                    Pageable pageable);
+
+    /**
+     * Oldest version of a key (its initial version).
+     */
+    Optional<KmsKeyVersion> findFirstByTenantAndKeyIdOrderByCreateDateAsc(String tenant, String keyId);
+
+    /**
+     * Versions of a key except one (used to list rotation events without the initial version).
+     */
+    Page<KmsKeyVersion> findByTenantAndKeyIdAndVersionIdNot(String tenant,
+                                                            String keyId,
+                                                            String versionId,
+                                                            Pageable pageable);
+
+    long countByTenantAndKeyIdAndRotationType(String tenant, String keyId, IEnumRotationType.Types rotationType);
 
     void deleteByTenantAndKeyId(String tenant,
                                 String keyId);

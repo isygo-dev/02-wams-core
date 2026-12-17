@@ -105,10 +105,16 @@ public class KeyRotationService extends AbstractJobService {
                     continue;
                 }
 
-                // Determine base date for rotation
-                LocalDateTime baseDate = key.getLastRotationDate() != null
-                        ? key.getLastRotationDate()
-                        : key.getCreateDate();
+                // Determine base date for rotation: the first rotation is one period after rotation was enabled
+                // (never immediately), the following ones one period after the last rotation
+                LocalDateTime baseDate = key.getLastRotationDate();
+                if (key.getRotationEnabledDate() != null
+                        && (baseDate == null || key.getRotationEnabledDate().isAfter(baseDate))) {
+                    baseDate = key.getRotationEnabledDate();
+                }
+                if (baseDate == null) {
+                    baseDate = key.getCreateDate();
+                }
 
                 if (baseDate == null) {
                     log.error("Key {} (tenant: {}) has no creation date or last rotation date, skipping",
@@ -122,14 +128,14 @@ public class KeyRotationService extends AbstractJobService {
                 if (dueDate.isBefore(now) || dueDate.isEqual(now)) {
                     log.info("Rotating key: {} (tenant: {}, last rotation: {}, period: {} days)",
                             key.getKeyId(), tenant, key.getLastRotationDate(), key.getRotationPeriodInDays());
-                    keyManagementService.rotateKey(tenant, key.getKeyId());
+                    var rotation = keyManagementService.rotateKeyAutomatic(tenant, key.getKeyId());
                     rotatedCount++;
-                    audit(tenant, key.getKeyId(), "SUCCESS", null);
+                    audit(tenant, key.getKeyId(), rotation != null ? rotation.getNewVersionId() : null, "SUCCESS", null);
                 }
             } catch (Exception e) {
                 log.error("Failed to rotate key: {} (tenant: {})", key.getKeyId(), tenant, e);
                 errorCount++;
-                audit(tenant, key.getKeyId(), "FAILURE", e.getClass().getSimpleName());
+                audit(tenant, key.getKeyId(), null, "FAILURE", e.getClass().getSimpleName());
             }
         }
 
@@ -143,9 +149,9 @@ public class KeyRotationService extends AbstractJobService {
     /**
      * Records the automatic rotation in the audit trail; an audit problem never stops the job.
      */
-    private void audit(String tenant, String keyId, String status, String errorCode) {
+    private void audit(String tenant, String keyId, String keyVersionId, String status, String errorCode) {
         try {
-            auditService.logAction(tenant, IKmsActionType.Types.ROTATE_KEY_AUTOMATIC, keyId, "SYSTEM", null, status, errorCode, null);
+            auditService.logSystemEvent(tenant, IKmsActionType.Types.ROTATE_KEY_AUTOMATIC, keyId, keyVersionId, status, errorCode);
         } catch (Exception e) {
             log.warn("Failed to audit the rotation of key {} (tenant: {}): {}", keyId, tenant, e.getMessage());
         }

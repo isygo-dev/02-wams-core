@@ -41,6 +41,10 @@ public class KeyPolicyService implements IKeyPolicyService {
     private final KmsKeyGrantRepository kmsKeyGrantRepository;
     private final ObjectMapper objectMapper;
 
+    /** Maximum number of active grants per key (US-KMS-050); 0 or less = unlimited. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-grants-per-key:0}")
+    private int maxGrantsPerKey = 0;
+
     @Override
     public Map<String, Object> setKeyPolicy(String tenant, String keyId, PutKeyPolicyRequest request) {
         log.info("Setting key policy for tenant: {} keyId: {}", tenant, keyId);
@@ -89,6 +93,11 @@ public class KeyPolicyService implements IKeyPolicyService {
     @Override
     public GrantResponse createGrant(String tenant, String keyId, CreateGrantRequest request) {
         log.info("Creating grant for tenant: {} keyId: {} principal: {}", tenant, keyId, request.getGranteePrincipal());
+
+        if (maxGrantsPerKey > 0
+                && kmsKeyGrantRepository.countByTenantAndKeyIdAndRevocationDateIsNull(tenant, keyId) >= maxGrantsPerKey) {
+            throw new eu.isygoit.exception.KeyLimitExceededException("Grant quota reached for the key (" + maxGrantsPerKey + ")");
+        }
 
         String grantId = "grant-" + UUID.randomUUID();
 
