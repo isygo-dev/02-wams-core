@@ -38,6 +38,12 @@ public class KeyRotationService extends AbstractJobService {
     @Autowired
     private IAuditService auditService;
 
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.min-period-days:90}")
+    private int rotationMinPeriodDays = 90;
+
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.allow-asymmetric:false}")
+    private boolean rotationAllowAsymmetric = false;
+
     @Override
     public void performJob(JobExecutionContext jobExecutionContext) {
         log.info("Starting automatic key rotation check...");
@@ -126,6 +132,11 @@ public class KeyRotationService extends AbstractJobService {
                 // Calculate next rotation due date
                 LocalDateTime dueDate = baseDate.plusDays(key.getRotationPeriodInDays());
                 if (dueDate.isBefore(now) || dueDate.isEqual(now)) {
+                    if ((!rotationAllowAsymmetric && !eu.isygoit.enums.IEnumKeySpec.Types.SYMMETRIC_DEFAULT.equals(key.getKeySpec()))
+                            || key.getRotationPeriodInDays() < rotationMinPeriodDays) {
+                        log.warn("Key {} (tenant: {}) rotates outside the current rotation rules (spec {}, period {} days): grandfathered",
+                                key.getKeyId(), tenant, key.getKeySpec(), key.getRotationPeriodInDays());
+                    }
                     log.info("Rotating key: {} (tenant: {}, last rotation: {}, period: {} days)",
                             key.getKeyId(), tenant, key.getLastRotationDate(), key.getRotationPeriodInDays());
                     var rotation = keyManagementService.rotateKeyAutomatic(tenant, key.getKeyId());

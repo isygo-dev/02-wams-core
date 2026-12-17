@@ -14,7 +14,8 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface KmsAuditLogRepository extends JpaRepository<KmsAuditLog, Long> {
+public interface KmsAuditLogRepository extends JpaRepository<KmsAuditLog, Long>,
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<KmsAuditLog> {
 
     interface UsageStatsProjection {
         Long getEncryptCount();

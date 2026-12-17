@@ -35,6 +35,9 @@ public class TenantRateLimitInterceptor implements HandlerInterceptor {
     @Autowired(required = false)
     private RequestContextService requestContextService;
 
+    @Autowired(required = false)
+    private eu.isygoit.service.impl.TenantQuotaService tenantQuotaService;
+
     private final Cache<String, AtomicInteger> windows = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(1))
             .maximumSize(50_000)
@@ -42,7 +45,7 @@ public class TenantRateLimitInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        if ((requestsPerSecond <= 0 && cryptoRequestsPerSecond <= 0) || requestContextService == null) {
+        if (requestContextService == null) {
             return true;
         }
         String tenant;
@@ -54,11 +57,17 @@ public class TenantRateLimitInterceptor implements HandlerInterceptor {
         if (tenant == null) {
             return true;
         }
+        int all = tenantQuotaService != null ? tenantQuotaService.limit(tenant, "requests-per-second", requestsPerSecond) : requestsPerSecond;
+        int cryptoLimit = tenantQuotaService != null
+                ? tenantQuotaService.limit(tenant, "crypto-requests-per-second", cryptoRequestsPerSecond) : cryptoRequestsPerSecond;
+        if (all <= 0 && cryptoLimit <= 0) {
+            return true;
+        }
         boolean crypto = CRYPTO_PATH.matcher(request.getRequestURI()).matches();
-        if (requestsPerSecond > 0 && count(tenant + "|all") > requestsPerSecond) {
+        if (all > 0 && count(tenant + "|all") > all) {
             return reject(response, tenant);
         }
-        if (crypto && cryptoRequestsPerSecond > 0 && count(tenant + "|crypto") > cryptoRequestsPerSecond) {
+        if (crypto && cryptoLimit > 0 && count(tenant + "|crypto") > cryptoLimit) {
             return reject(response, tenant);
         }
         return true;
@@ -72,6 +81,13 @@ public class TenantRateLimitInterceptor implements HandlerInterceptor {
         log.warn("Rate limit exceeded for tenant {}", tenant);
         response.setStatus(429);
         response.setHeader("Retry-After", "1");
+        response.setContentType("application/json");
+        try {
+            response.getWriter().write("{\"code\":\"Throttling\",\"message\":\"Request rate exceeded\",\"requestId\":\""
+                    + String.valueOf(org.slf4j.MDC.get("requestId")) + "\"}");
+        } catch (java.io.IOException ignored) {
+            // the status and the Retry-After header are enough
+        }
         return false;
     }
 }

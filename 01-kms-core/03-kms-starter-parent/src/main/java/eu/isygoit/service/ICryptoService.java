@@ -162,4 +162,27 @@ public interface ICryptoService {
      * @throws Exception if decryption fails
      */
     byte[] decryptWithPrivateKey(byte[] privateKeyDer, byte[] ciphertext) throws Exception;
+
+    /**
+     * Encrypts with the provider bound to the custom key store of the key (US-KMS-030); without such a provider the
+     * regular software path is used. keyId and versionId are null for the legacy AAD.
+     */
+    default byte[] encryptDataForStore(Long keyStoreId, byte[] plaintext, byte[] keyMaterial,
+                                       eu.isygoit.enums.IEnumKeySpec.Types keySpec, String encryptionAlgorithmSpec,
+                                       java.util.Map<String, String> encryptionContext, String keyId, String versionId) {
+        return keyId != null && versionId != null
+                ? encryptData(plaintext, keyMaterial, keySpec, encryptionAlgorithmSpec, encryptionContext, keyId, versionId)
+                : encryptData(plaintext, keyMaterial, keySpec, encryptionAlgorithmSpec, encryptionContext);
+    }
+
+    /**
+     * Decrypt counterpart of {@link #encryptDataForStore}.
+     */
+    default byte[] decryptDataForStore(Long keyStoreId, String tenant, byte[] ciphertext, byte[] keyMaterial,
+                                       eu.isygoit.enums.IEnumKeySpec.Types keySpec, String encryptionAlgorithmSpec,
+                                       java.util.Map<String, String> encryptionContext, String keyId, String versionId) {
+        return keyId != null && versionId != null
+                ? decryptData(tenant, ciphertext, keyMaterial, keySpec, encryptionAlgorithmSpec, encryptionContext, keyId, versionId)
+                : decryptData(tenant, ciphertext, keyMaterial, keySpec, encryptionAlgorithmSpec, encryptionContext);
+    }
 }

@@ -2030,6 +2030,28 @@ public final class KmsDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Page of audit entries")
+    public static class AuditPageResponse {
+        @Schema(description = "Audit entries of the page")
+        private List<AuditLogResponse.LogEntry> logs;
+
+        @Schema(description = "Page number (0 based)")
+        private Integer page;
+
+        @Schema(description = "Page size")
+        private Integer size;
+
+        @Schema(description = "Total number of entries matching the filters")
+        private Long totalElements;
+
+        @Schema(description = "Total number of pages")
+        private Integer totalPages;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     @Schema(description = "Audit log response")
     public static class AuditLogResponse {
         @Schema(description = "List of audit entries")
@@ -2074,6 +2096,9 @@ public final class KmsDtos {
 
             @Schema(description = "Key version concerned by the event, if any")
             private String keyVersionId;
+
+            @Schema(description = "Request details as JSON (encryption context of the call, if any)")
+            private String encryptionContext;
         }
     }
 

@@ -57,6 +57,7 @@ public class KmsAuthorizationAspect {
     private final IDataKeyService dataKeyService;
     private final IAuditService auditService;
     private final RequestContextService requestContextService;
+    private final eu.isygoit.repository.KmsAliasRepository kmsAliasRepository;
 
     @Around("execution(public org.springframework.http.ResponseEntity eu.isygoit.controller.KmsController.*(..))")
     public Object authorize(ProceedingJoinPoint joinPoint) throws Throwable {
@@ -72,10 +73,18 @@ public class KmsAuthorizationAspect {
         IKmsActionType.Types action = null;
         try {
             Optional<IKmsActionType.Types> mapped = actionCache.computeIfAbsent(methodName, this::toAction);
-            String keyOrAlias = extractKeyId(joinPoint);
+            var context = requestContextService.getCurrentContext();
+            // Alias endpoints are checked against the key the alias points to; a decrypt without key id against the
+            // key named in the v2 ciphertext envelope
+            String keyOrAlias = extractAliasTarget(joinPoint, context.getSenderTenant());
+            if (keyOrAlias == null) {
+                keyOrAlias = extractKeyId(joinPoint);
+            }
+            if (keyOrAlias == null) {
+                keyOrAlias = extractKeyIdFromEnvelope(joinPoint);
+            }
             if (mapped.isPresent() && keyOrAlias != null) {
                 action = mapped.get();
-                var context = requestContextService.getCurrentContext();
                 tenant = context.getSenderTenant();
                 principal = context.getSenderUser();
                 keyId = dataKeyService.resolveKeyId(tenant, keyOrAlias);
@@ -119,6 +128,52 @@ public class KmsAuthorizationAspect {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Target key of the alias named by the "aliasName" path variable (null when there is none or it is unknown).
+     */
+    private String extractAliasTarget(ProceedingJoinPoint joinPoint, String tenant) {
+        if (!(joinPoint.getSignature() instanceof MethodSignature signature) || signature.getParameterNames() == null) {
+            return null;
+        }
+        String[] names = signature.getParameterNames();
+        Object[] args = joinPoint.getArgs();
+        for (int i = 0; i < args.length && i < names.length; i++) {
+            if (args[i] instanceof String aliasName && "aliasName".equals(names[i])) {
+                return kmsAliasRepository.findByTenantAndAliasName(tenant, aliasName)
+                        .map(eu.isygoit.model.KmsAlias::getTargetKeyId)
+                        .orElse(null);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Key id carried by the v2 envelope of the ciphertext of the request (decrypt without key id, US-KMS-043).
+     */
+    private String extractKeyIdFromEnvelope(ProceedingJoinPoint joinPoint) {
+        for (Object arg : joinPoint.getArgs()) {
+            if (arg == null || arg instanceof String || arg instanceof Number) {
+                continue;
+            }
+            try {
+                Method method = arg.getClass().getMethod("getCiphertextBlob");
+                if (method.getReturnType() == String.class) {
+                    Object blob = method.invoke(arg);
+                    if (blob != null) {
+                        var parsed = eu.isygoit.utils.CiphertextEnvelope.parseV2(
+                                java.util.Base64.getDecoder().decode((String) blob));
+                        if (parsed != null) {
+                            return parsed.keyId();
+                        }
+                    }
+                }
+            } catch (ReflectiveOperationException | IllegalArgumentException ignored) {
+                // no ciphertext in this request, or not Base64: the service reports it
+            }
+        }
+        return null;
     }
 
     /**

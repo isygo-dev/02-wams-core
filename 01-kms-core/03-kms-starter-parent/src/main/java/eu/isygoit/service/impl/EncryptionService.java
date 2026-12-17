@@ -46,7 +46,7 @@ public class EncryptionService implements IEncryptionService {
         }
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.ENCRYPT_DECRYPT) {
@@ -84,7 +84,12 @@ public class EncryptionService implements IEncryptionService {
             }
 
             // With v2 envelopes the key id and version id are bound to the authenticated data (AAD v2)
-            byte[] ciphertext = envelopeV2
+            byte[] ciphertext = kmsKey.getKeyStoreId() != null
+                    // key of a custom key store: the provider bound to the store, if any, does the work
+                    ? cryptoService.encryptDataForStore(kmsKey.getKeyStoreId(), plaintext, keyMaterial, kmsKey.getKeySpec(),
+                    request.getEncryptionAlgorithmSpec(), request.getEncryptionContext(),
+                    envelopeV2 ? kmsKey.getKeyId() : null, envelopeV2 ? version.getVersionId() : null)
+                    : envelopeV2
                     ? cryptoService.encryptData(plaintext, keyMaterial, kmsKey.getKeySpec(),
                     request.getEncryptionAlgorithmSpec(), request.getEncryptionContext(),
                     kmsKey.getKeyId(), version.getVersionId())
@@ -108,6 +113,9 @@ public class EncryptionService implements IEncryptionService {
                     .build();
         } catch (UnsupportedEncryptionAlgorithmException e) {
             throw e;
+        } catch (ManagedException e) {
+            // typed errors are not re-wrapped
+            throw e;
         } catch (Exception e) {
             log.error("Encrypt failed", e);
             throw new EncryptionException("Encrypt failed", e);
@@ -129,7 +137,7 @@ public class EncryptionService implements IEncryptionService {
                 .orElseThrow(() -> new KeyNotFoundException(resolvedKeyId));
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.ENCRYPT_DECRYPT) {
@@ -203,7 +211,7 @@ public class EncryptionService implements IEncryptionService {
                     .build();
         } catch (Exception e) {
             log.error("Decrypt failed", e);
-            throw new DecryptionException("Decrypt failed", e);
+            throw decryptFailure(e);
         }
     }
 
@@ -228,7 +236,11 @@ public class EncryptionService implements IEncryptionService {
             throw new DisabledKeyException("KMS Key version is not enabled");
         }
         try {
-            byte[] plaintext = cryptoService.decryptData(
+            byte[] plaintext = kmsKey.getKeyStoreId() != null
+                    ? cryptoService.decryptDataForStore(kmsKey.getKeyStoreId(), kmsKey.getTenant(), parsed.payload(),
+                    version.getKeyMaterial(), kmsKey.getKeySpec(), request.getEncryptionAlgorithmSpec(),
+                    request.getEncryptionContext(), kmsKey.getKeyId(), version.getVersionId())
+                    : cryptoService.decryptData(
                     kmsKey.getTenant(),
                     parsed.payload(),
                     version.getKeyMaterial(),
@@ -246,8 +258,27 @@ public class EncryptionService implements IEncryptionService {
             throw e;
         } catch (Exception e) {
             log.error("Decrypt failed", e);
-            throw new DecryptionException("Decrypt failed", e);
+            throw decryptFailure(e);
         }
+    }
+
+    /**
+     * Maps a decrypt failure to a typed error: a managed error is kept (except "no version could decrypt", which stays
+     * the historical DecryptionException), an authentication tag / padding failure is an invalid ciphertext.
+     */
+    private RuntimeException decryptFailure(Exception e) {
+        if (e instanceof ManagedException managed && !(e instanceof DecryptionFailedException)) {
+            return managed;
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof javax.crypto.AEADBadTagException || t instanceof javax.crypto.BadPaddingException) {
+                return new InvalidCipherTextException("Invalid ciphertext", e);
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return new DecryptionException("Decrypt failed", e);
     }
 
     private byte[] decryptWithVersion(KmsKeyVersion version, byte[] ciphertext,
@@ -258,6 +289,10 @@ public class EncryptionService implements IEncryptionService {
             keyMaterial = version.getKeyMaterial(); // private key in PKCS#8
         } else {
             keyMaterial = version.getKeyMaterial();
+        }
+        if (kmsKey.getKeyStoreId() != null) {
+            return cryptoService.decryptDataForStore(kmsKey.getKeyStoreId(), kmsKey.getTenant(), ciphertext, keyMaterial,
+                    kmsKey.getKeySpec(), request.getEncryptionAlgorithmSpec(), request.getEncryptionContext(), null, null);
         }
         return cryptoService.decryptData(
                 kmsKey.getTenant(),

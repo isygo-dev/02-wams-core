@@ -10,7 +10,9 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
@@ -32,7 +34,9 @@ import java.util.Map;
  *
  * @see <a href="https://docs.wams.amazon.com/kms/latest/APIReference/API_KeyMetadata.html">WAMS KeyMetadata</a>
  */
-@Data
+@Getter
+@Setter
+@ToString
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -734,10 +738,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
             throw new KeyValidationException("Key WRN must start with 'wrn:wams:kms:'");
         }
 
-        // 2. Key material: non‑external keys must have material
-        if (origin != IEnumKeyOrigin.Types.EXTERNAL && (keyMaterial == null || keyMaterial.length == 0)) {
-            throw new KeyValidationException("Key material cannot be null or empty for non‑external keys");
-        }
+        // 2. Key material: held by the key versions (US-KMS-032); the copy on the key row is optional
 
         // 3. Rotation not allowed for external keys (BYOK cannot be rotated automatically)
         if (origin == IEnumKeyOrigin.Types.EXTERNAL && Boolean.TRUE.equals(rotationEnabled)) {
@@ -852,5 +853,25 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
                 }
             }
         }
+    }
+
+    /**
+     * Identity equality: two instances are equal when they have the same persistent id (never on the other fields,
+     * which change and may hold secrets). Instances without id are equal only to themselves.
+     */
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof KmsKey other)) {
+            return false;
+        }
+        return getId() != null && getId().equals(other.getId());
+    }
+
+    @Override
+    public int hashCode() {
+        return 31;
     }
 }

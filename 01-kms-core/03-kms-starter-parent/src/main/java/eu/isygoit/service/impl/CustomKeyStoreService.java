@@ -45,6 +45,21 @@ import java.util.stream.Collectors;
 public class CustomKeyStoreService implements ICustomKeyStoreService {
 
     // In-memory connection & store simulations
+    /**
+     * The HSM / external key manager of the custom key stores are in-memory simulations (US-KMS-030, decision D-10).
+     * Default true keeps the current behavior; set app.kms.custom-key-store.simulation.enabled=false outside demo/dev
+     * environments: connecting and every operation then fail with FeatureNotEnabledException instead of simulating.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.custom-key-store.simulation.enabled:true}")
+    private boolean simulationEnabled = true;
+
+    private void assertSimulationEnabled() {
+        if (!simulationEnabled) {
+            throw new FeatureNotEnabledException("Custom key store operations are simulated and the simulation is disabled "
+                    + "(app.kms.custom-key-store.simulation.enabled=false)");
+        }
+    }
+
     private final ConcurrentHashMap<Long, CustomKeyStoreConnection> activeConnections = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, SoftwareHsmInstance> hsmInstances = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, ExternalKeyProxyInstance> externalProxies = new ConcurrentHashMap<>();
@@ -241,6 +256,7 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
 
     @Override
     public void connectCustomKeyStore(String tenant, Long keyStoreId) {
+        assertSimulationEnabled();
         KmsCustomKeyStore store = findCustomKeyStore(tenant, keyStoreId);
         if (store.getStatus() == IEnumCustomKeyStoreStatus.Types.CONNECTED) {
             throw new CustomKeyStoreAlreadyConnectedException("Already connected.");
@@ -299,6 +315,7 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
     @Override
     public byte[] encrypt(String tenant, Long keyStoreId, String keyId, byte[] plaintext,
                           Map<String, String> encryptionContext) throws Exception {
+        assertSimulationEnabled();
         KmsCustomKeyStore store = findCustomKeyStore(tenant, keyStoreId);
         ensureConnected(store);
         if (store.getType() == IEnumCustomKeyStoreType.Types.WAMS_CLOUDHSM) {
@@ -313,6 +330,7 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
     @Override
     public byte[] decrypt(String tenant, Long keyStoreId, String keyId, byte[] ciphertext,
                           Map<String, String> encryptionContext) throws Exception {
+        assertSimulationEnabled();
         KmsCustomKeyStore store = findCustomKeyStore(tenant, keyStoreId);
         ensureConnected(store);
         if (store.getType() == IEnumCustomKeyStoreType.Types.WAMS_CLOUDHSM) {
@@ -326,6 +344,7 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
 
     @Override
     public byte[] sign(String tenant, Long keyStoreId, String keyId, byte[] message, String algorithm) throws Exception {
+        assertSimulationEnabled();
         KmsCustomKeyStore store = findCustomKeyStore(tenant, keyStoreId);
         ensureConnected(store);
         if (store.getType() == IEnumCustomKeyStoreType.Types.WAMS_CLOUDHSM) {
@@ -338,6 +357,7 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
     @Override
     public boolean verify(String tenant, Long keyStoreId, String keyId, byte[] message, byte[] signature, String algorithm)
             throws Exception {
+        assertSimulationEnabled();
         KmsCustomKeyStore store = findCustomKeyStore(tenant, keyStoreId);
         ensureConnected(store);
         if (store.getType() == IEnumCustomKeyStoreType.Types.WAMS_CLOUDHSM) {

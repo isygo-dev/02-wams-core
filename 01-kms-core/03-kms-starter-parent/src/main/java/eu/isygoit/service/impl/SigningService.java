@@ -74,7 +74,7 @@ public class SigningService implements ISigningService {
         }
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.SIGN_VERIFY) {
@@ -112,7 +112,7 @@ public class SigningService implements ISigningService {
                 .orElseThrow(() -> new KeyNotFoundException(request.getKeyId()));
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.SIGN_VERIFY) {
@@ -163,7 +163,7 @@ public class SigningService implements ISigningService {
         }
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.GENERATE_VERIFY_MAC) {
@@ -208,7 +208,7 @@ public class SigningService implements ISigningService {
                 .orElseThrow(() -> new KeyNotFoundException(request.getKeyId()));
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.GENERATE_VERIFY_MAC) {

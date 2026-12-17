@@ -45,6 +45,9 @@ public class KeyPolicyService implements IKeyPolicyService {
     @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-grants-per-key:0}")
     private int maxGrantsPerKey = 0;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantQuotaService tenantQuotaService;
+
     @Override
     public Map<String, Object> setKeyPolicy(String tenant, String keyId, PutKeyPolicyRequest request) {
         log.info("Setting key policy for tenant: {} keyId: {}", tenant, keyId);
@@ -94,10 +97,14 @@ public class KeyPolicyService implements IKeyPolicyService {
     public GrantResponse createGrant(String tenant, String keyId, CreateGrantRequest request) {
         log.info("Creating grant for tenant: {} keyId: {} principal: {}", tenant, keyId, request.getGranteePrincipal());
 
-        if (maxGrantsPerKey > 0
-                && kmsKeyGrantRepository.countByTenantAndKeyIdAndRevocationDateIsNull(tenant, keyId) >= maxGrantsPerKey) {
-            throw new eu.isygoit.exception.KeyLimitExceededException("Grant quota reached for the key (" + maxGrantsPerKey + ")");
+        int grantLimit = tenantQuotaService != null
+                ? tenantQuotaService.limit(tenant, "max-grants-per-key", maxGrantsPerKey) : maxGrantsPerKey;
+        if (grantLimit > 0
+                && kmsKeyGrantRepository.countByTenantAndKeyIdAndRevocationDateIsNull(tenant, keyId) >= grantLimit) {
+            throw new eu.isygoit.exception.KeyLimitExceededException("Grant quota reached for the key (" + grantLimit + ")");
         }
+
+        validateGrant(request);
 
         String grantId = "grant-" + UUID.randomUUID();
 
@@ -151,6 +158,9 @@ public class KeyPolicyService implements IKeyPolicyService {
         if (grant.getKeyId() != null && !grant.getKeyId().equals(keyId)) {
             throw new GrantNotFoundException("Grant not found with id: " + grantId);
         }
+        if (grant.getRevocationDate() != null || grant.getRetirementDate() != null) {
+            throw new GrantNotFoundException("Grant already revoked or retired: " + grantId);
+        }
 
         grant.setRevocationDate(LocalDateTime.now());
         kmsKeyGrantRepository.save(grant);
@@ -165,10 +175,55 @@ public class KeyPolicyService implements IKeyPolicyService {
         KmsKeyGrant grant = kmsKeyGrantRepository.findByTenantAndGrantId(tenant, grantId)
                 .orElseThrow(() -> new GrantNotFoundException("Grant not found with id: " + grantId));
 
+        if (grant.getRevocationDate() != null || grant.getRetirementDate() != null) {
+            throw new GrantNotFoundException("Grant already revoked or retired: " + grantId);
+        }
+
         grant.setRetirementDate(LocalDateTime.now());
         kmsKeyGrantRepository.save(grant);
 
         return new RetireGrantResponse(grant.getKeyId());
+    }
+
+    /**
+     * A grant needs a grantee and only known operations ("*" or kms:*, with or without the kms: prefix); the
+     * constraints must be consistent (a context cannot be both equal to and a subset of different values).
+     */
+    private void validateGrant(CreateGrantRequest request) {
+        if (request.getGranteePrincipal() == null || request.getGranteePrincipal().isBlank()) {
+            throw new KeyGrantException("A grant requires a grantee principal");
+        }
+        if (request.getOperations() != null) {
+            for (String operation : request.getOperations()) {
+                if (!isKnownOperation(operation)) {
+                    throw new KeyGrantException("Unknown grant operation: " + operation);
+                }
+            }
+        }
+        var constraints = request.getConstraints();
+        if (constraints != null && constraints.getEncryptionContextEquals() != null
+                && constraints.getEncryptionContextSubset() != null) {
+            throw new KeyGrantException("Use either EncryptionContextEquals or EncryptionContextSubset, not both");
+        }
+    }
+
+    private boolean isKnownOperation(String operation) {
+        if (operation == null || operation.isBlank()) {
+            return false;
+        }
+        String op = operation.trim();
+        if (op.regionMatches(true, 0, "kms:", 0, 4)) {
+            op = op.substring(4);
+        }
+        if ("*".equals(op)) {
+            return true;
+        }
+        for (eu.isygoit.enums.IKmsActionType.Types type : eu.isygoit.enums.IKmsActionType.Types.values()) {
+            if (type.meaning().equalsIgnoreCase(op) || type.name().equalsIgnoreCase(op)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

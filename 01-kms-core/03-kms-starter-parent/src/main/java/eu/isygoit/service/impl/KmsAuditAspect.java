@@ -52,6 +52,10 @@ public class KmsAuditAspect {
 
     private final IAuditService auditService;
     private final RequestContextService requestContextService;
+    private final eu.isygoit.repository.KmsKeyRepository kmsKeyRepository;
+
+    /** Request attribute holding the encryption context of the call (read by the audit service). */
+    public static final String ENCRYPTION_CONTEXT_ATTRIBUTE = "kms.audit.encryptionContext";
 
     /**
      * Audits the failed calls of the KMS controller.
@@ -62,7 +66,39 @@ public class KmsAuditAspect {
      */
     @Around("execution(public org.springframework.http.ResponseEntity eu.isygoit.controller.KmsController.*(..))")
     public Object auditFailures(ProceedingJoinPoint joinPoint) throws Throwable {
+        putMdc(joinPoint);
+        try {
+            return doAudit(joinPoint);
+        } finally {
+            org.slf4j.MDC.remove("tenant");
+            org.slf4j.MDC.remove("keyId");
+            org.slf4j.MDC.remove("kmsAction");
+        }
+    }
+
+    /**
+     * Puts the tenant, key and operation of the call in the logging context: every log line of the request carries
+     * them (see logging.pattern.level).
+     */
+    private void putMdc(ProceedingJoinPoint joinPoint) {
+        try {
+            org.slf4j.MDC.put("kmsAction", joinPoint.getSignature().getName());
+            String keyId = extractKeyId(joinPoint);
+            if (keyId != null) {
+                org.slf4j.MDC.put("keyId", keyId);
+            }
+            String tenant = requestContextService.getCurrentContext().getSenderTenant();
+            if (tenant != null) {
+                org.slf4j.MDC.put("tenant", tenant);
+            }
+        } catch (Exception ignored) {
+            // diagnostics only
+        }
+    }
+
+    private Object doAudit(ProceedingJoinPoint joinPoint) throws Throwable {
         long start = System.currentTimeMillis();
+        exposeEncryptionContext(joinPoint);
         Object result;
         try {
             result = joinPoint.proceed();
@@ -84,10 +120,12 @@ public class KmsAuditAspect {
                 return;
             }
             var context = requestContextService.getCurrentContext();
+            String keyId = extractKeyId(joinPoint);
+            errorCode = unavailableKeyCode(context.getSenderTenant(), keyId, errorCode);
             auditService.logAction(
                     context.getSenderTenant(),
                     action.get(),
-                    extractKeyId(joinPoint),
+                    keyId,
                     context.getSenderUser(),
                     context.getIpOrigin(),
                     KmsAuthorizationAspect.ACCESS_DENIED_CODE.equals(errorCode) ? "DENIED" : STATUS_FAILURE,
@@ -96,6 +134,58 @@ public class KmsAuditAspect {
             );
         } catch (Exception e) {
             log.warn("Failed to audit the failed operation {}: {}", methodName, e.getMessage());
+        }
+    }
+
+    /**
+     * A failed use of a key that is pending deletion is reported as KeyUnavailable and logged as a warning so that
+     * operators can alarm on it (US-KMS-041).
+     */
+    private String unavailableKeyCode(String tenant, String keyId, String errorCode) {
+        if (keyId == null || !(errorCode.contains("DisabledKey") || errorCode.contains("InvalidKeyState")
+                || errorCode.contains("KeyUnavailable"))) {
+            return errorCode;
+        }
+        try {
+            boolean pending = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
+                    .map(k -> eu.isygoit.enums.IEnumKeyStatus.Types.PENDING_DELETION.equals(k.getKeyStatus()))
+                    .orElse(false);
+            if (pending) {
+                log.warn("USE_OF_PENDING_DELETION_KEY: key {} (tenant {}) is pending deletion and was used", keyId, tenant);
+                return "KeyUnavailable";
+            }
+        } catch (Exception e) {
+            log.debug("Pending deletion check skipped: {}", e.getMessage());
+        }
+        return errorCode;
+    }
+
+    /**
+     * Makes the encryption context of the request body available to the audit row of this request.
+     */
+    private void exposeEncryptionContext(ProceedingJoinPoint joinPoint) {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes == null) {
+            return;
+        }
+        for (Object arg : joinPoint.getArgs()) {
+            if (arg == null || arg instanceof String || arg instanceof Number) {
+                continue;
+            }
+            for (String getter : new String[]{"getEncryptionContext", "getSourceEncryptionContext"}) {
+                try {
+                    Method method = arg.getClass().getMethod(getter);
+                    if (Map.class.isAssignableFrom(method.getReturnType())) {
+                        Object value = method.invoke(arg);
+                        if (value != null) {
+                            attributes.setAttribute(ENCRYPTION_CONTEXT_ATTRIBUTE, value, RequestAttributes.SCOPE_REQUEST);
+                            return;
+                        }
+                    }
+                } catch (ReflectiveOperationException ignored) {
+                    // this request type has no encryption context
+                }
+            }
         }
     }
 

@@ -39,6 +39,23 @@ public class KeyExpiryNotificationService extends AbstractJobService {
     @Value("${kms.key.expiry.warning.days:7}") // configurable warning period, default 7 days
     private int warningDays;
 
+    /**
+     * E-mail recipients of the expiry warnings (comma separated), for every tenant without its own list. Empty (default)
+     * = no e-mail, the warning is only logged and audited. A tenant can have its own list in
+     * app.kms.key-expiry.notification.tenants.<tenant>.
+     */
+    @Value("${app.kms.key-expiry.notification.recipients:}")
+    private String defaultRecipients = "";
+
+    @Autowired
+    private org.springframework.core.env.Environment environment;
+
+    @Autowired
+    private eu.isygoit.service.IMsgService msgService;
+
+    @Autowired
+    private eu.isygoit.config.AppProperties appProperties;
+
     @Override
     public void performJob(JobExecutionContext jobExecutionContext) {
         log.info("Starting key expiry notification check...");
@@ -118,12 +135,61 @@ public class KeyExpiryNotificationService extends AbstractJobService {
         return new NotificationResult(notifiedCount, errorCount);
     }
 
+    private static final String EMAIL_SUBJECT = "KMS key expiring soon";
+
     /**
-     * Records the expiry warning in the audit trail and logs it. E-mail delivery to the tenant
-     * administrators is not wired yet (no recipient/template available in the service).
+     * Recipients of the tenant: its own list, otherwise the default one.
+     */
+    private List<String> recipientsOf(String tenant) {
+        String own = environment.getProperty("app.kms.key-expiry.notification.tenants." + tenant);
+        String raw = (own != null && !own.isBlank()) ? own : defaultRecipients;
+        List<String> recipients = new java.util.ArrayList<>();
+        if (raw != null) {
+            for (String address : raw.split(",")) {
+                if (!address.isBlank()) {
+                    recipients.add(address.trim());
+                }
+            }
+        }
+        return recipients;
+    }
+
+    /**
+     * Sends the warning to the recipients of the tenant (nothing when none is configured). A delivery failure is
+     * thrown so that the key is not marked as notified and is retried by the next run.
+     */
+    private void sendEmails(String tenant, KmsKey key) {
+        List<String> recipients = recipientsOf(tenant);
+        if (recipients.isEmpty()) {
+            return;
+        }
+        String content = "The key material of the KMS key " + key.getKeyId() + " (tenant " + tenant
+                + ") expires on " + key.getValidTo() + ". Import new key material or replace the key before that date.";
+        for (String address : recipients) {
+            try {
+                eu.isygoit.dto.data.MailMessageDto message = eu.isygoit.dto.data.MailMessageDto.builder()
+                        .subject(EMAIL_SUBJECT)
+                        .senderTenant(tenant)
+                        .toAddr(address)
+                        .fromAddr("noreply@" + tenant + ".com")
+                        .templateName(eu.isygoit.enums.IEnumEmailTemplate.Types.MESSAGE_TEMPLATE)
+                        .variables(eu.isygoit.dto.data.MailMessageDto.getVariablesAsString(java.util.Map.of(
+                                eu.isygoit.types.MsgTemplateVariables.V_TENANT_NAME, tenant,
+                                eu.isygoit.types.MsgTemplateVariables.V_MESSAGE_CONTENT, content)))
+                        .build();
+                msgService.sendMessage(tenant, message, appProperties.isSendAsyncEmail());
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalStateException("Cannot build the expiry e-mail of key " + key.getKeyId(), e);
+            }
+        }
+    }
+
+    /**
+     * Sends the e-mail warning (when recipients are configured), logs it and records it in the audit trail.
      */
     private void sendNotification(String tenant, KmsKey key) {
         log.warn("KMS key {} of tenant {} expires on {}", key.getKeyId(), tenant, key.getValidTo());
+        sendEmails(tenant, key);
         try {
             auditService.logAction(tenant, IKmsActionType.Types.KEY_EXPIRY_WARNING, key.getKeyId(), "SYSTEM", null,
                     "SUCCESS", "Key material expires on " + key.getValidTo(), null);

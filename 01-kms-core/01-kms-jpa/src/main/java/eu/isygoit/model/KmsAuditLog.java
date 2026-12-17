@@ -10,7 +10,9 @@ import eu.isygoit.model.schema.SchemaTableConstantName;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
@@ -21,7 +23,9 @@ import java.time.LocalDateTime;
  * The type Kms Audit Log.
  * Represents cryptographic operations audit trail
  */
-@Data
+@Getter
+@Setter
+@ToString
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -89,5 +93,25 @@ public class KmsAuditLog extends AuditableEntity<Long> implements ITenantAssigna
     /** Key version concerned by the event (system events such as automatic rotation). */
     @Column(name = SchemaColumnConstantName.C_KEY_VERSION_ID, length = 64)
     private String keyVersionId;
+
+    /**
+     * Identity equality: two instances are equal when they have the same persistent id (never on the other fields,
+     * which change and may hold secrets). Instances without id are equal only to themselves.
+     */
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof KmsAuditLog other)) {
+            return false;
+        }
+        return getId() != null && getId().equals(other.getId());
+    }
+
+    @Override
+    public int hashCode() {
+        return 31;
+    }
 }
 

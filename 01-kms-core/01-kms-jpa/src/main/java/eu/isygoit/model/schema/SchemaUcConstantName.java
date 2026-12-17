@@ -79,4 +79,5 @@ public interface SchemaUcConstantName extends ComSchemaUcConstantName {
     String UC_KMS_KEY_VERSION_ID = "UC_KMS_KEY_VERSION_ID";
     String UC_KMS_KEY_VERSION_NUMBER = "UC_KMS_KEY_VERSION_NUMBER";
     String UC_UK_TAG_KEY_TENANT_KEY = "UC_UK_TAG_KEY_TENANT_KEY";
+    String UC_UK_KEY_USAGE_TENANT_KEY = "UC_UK_KEY_USAGE_TENANT_KEY";
 }

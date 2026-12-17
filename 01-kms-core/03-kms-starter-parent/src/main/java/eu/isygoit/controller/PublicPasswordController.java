@@ -60,8 +60,37 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
     @org.springframework.beans.factory.annotation.Value("${app.kms.access.trust-client-claims:true}")
     private boolean trustClientClaims = true;
 
+    /**
+     * When true (and trust-client-claims is true) the claims of the request body are only honored when the caller proves
+     * it is a trusted service: its X-API-KEY header equals this service internal key (app.feign.api.internal-key). Any
+     * other caller (the endpoint is public) gets no admin flag and no authorities. Default false (legacy).
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.access.require-trusted-caller:false}")
+    private boolean requireTrustedCaller = false;
+
+    @org.springframework.beans.factory.annotation.Value("${app.feign.api.internal-key:}")
+    private String internalKey = "";
+
+    private boolean claimsAccepted() {
+        if (!trustClientClaims) {
+            return false;
+        }
+        if (!requireTrustedCaller) {
+            return true;
+        }
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet)
+                || internalKey == null || internalKey.isEmpty()) {
+            return false;
+        }
+        String presented = servlet.getRequest().getHeader("X-API-KEY");
+        return presented != null && java.security.MessageDigest.isEqual(
+                presented.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                internalKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     private Boolean effectiveAdminFlag(AccessRequestDto request) {
-        if (trustClientClaims) {
+        if (claimsAccepted()) {
             if (Boolean.TRUE.equals(request.getIsAdmin())) {
                 log.warn("Access token for {}@{}: admin flag taken from the request body (app.kms.access.trust-client-claims=true)",
                         request.getUserName(), request.getTenant());
@@ -75,7 +104,7 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
     }
 
     private java.util.List<String> effectiveAuthorities(AccessRequestDto request) {
-        if (trustClientClaims) {
+        if (claimsAccepted()) {
             if (request.getAuthorities() != null && !request.getAuthorities().isEmpty()) {
                 log.warn("Authority token for {}@{}: authorities taken from the request body (app.kms.access.trust-client-claims=true)",
                         request.getUserName(), request.getTenant());

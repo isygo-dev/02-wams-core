@@ -26,6 +26,10 @@ import java.util.Base64;
 @RequiredArgsConstructor
 public class DataKeyService implements IDataKeyService {
 
+    /** Same switch as EncryptionService: self-describing v2 envelope (key id + version id) for symmetric data keys. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.crypto.envelope-v2:false}")
+    private boolean envelopeV2 = false;
+
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final KmsAliasRepository kmsAliasRepository;
@@ -37,14 +41,14 @@ public class DataKeyService implements IDataKeyService {
         log.info("Generate data key for tenant {} keyId {}", tenant, request.getKeyId());
 
         KmsKey kmsKey = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getKeyId())
-                .orElseThrow(() -> new KeyNotFoundException("KMS Key not found"));
+                .orElseThrow(() -> new KeyNotFoundException("KMS Key not found: " + request.getKeyId() + " (tenant " + tenant + "); check the key id/alias and the tenant of the caller"));
 
         if (kmsKey.isExpired()) {
             throw new KeyExpiredException("KMS Key material has expired: " + kmsKey.getKeyId());
         }
 
         if (!kmsKey.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(kmsKey));
         }
 
         if (kmsKey.getKeyUsage() != IEnumKeyUsage.Types.ENCRYPT_DECRYPT) {
@@ -58,22 +62,26 @@ public class DataKeyService implements IDataKeyService {
         byte[] plaintextKey = generateDataKeyMaterial(request);
 
         // Use public key if asymmetric KEK
-        byte[] kekMaterial;
-        if (kmsKey.getKeySpec() != null && kmsKey.getKeySpec().isAsymmetric()) {
-            if (kmsKey.getPublicKey() == null)
-                throw new AsymmetricKEKPublicKeyException("Asymmetric KEK has no public key");
-            kekMaterial = kmsKey.getPublicKey();
-        } else {
-            kekMaterial = kmsKey.getKeyMaterial();
-        }
+        byte[] kekMaterial = kekMaterial(kmsKey);
 
-        byte[] encryptedKey = cryptoService.encryptData(
-                plaintextKey,
-                kekMaterial,
-                kmsKey.getKeySpec(),
-                request.getEncryptionAlgorithmSpec(),
-                request.getEncryptionContext()
-        );
+        byte[] encryptedKey;
+        String versionId = kmsKey.getCurrentVersionId();
+        if (envelopeV2 && versionId != null && (kmsKey.getKeySpec() == null || !kmsKey.getKeySpec().isAsymmetric())) {
+            // v2: key id and version id are bound to the authenticated data and carried by the blob, so the data key
+            // can be decrypted later without the key id and after a rotation
+            encryptedKey = eu.isygoit.utils.CiphertextEnvelope.wrapV2(kmsKey.getKeyId(), versionId,
+                    cryptoService.encryptData(plaintextKey, kekMaterial, kmsKey.getKeySpec(),
+                            request.getEncryptionAlgorithmSpec(), request.getEncryptionContext(),
+                            kmsKey.getKeyId(), versionId));
+        } else {
+            encryptedKey = cryptoService.encryptData(
+                    plaintextKey,
+                    kekMaterial,
+                    kmsKey.getKeySpec(),
+                    request.getEncryptionAlgorithmSpec(),
+                    request.getEncryptionContext()
+            );
+        }
 
         return GenerateDataKeyResponse.builder()
                 .plaintext(Base64.getEncoder().encodeToString(plaintextKey))
@@ -83,47 +91,34 @@ public class DataKeyService implements IDataKeyService {
                 .build();
     }
 
-    @Override
-    public String resolveKeyId(String tenant, String keyIdOrAlias) {
-        if (keyIdOrAlias == null || keyIdOrAlias.isBlank())
-            throw new NullIdentifierException("KeyId required");
-        if (keyIdOrAlias.startsWith("wrn:")) {
-            // wrn:wams:kms:<region>:<account>:<key|alias>/<id>
-            String[] parts = keyIdOrAlias.split(":", 6);
-            String resource = parts[parts.length - 1];
-            if (parts.length == 6) {
-                String account = parts[4];
-                if (!account.isBlank() && tenant != null && !account.equals(tenant)) {
-                    // A WRN of another tenant is never resolved
-                    throw new KeyNotFoundException("Key not found: " + keyIdOrAlias);
-                }
-            }
-            if (resource.startsWith("alias/")) {
-                return resolveAlias(tenant, resource, keyIdOrAlias);
-            }
-            return resource.startsWith("key/") ? resource.substring("key/".length()) : resource;
-        }
-        if (keyIdOrAlias.startsWith("alias/")) {
-            return resolveAlias(tenant, keyIdOrAlias, keyIdOrAlias);
-        }
-        if (keyIdOrAlias.startsWith("alias:")) {
-            // Legacy form, still accepted
-            String aliasName = keyIdOrAlias.substring("alias:".length());
-            return kmsAliasRepository.findByTenantAndAliasName(tenant, aliasName)
-                    .map(KmsAlias::getTargetKeyId)
-                    .orElseThrow(() -> new KeyAliasNotFoundException("Alias not found: " + keyIdOrAlias));
-        }
-        return keyIdOrAlias;
-    }
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private eu.isygoit.repository.KmsKeyVersionRepository kmsKeyVersionRepository;
 
     /**
-     * Resolves an alias.../<name> (alias name as stored, or the legacy name without the alias/ prefix).
+     * Key encryption key of the data keys: the material of the current key version (public key for an asymmetric
+     * key), falling back to the legacy copy held by the key row for keys without version row (US-KMS-032).
      */
-    private String resolveAlias(String tenant, String aliasName, String original) {
-        return kmsAliasRepository.findByTenantAndAliasName(tenant, aliasName)
-                .or(() -> kmsAliasRepository.findByTenantAndAliasName(tenant, aliasName.substring("alias/".length())))
-                .map(KmsAlias::getTargetKeyId)
-                .orElseThrow(() -> new KeyAliasNotFoundException("Alias not found: " + original));
+    private byte[] kekMaterial(KmsKey kmsKey) {
+        boolean asymmetric = kmsKey.getKeySpec() != null && kmsKey.getKeySpec().isAsymmetric();
+        eu.isygoit.model.KmsKeyVersion version = null;
+        if (kmsKeyVersionRepository != null && kmsKey.getCurrentVersionId() != null) {
+            version = kmsKeyVersionRepository
+                    .findByTenantAndKeyIdAndVersionId(kmsKey.getTenant(), kmsKey.getKeyId(), kmsKey.getCurrentVersionId())
+                    .orElse(null);
+        }
+        byte[] material = version == null ? null : (asymmetric ? version.getPublicKey() : version.getKeyMaterial());
+        if (material == null) {
+            material = asymmetric ? kmsKey.getPublicKey() : kmsKey.getKeyMaterial();
+        }
+        if (asymmetric && material == null) {
+            throw new AsymmetricKEKPublicKeyException("Asymmetric KEK has no public key");
+        }
+        return material;
+    }
+
+    @Override
+    public String resolveKeyId(String tenant, String keyIdOrAlias) {
+        return new KeyIdResolver(kmsAliasRepository).resolve(tenant, keyIdOrAlias);
     }
 
     @Override
@@ -141,7 +136,7 @@ public class DataKeyService implements IDataKeyService {
         log.info("Generate data key pair for tenant {} keyId {}", tenant, request.getKeyId());
 
         KmsKey kmsKey = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getKeyId())
-                .orElseThrow(() -> new KeyNotFoundException("KMS Key not found"));
+                .orElseThrow(() -> new KeyNotFoundException("KMS Key not found: " + request.getKeyId() + " (tenant " + tenant + "); check the key id/alias and the tenant of the caller"));
 
         if (kmsKey.isExpired()) {
             throw new KeyExpiredException("KMS Key material has expired: " + kmsKey.getKeyId());
@@ -173,14 +168,7 @@ public class DataKeyService implements IDataKeyService {
             privateKey = pair.getPrivate().getEncoded();
 
             // Wrap the ephemeral private key with the KEK (public key if asymmetric)
-            byte[] kekMaterial;
-            if (kmsKey.getKeySpec() != null && kmsKey.getKeySpec().isAsymmetric()) {
-                if (kmsKey.getPublicKey() == null)
-                    throw new AsymmetricKEKPublicKeyException("Asymmetric KEK has no public key");
-                kekMaterial = kmsKey.getPublicKey();
-            } else {
-                kekMaterial = kmsKey.getKeyMaterial();
-            }
+            byte[] kekMaterial = kekMaterial(kmsKey);
 
             byte[] encryptedPrivateKey = cryptoService.encryptData(
                     privateKey,

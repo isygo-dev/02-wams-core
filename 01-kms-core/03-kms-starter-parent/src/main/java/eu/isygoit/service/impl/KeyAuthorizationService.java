@@ -36,6 +36,15 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
     private final KmsKeyPolicyRepository kmsKeyPolicyRepository;
     private final KmsKeyGrantRepository kmsKeyGrantRepository;
     private final ObjectMapper objectMapper;
+    private final eu.isygoit.repository.KmsKeyRepository kmsKeyRepository;
+
+    private static final String SERVICE_ALIAS_PREFIX = "alias/wams/";
+    private static final java.util.Set<IKmsActionType.Types> CRYPTO_ACTIONS = java.util.EnumSet.of(
+            IKmsActionType.Types.ENCRYPT, IKmsActionType.Types.DECRYPT, IKmsActionType.Types.RE_ENCRYPT,
+            IKmsActionType.Types.SIGN, IKmsActionType.Types.VERIFY, IKmsActionType.Types.GENERATE_MAC,
+            IKmsActionType.Types.VERIFY_MAC, IKmsActionType.Types.GENERATE_DATA_KEY,
+            IKmsActionType.Types.GENERATE_DATA_KEY_WITHOUT_PLAINTEXT, IKmsActionType.Types.GENERATE_DATA_KEY_PAIR,
+            IKmsActionType.Types.GENERATE_DATA_KEY_PAIR_WITHOUT_PLAINTEXT);
 
     /** off | permissive (default: log and audit only) | enforce */
     @Value("${app.kms.authz.mode:permissive}")
@@ -68,11 +77,21 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
         }
         List<String> names = principalNames(principal, tenant);
 
+        // A service-managed key (alias/wams/<service>) is only usable by its owner service, svc:<service>
+        if (CRYPTO_ACTIONS.contains(action)) {
+            String owner = serviceKeyOwner(tenant, keyId);
+            if (owner != null) {
+                return names.stream().anyMatch(n -> n.equalsIgnoreCase("svc:" + owner))
+                        ? Decision.allow("owner of the service-managed key")
+                        : Decision.deny("service-managed key: only svc:" + owner + " may use it");
+            }
+        }
+
         Optional<KmsKeyPolicy> policy = kmsKeyPolicyRepository.findByTenantAndKeyId(tenant, keyId);
         boolean policyAllows = false;
         if (policy.isPresent() && StringUtils.hasText(policy.get().getPolicyDocument())) {
             JsonNode statements = statementsOf(policy.get().getPolicyDocument());
-            boolean[] result = evaluateStatements(statements, names, action, encryptionContext, tenant);
+            boolean[] result = evaluateStatements(statements, names, action, encryptionContext, tenant, keyId);
             if (result[0]) {
                 return Decision.deny("explicit deny in the key policy");
             }
@@ -92,6 +111,17 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
         return Decision.deny("no policy statement or grant allows " + action.meaning());
     }
 
+    /**
+     * Service owning the key when it is a service-managed key (primary alias alias/wams/<service>), else null.
+     */
+    private String serviceKeyOwner(String tenant, String keyId) {
+        return kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
+                .map(k -> k.getPrimaryKeyAlias())
+                .filter(a -> a != null && a.startsWith(SERVICE_ALIAS_PREFIX))
+                .map(a -> a.substring(SERVICE_ALIAS_PREFIX.length()))
+                .orElse(null);
+    }
+
     // -- policy ------------------------------------------------------------------------------
 
     private JsonNode statementsOf(String document) {
@@ -108,7 +138,7 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
      * @return [explicitDeny, allow]
      */
     private boolean[] evaluateStatements(JsonNode statements, List<String> principals, IKmsActionType.Types action,
-                                          Map<String, String> encryptionContext, String callerTenant) {
+                                          Map<String, String> encryptionContext, String callerTenant, String keyId) {
         boolean deny = false;
         boolean allow = false;
         if (statements == null) {
@@ -125,7 +155,7 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
                 continue;
             }
             if (stmt.has("Condition")) {
-                Boolean holds = conditionHolds(stmt.get("Condition"), encryptionContext, callerTenant);
+                Boolean holds = conditionHolds(stmt.get("Condition"), encryptionContext, callerTenant, keyId);
                 if (holds == null) {
                     log.warn("Policy statement ignored: it uses a condition operator or key that is not supported");
                     continue;
@@ -146,11 +176,11 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
 
     /**
      * Evaluates a statement Condition (all operators and keys must hold). Supported: operators StringEquals, StringLike,
-     * ForAllValues:StringEquals; keys kms:EncryptionContext:&lt;name&gt;, kms:EncryptionContextKeys, kms:CallerTenant.
+     * ForAllValues:StringEquals; keys kms:EncryptionContext:&lt;name&gt;, kms:EncryptionContextKeys, kms:CallerTenant (alias kms:CallerAccount), kms:KeyUsage.
      *
      * @return true/false, or null when the condition uses something not supported (the statement is then ignored)
      */
-    private Boolean conditionHolds(JsonNode condition, Map<String, String> context, String callerTenant) {
+    private Boolean conditionHolds(JsonNode condition, Map<String, String> context, String callerTenant, String keyId) {
         if (condition == null || !condition.isObject()) {
             return null;
         }
@@ -184,7 +214,14 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
                     } else if (ctx.keySet().stream().noneMatch(k -> expected.stream().anyMatch(e -> stringMatches(e, k, like)))) {
                         return false;
                     }
-                } else if ("kms:CallerTenant".equalsIgnoreCase(condKey)) {
+                } else if ("kms:KeyUsage".equalsIgnoreCase(condKey)) {
+                    String usage = kmsKeyRepository.findByTenantAndKeyId(callerTenant, keyId)
+                            .map(k -> k.getKeyUsage() == null ? null : k.getKeyUsage().name())
+                            .orElse(null);
+                    if (usage == null || expected.stream().noneMatch(e -> stringMatches(e, usage, like))) {
+                        return false;
+                    }
+                } else if ("kms:CallerTenant".equalsIgnoreCase(condKey) || "kms:CallerAccount".equalsIgnoreCase(condKey)) {
                     if (callerTenant == null || expected.stream().noneMatch(e -> stringMatches(e, callerTenant, like))) {
                         return false;
                     }

@@ -57,4 +57,11 @@ public interface IAuditService {
                                 String status, String errorCode) {
         logAction(tenant, action, keyId, "SYSTEM", null, status, errorCode, null);
     }
+
+    /**
+     * Searches the audit rows of the tenant (US-KMS-051); every filter is optional. Newest first, paginated.
+     */
+    eu.isygoit.dto.KmsDtos.AuditPageResponse searchAuditLogs(String tenant, String keyId, IKmsActionType.Types action,
+                                                              String principal, LocalDateTime fromDate,
+                                                              LocalDateTime toDate, int page, int size);
 }

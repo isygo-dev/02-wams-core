@@ -10,7 +10,9 @@ import eu.isygoit.model.schema.*;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
@@ -23,7 +25,9 @@ import java.time.LocalDateTime;
  * The type Kms Key Version.
  * Represents a version of a cryptographic key in the KMS system
  */
-@Data
+@Getter
+@Setter
+@ToString
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -198,5 +202,25 @@ public class KmsKeyVersion extends AuditableEntity<Long> implements ITenantAssig
     @Transient
     public boolean isUsable() {
         return isEnabled();
+    }
+
+    /**
+     * Identity equality: two instances are equal when they have the same persistent id (never on the other fields,
+     * which change and may hold secrets). Instances without id are equal only to themselves.
+     */
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof KmsKeyVersion other)) {
+            return false;
+        }
+        return getId() != null && getId().equals(other.getId());
+    }
+
+    @Override
+    public int hashCode() {
+        return 31;
     }
 }

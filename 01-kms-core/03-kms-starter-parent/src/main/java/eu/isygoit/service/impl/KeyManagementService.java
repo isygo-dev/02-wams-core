@@ -60,6 +60,49 @@ public class KeyManagementService implements IKeyManagementService {
     @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-aliases:0}")
     private int quotaMaxAliases = 0;
 
+    @Autowired(required = false)
+    private TenantQuotaService tenantQuotaService;
+
+    /** AWS style: listKeys entries carry only the key id and WRN (details through describeKey). Off by default. */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.list-keys.reduced:false}")
+    private boolean listKeysReduced = false;
+
+    /**
+     * While true (default) the key row keeps a copy of the current key material (readers fall back to it); the
+     * material of reference is the one of the key version (US-KMS-032). Set to false once every key has a version
+     * row (see app.kms.key-material.backfill-on-startup): the copy is then no longer written.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.key-material.legacy-column-write:true}")
+    private boolean legacyColumnWrite = true;
+
+    private byte[] legacyColumn(byte[] value) {
+        return legacyColumnWrite ? value : null;
+    }
+
+    /**
+     * Material of the current version of the key, falling back to the copy held by the key row.
+     */
+    private byte[] currentMaterial(KmsKey key) {
+        if (key.getCurrentVersionId() != null) {
+            Optional<KmsKeyVersion> version = kmsKeyVersionRepository
+                    .findByTenantAndKeyIdAndVersionId(key.getTenant(), key.getKeyId(), key.getCurrentVersionId());
+            if (version != null && version.isPresent() && version.get().getKeyMaterial() != null) {
+                return version.get().getKeyMaterial();
+            }
+        }
+        return key.getKeyMaterial();
+    }
+
+    @Autowired(required = false)
+    private KmsKeyUsageRepository kmsKeyUsageRepository;
+
+    @Autowired(required = false)
+    private KeyUsageCounterService keyUsageCounterService;
+
+    private int quota(String tenant, String name, int globalValue) {
+        return tenantQuotaService != null ? tenantQuotaService.limit(tenant, name, globalValue) : globalValue;
+    }
+
     /** Maximum number of tags per key (AWS KMS: 50); 0 or less disables the limit. */
     @org.springframework.beans.factory.annotation.Value("${app.kms.limits.max-tags-per-key:50}")
     private int maxTagsPerKey = eu.isygoit.dto.KmsLimits.MAX_TAGS_PER_KEY;
@@ -123,8 +166,9 @@ public class KeyManagementService implements IKeyManagementService {
             }
         }
 
-        if (quotaMaxKeys > 0 && kmsKeyRepository.countByTenant(tenant) >= quotaMaxKeys) {
-            throw new KeyLimitExceededException("Key quota reached for the tenant (" + quotaMaxKeys + ")");
+        int maxKeys = quota(tenant, "max-keys", quotaMaxKeys);
+        if (maxKeys > 0 && kmsKeyRepository.countByTenant(tenant) >= maxKeys) {
+            throw new KeyLimitExceededException("Key quota reached for the tenant (" + maxKeys + ")");
         }
         if (request.getTags() != null) {
             if (maxTagsPerKey > 0 && request.getTags().size() > maxTagsPerKey) {
@@ -186,8 +230,8 @@ public class KeyManagementService implements IKeyManagementService {
                     .rotationEnabled(request.getRotationEnabled())
                     .rotationPeriodInDays(request.getRotationPeriodInDays())
                     .rotationEnabledDate(Boolean.TRUE.equals(request.getRotationEnabled()) ? now : null)
-                    .keyMaterial(external ? null : keyMaterial.privateKey())
-                    .publicKey(external ? null : keyMaterial.publicKey())
+                    .keyMaterial(external ? null : legacyColumn(keyMaterial.privateKey()))
+                    .publicKey(external ? null : legacyColumn(keyMaterial.publicKey()))
                     .expirationModel(request.getExpirationModel())
                     .validTo(versionValidTo)
                     .build();
@@ -354,7 +398,9 @@ public class KeyManagementService implements IKeyManagementService {
                 .origin(key.getOrigin())
                 .expirationModel(key.getExpirationModel())
                 .validTo(key.getValidTo())
-                .keyManager(IEnumKeyOrigin.Types.EXTERNAL.equals(key.getOrigin()) ? "CUSTOMER" : "WAMS")
+                .keyManager(key.getPrimaryKeyAlias() != null && key.getPrimaryKeyAlias().startsWith(RESERVED_ALIAS_PREFIX)
+                        ? "SERVICE"
+                        : (IEnumKeyOrigin.Types.EXTERNAL.equals(key.getOrigin()) ? "CUSTOMER" : "WAMS"))
                 .encryptionAlgorithmSpecs(algorithmNames(key, eu.isygoit.enums.IEnumKeyUsage.Types.ENCRYPT_DECRYPT))
                 .signingAlgorithms(algorithmNames(key, eu.isygoit.enums.IEnumKeyUsage.Types.SIGN_VERIFY))
                 .macAlgorithms(algorithmNames(key, eu.isygoit.enums.IEnumKeyUsage.Types.GENERATE_VERIFY_MAC))
@@ -394,7 +440,9 @@ public class KeyManagementService implements IKeyManagementService {
 
         return ListKeysResponse.builder()
                 .keys(page.getContent().stream()
-                        .map(key -> ListKeysResponse.KeyEntry.builder()
+                        .map(key -> listKeysReduced
+                                ? ListKeysResponse.KeyEntry.builder().keyId(key.getKeyId()).keyWrn(key.getKeyWrn()).build()
+                                : ListKeysResponse.KeyEntry.builder()
                                 .keyId(key.getKeyId())
                                 .alias(key.getPrimaryKeyAlias())
                                 .keyWrn(key.getKeyWrn())
@@ -521,7 +569,7 @@ public class KeyManagementService implements IKeyManagementService {
 
         if (key.getOrigin() != IEnumKeyOrigin.Types.EXTERNAL) {
             // Non‑external keys must have material generated
-            if (key.getKeyMaterial() == null) {
+            if (currentMaterial(key) == null) {
                 throw new KeyDeletionException("Key material cannot be null for non‑external keys");
             }
         }
@@ -623,8 +671,8 @@ public class KeyManagementService implements IKeyManagementService {
             key.setLastRotationDate(now);
             // The material denormalized on the key must follow the current version: operations that still read it
             // (data keys) would otherwise keep using the first version after a rotation.
-            key.setKeyMaterial(keyMaterial.privateKey());
-            key.setPublicKey(keyMaterial.publicKey());
+            key.setKeyMaterial(legacyColumn(keyMaterial.privateKey()));
+            key.setPublicKey(legacyColumn(keyMaterial.publicKey()));
 
             key.validateBeforeSave();
             kmsKeyRepository.save(key);
@@ -1014,7 +1062,7 @@ public class KeyManagementService implements IKeyManagementService {
             throw new KeyNotAllowedForUsageException("Public key is only available for asymmetric keys");
         }
         if (!key.isEnabled()) {
-            throw new DisabledKeyException("KMS Key is not enabled");
+            throw new DisabledKeyException(eu.isygoit.utils.KmsMessages.keyNotEnabled(key));
         }
 
         // Public key of the current version (or of the last enabled one when the current version is disabled);
@@ -1070,8 +1118,9 @@ public class KeyManagementService implements IKeyManagementService {
         if (kmsAliasRepository.findByTenantAndAliasName(tenant, request.getAliasName()).isPresent()) {
             throw new AliasAlreadyExistsException("Alias already exists: " + request.getAliasName());
         }
-        if (quotaMaxAliases > 0 && kmsAliasRepository.countByTenant(tenant) >= quotaMaxAliases) {
-            throw new KeyLimitExceededException("Alias quota reached for the tenant (" + quotaMaxAliases + ")");
+        int maxAliases = quota(tenant, "max-aliases", quotaMaxAliases);
+        if (maxAliases > 0 && kmsAliasRepository.countByTenant(tenant) >= maxAliases) {
+            throw new KeyLimitExceededException("Alias quota reached for the tenant (" + maxAliases + ")");
         }
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, request.getTargetKeyId())
@@ -1429,7 +1478,7 @@ public class KeyManagementService implements IKeyManagementService {
         if (decryptedMaterial == null || decryptedMaterial.length == 0) {
             throw new ImportKeyMaterialException("Imported key material is empty");
         }
-        key.setKeyMaterial(decryptedMaterial);
+        key.setKeyMaterial(legacyColumn(decryptedMaterial));
         key.setImportDate(LocalDateTime.now());
         key.setValidTo(request.getValidTo());
         if (request.getExpirationModel() != null) {
@@ -1514,12 +1563,13 @@ public class KeyManagementService implements IKeyManagementService {
             throw new InvalidKeyStateException("Key is pending deletion: " + keyId);
         }
 
-        if (key.getKeyMaterial() == null) {
+        byte[] material = currentMaterial(key);
+        if (material == null) {
             throw new InvalidKeyStateException("Key has no key material: " + keyId);
         }
 
         // Validate key integrity
-        boolean isValid = cryptoService.validateKeyIntegrity(key.getKeyMaterial(), key.getKeySpec());
+        boolean isValid = cryptoService.validateKeyIntegrity(material, key.getKeySpec());
         if (!isValid) {
             throw new InvalidKeyStateException("Key integrity validation failed: " + keyId);
         }
@@ -1639,6 +1689,19 @@ public class KeyManagementService implements IKeyManagementService {
 
         KmsKey key = kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)
                 .orElseThrow(() -> new KeyNotFoundException(keyId));
+
+        // Cheap counters (US-KMS-029) when enabled and initialised for this key, otherwise the audit scan
+        if (keyUsageCounterService != null && keyUsageCounterService.isEnabled() && kmsKeyUsageRepository != null) {
+            Optional<KmsKeyUsage> counters = kmsKeyUsageRepository.findByTenantAndKeyId(tenant, keyId);
+            if (counters.isPresent()) {
+                return KeyUsageStatsResponse.builder()
+                        .keyId(keyId)
+                        .encryptCount(counters.get().getEncryptCount())
+                        .decryptCount(counters.get().getDecryptCount())
+                        .lastUsedDate(counters.get().getLastUsedDate())
+                        .build();
+            }
+        }
 
         KmsAuditLogRepository.UsageStatsProjection usageStats =
                 kmsAuditLogRepository.getUsageStatsByTenantAndKeyId(

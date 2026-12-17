@@ -27,6 +27,9 @@ public class AuditServiceImpl implements IAuditService {
     @Autowired
     private KmsAuditLogRepository auditLogRepository;
 
+    @Autowired(required = false)
+    private KeyUsageCounterService usageCounters;
+
     @Override
     @Transactional(readOnly = true)
     public AuditLogResponse getAuditLogs(String tenant, String keyId,
@@ -50,19 +53,7 @@ public class AuditServiceImpl implements IAuditService {
         }
 
         List<LogEntry> entries = page.getContent().stream()
-                .map(log -> LogEntry.builder()
-                        .timestamp(log.getTimestamp())
-                        .action(log.getAction())
-                        .keyId(log.getKeyId())
-                        .principal(log.getPrincipal())
-                        .ipAddress(log.getIpAddress())
-                        .status(log.getStatus())
-                        .errorMessage(log.getErrorMessage())
-                        .executionTimeMs(log.getExecutionTimeMs())
-                        .requestId(log.getRequestId())
-                        .callerType(log.getCallerType())
-                        .keyVersionId(log.getKeyVersionId())
-                        .build())
+                .map(this::toEntry)
                 .collect(Collectors.toList());
 
         return AuditLogResponse.builder()
@@ -93,10 +84,89 @@ public class AuditServiceImpl implements IAuditService {
                 .errorMessage(errorMessage != null && errorMessage.length() > 1024 ? errorMessage.substring(0, 1024) : errorMessage)
                 .executionTimeMs(executionTimeMs)
                 .requestId(org.slf4j.MDC.get(eu.isygoit.filter.RequestIdFilter.MDC_KEY))
-                .callerType("SYSTEM".equals(principal) ? "SYSTEM" : "USER")
+                .callerType("SYSTEM".equals(principal) ? "SYSTEM" : (principal != null && principal.startsWith("svc:") ? "SERVICE" : "USER"))
+                .requestDetails(encryptionContextDetails())
                 .build();
 
         auditLogRepository.save(auditLog);
+        if (usageCounters != null && "SUCCESS".equals(status)) {
+            usageCounters.record(tenant, keyId, action);
+        }
+    }
+
+    /**
+     * Encryption context of the current request (set by {@link KmsAuditAspect}) as JSON, for the audit row. The keys and
+     * values of an encryption context are not secret by definition (they are also AAD) but must not carry secrets.
+     */
+    private String encryptionContextDetails() {
+        try {
+            var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attributes == null) {
+                return null;
+            }
+            Object context = attributes.getAttribute(KmsAuditAspect.ENCRYPTION_CONTEXT_ATTRIBUTE,
+                    org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+            if (context == null) {
+                return null;
+            }
+            String json = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(java.util.Map.of("encryptionContext", context));
+            return json.length() <= 2000 ? json : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private LogEntry toEntry(KmsAuditLog log) {
+        return LogEntry.builder()
+                .timestamp(log.getTimestamp())
+                .action(log.getAction())
+                .keyId(log.getKeyId())
+                .principal(log.getPrincipal())
+                .ipAddress(log.getIpAddress())
+                .status(log.getStatus())
+                .errorMessage(log.getErrorMessage())
+                .executionTimeMs(log.getExecutionTimeMs())
+                .requestId(log.getRequestId())
+                .callerType(log.getCallerType())
+                .keyVersionId(log.getKeyVersionId())
+                .encryptionContext(log.getRequestDetails())
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public eu.isygoit.dto.KmsDtos.AuditPageResponse searchAuditLogs(String tenant, String keyId, IKmsActionType.Types action,
+                                                                    String principal, LocalDateTime fromDate,
+                                                                    LocalDateTime toDate, int page, int size) {
+        int safeSize = Math.max(1, Math.min(size, 1000));
+        int safePage = Math.max(0, page);
+        org.springframework.data.jpa.domain.Specification<KmsAuditLog> spec =
+                (root, query, cb) -> cb.equal(root.get("tenant"), tenant);
+        if (keyId != null && !keyId.isBlank()) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("keyId"), keyId));
+        }
+        if (action != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("action"), action));
+        }
+        if (principal != null && !principal.isBlank()) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("principal"), principal));
+        }
+        if (fromDate != null) {
+            spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("timestamp"), fromDate));
+        }
+        if (toDate != null) {
+            spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("timestamp"), toDate));
+        }
+        Page<KmsAuditLog> result = auditLogRepository.findAll(spec,
+                PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "timestamp")));
+        return eu.isygoit.dto.KmsDtos.AuditPageResponse.builder()
+                .logs(result.getContent().stream().map(this::toEntry).collect(Collectors.toList()))
+                .page(safePage)
+                .size(safeSize)
+                .totalElements(result.getTotalElements())
+                .totalPages(result.getTotalPages())
+                .build();
     }
 
     @Override
