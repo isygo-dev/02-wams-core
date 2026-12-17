@@ -18,6 +18,7 @@ import eu.isygoit.dto.KmsDtos.AuditLogResponse;
 import eu.isygoit.helper.DateHelper;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.KmsApiService;
+import eu.isygoit.remote.kms.KmsAuditSearchService;
 import eu.isygoit.ui.common.component.RowCard;
 import eu.isygoit.ui.common.component.RowCardList;
 import eu.isygoit.ui.kms.views.common.KmsEnumTag;
@@ -36,9 +37,12 @@ public class AuditLogPanel extends VerticalLayout {
     private static final int PAGE_SIZE = 20;
 
     private final KmsApiService kmsApiService;
+    private final KmsAuditSearchService auditSearchService;
     private final UI ui;
     private final ProgressBar loadingBar = new ProgressBar();
     private ComboBox<KeyUsageStatsPanel.KeyOption> keyCombo;
+    private ComboBox<eu.isygoit.enums.IKmsActionType.Types> actionCombo;
+    private com.vaadin.flow.component.textfield.TextField principalField;
     private DatePicker fromDatePicker;
     private DatePicker toDatePicker;
     private Button loadButton;
@@ -50,8 +54,9 @@ public class AuditLogPanel extends VerticalLayout {
     private List<AuditLogResponse.LogEntry> allLogs = new ArrayList<>();
     private int currentPage = 0;
 
-    public AuditLogPanel(KmsApiService kmsApiService, UI ui) {
+    public AuditLogPanel(KmsApiService kmsApiService, KmsAuditSearchService auditSearchService, UI ui) {
         this.kmsApiService = kmsApiService;
+        this.auditSearchService = auditSearchService;
         this.ui = ui;
         buildUI();
     }
@@ -82,7 +87,17 @@ public class AuditLogPanel extends VerticalLayout {
         keyCombo.setPlaceholder(I18n.t("kms.audit.log.select.key"));
         keyCombo.setItemLabelGenerator(KeyUsageStatsPanel.KeyOption::getDisplayName);
         keyCombo.setWidth("300px");
-        keyCombo.setRequired(true);
+        keyCombo.setClearButtonVisible(true);
+
+        actionCombo = new ComboBox<>(I18n.tWithDefault("kms.audit.log.action", "Operation"));
+        actionCombo.setItems(eu.isygoit.enums.IKmsActionType.Types.values());
+        actionCombo.setItemLabelGenerator(Enum::name);
+        actionCombo.setClearButtonVisible(true);
+        actionCombo.setWidth("220px");
+
+        principalField = new com.vaadin.flow.component.textfield.TextField(I18n.tWithDefault("kms.audit.log.principal.filter", "Principal"));
+        principalField.setClearButtonVisible(true);
+        principalField.setWidth("200px");
 
         fromDatePicker = new DatePicker(I18n.t("kms.audit.log.from.date"));
         fromDatePicker.setPlaceholder(I18n.t("kms.audit.log.date.placeholder"));
@@ -96,7 +111,7 @@ public class AuditLogPanel extends VerticalLayout {
         loadButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         loadButton.addClickListener(e -> loadLogs());
 
-        filterBar.add(keyCombo, fromDatePicker, toDatePicker, loadButton);
+        filterBar.add(keyCombo, actionCombo, principalField, fromDatePicker, toDatePicker, loadButton);
         add(filterBar);
 
         list = new RowCardList<>();
@@ -112,6 +127,10 @@ public class AuditLogPanel extends VerticalLayout {
                     .fact(I18n.t("kms.audit.log.column.key.id"), entry.getKeyId())
                     .fact(I18n.t("kms.audit.log.column.principal"), entry.getPrincipal())
                     .fact(I18n.t("kms.audit.log.column.ip.address"), entry.getIpAddress())
+                    .fact(I18n.tWithDefault("kms.audit.log.column.request.id", "Request id"), entry.getRequestId())
+                    .fact(I18n.tWithDefault("kms.audit.log.column.caller.type", "Caller type"), entry.getCallerType())
+                    .fact(I18n.tWithDefault("kms.audit.log.column.key.version", "Key version"), entry.getKeyVersionId())
+                    .fact(I18n.tWithDefault("kms.audit.log.column.encryption.context", "Encryption context"), entry.getEncryptionContext())
                     .fact(I18n.t("kms.audit.log.column.exec.time"), execTime != null ? String.valueOf(execTime) : null)
                     .fact(I18n.t("kms.audit.log.column.error.message"), entry.getErrorMessage());
         });
@@ -140,7 +159,12 @@ public class AuditLogPanel extends VerticalLayout {
 
     private void loadLogs() {
         KeyUsageStatsPanel.KeyOption selected = keyCombo.getValue();
-        if (selected == null) {
+        eu.isygoit.enums.IKmsActionType.Types action = actionCombo.getValue();
+        String principal = principalField.getValue() != null && !principalField.getValue().isBlank()
+                ? principalField.getValue().trim() : null;
+        // Operation / principal filters (or no key) use the tenant wide audit search; a key alone keeps the per-key call
+        boolean tenantWide = selected == null || action != null || principal != null;
+        if (selected == null && action == null && principal == null) {
             Notification.show(I18n.t("kms.audit.log.select.key.warning"), 3000, Notification.Position.BOTTOM_END)
                     .addThemeVariants(NotificationVariant.LUMO_WARNING);
             return;
@@ -156,10 +180,18 @@ public class AuditLogPanel extends VerticalLayout {
                 LocalDateTime from = fromDatePicker.getValue() != null ? fromDatePicker.getValue().atStartOfDay() : null;
                 LocalDateTime to = toDatePicker.getValue() != null ? toDatePicker.getValue().atTime(LocalTime.MAX) : null;
 
-                ResponseEntity<AuditLogResponse> response = kmsApiService.getAuditLogs(selected.getKeyId(), from, to, 500);
-                List<AuditLogResponse.LogEntry> logs = (response.getBody() != null && response.getBody().getLogs() != null)
-                        ? response.getBody().getLogs()
-                        : new ArrayList<>();
+                List<AuditLogResponse.LogEntry> logs;
+                if (tenantWide) {
+                    var page = auditSearchService.search(selected != null ? selected.getKeyId() : null,
+                            action != null ? action.name() : null, principal,
+                            from != null ? from.toString() : null, to != null ? to.toString() : null, 0, 500).getBody();
+                    logs = (page != null && page.getLogs() != null) ? page.getLogs() : new ArrayList<>();
+                } else {
+                    ResponseEntity<AuditLogResponse> response = kmsApiService.getAuditLogs(selected.getKeyId(), from, to, 500);
+                    logs = (response.getBody() != null && response.getBody().getLogs() != null)
+                            ? response.getBody().getLogs()
+                            : new ArrayList<>();
+                }
 
                 allLogs = logs;
                 currentPage = 0;

@@ -177,6 +177,8 @@ public class KeyDetailsViewDialog extends KmsDetailsDialog {
                 KmsEnumTag.ofValues(metadata.getEncryptionAlgorithmSpecs(), "kms.enum")));
         grid.add(KmsEnumTag.detailField(VaadinIcon.SIGN_IN_ALT, I18n.t("kms.key.dialog.describe.field.signing.algorithms"),
                 KmsEnumTag.ofValues(metadata.getSigningAlgorithms(), "kms.enum")));
+        grid.add(KmsEnumTag.detailField(VaadinIcon.SHIELD, I18n.tWithDefault("kms.key.dialog.describe.field.mac.algorithms", "MAC algorithms"),
+                KmsEnumTag.ofValues(metadata.getMacAlgorithms(), "kms.enum")));
 
         if (metadata.getMultiRegionConfiguration() != null) {
             try {
@@ -200,6 +202,12 @@ public class KeyDetailsViewDialog extends KmsDetailsDialog {
         setAudit(null, metadata.getCreateDate(), null, metadata.getUpdateDate());
         addFieldToGrid(grid, VaadinIcon.CALENDAR_CLOCK, I18n.t("kms.key.dialog.describe.field.valid.until"),
                 metadata.getValidTo() != null ? metadata.getValidTo().toString() : I18n.t("kms.key.dialog.describe.placeholder"));
+
+        if (metadata.getValidTo() != null && metadata.getValidTo().isBefore(java.time.LocalDateTime.now())) {
+            addFieldToGrid(grid, VaadinIcon.WARNING, I18n.tWithDefault("kms.key.dialog.describe.field.expired", "Expired"),
+                    I18n.tWithDefault("kms.key.dialog.describe.expired.hint",
+                            "The key material has expired: import new key material or use another key."));
+        }
 
         if (metadata.getPendingDeletionWindowDays() != null || metadata.getDeletionDate() != null) {
             addFieldToGrid(grid, VaadinIcon.EXCLAMATION_CIRCLE, I18n.t("kms.key.dialog.describe.field.pending.deletion.window"),

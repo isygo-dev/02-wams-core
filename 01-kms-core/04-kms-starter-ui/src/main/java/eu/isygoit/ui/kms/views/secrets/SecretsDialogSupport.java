@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.secrets;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.textfield.TextField;
@@ -48,7 +49,7 @@ public final class SecretsDialogSupport {
      * Message shown for a Feign failure: the server body for 400/500, the exception message otherwise.
      */
     public static String feignMessage(FeignException ex) {
-        return (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+        return KmsErrorMessages.of(ex);
     }
 
     /**

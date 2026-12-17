@@ -72,7 +72,7 @@ public abstract class KeyDialogBase extends KmsActionDialog {
         rotationEnabledCheckbox = new Checkbox(I18n.t("kms.key.dialog.base.field.rotation.enabled"));
         rotationPeriodField = new IntegerField(I18n.t("kms.key.dialog.base.field.rotation.period"));
         rotationPeriodField.setMin(90);
-        rotationPeriodField.setMax(365);
+        rotationPeriodField.setMax(2560);
         rotationPeriodField.setHelperText(I18n.t("kms.key.dialog.base.field.rotation.period.helper"));
         rotationPeriodField.setWidthFull();
         rotationPeriodField.setVisible(false);
@@ -144,6 +144,12 @@ public abstract class KeyDialogBase extends KmsActionDialog {
      * Adds a new tag row to the container, optionally prefilled with key/value.
      */
     protected void addTagRow(String existingKey, String existingValue) {
+        if (tagRows.size() >= 50) {
+            com.vaadin.flow.component.notification.Notification.show(
+                    I18n.tWithDefault("kms.key.dialog.base.tags.limit", "A key can have at most 50 tags."), 3000,
+                    com.vaadin.flow.component.notification.Notification.Position.BOTTOM_END);
+            return;
+        }
         String randomKey = (existingKey != null) ? existingKey : "tag-" + UUID.randomUUID().toString().substring(0, 8);
         TextField keyField = new TextField();
         keyField.setAriaLabel(I18n.t("kms.tag.dialog.field.tag.key"));
@@ -153,6 +159,7 @@ public abstract class KeyDialogBase extends KmsActionDialog {
         valueField.setAriaLabel(I18n.t("kms.tag.dialog.field.tag.value"));
         valueField.setValue(existingValue != null ? existingValue : "");
         valueField.setPlaceholder(I18n.t("kms.key.dialog.base.field.tag.value.placeholder"));
+        valueField.setMaxLength(256);
         Button removeBtn = new Button(new Icon(VaadinIcon.TRASH));
         removeBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR);
         removeBtn.setAriaLabel(I18n.t("kms.tags.view.remove.tag"));
@@ -194,7 +201,8 @@ public abstract class KeyDialogBase extends KmsActionDialog {
     protected String getAliasOrNull() {
         String alias = aliasField.getValue();
         if (alias != null && !alias.isBlank()) {
-            if (!alias.startsWith("alias:")) {
+            // AWS style alias/<name> (recommended) or the legacy alias:<name>
+            if (!alias.startsWith("alias/") && !alias.startsWith("alias:")) {
                 append(I18n.t("kms.key.dialog.base.alias.format"));
                 return null;
             }

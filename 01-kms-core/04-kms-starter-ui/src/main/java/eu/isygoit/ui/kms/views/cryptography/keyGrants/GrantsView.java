@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyGrants;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -217,7 +218,7 @@ public class GrantsView extends ManagementVerticalView {
                 grantsList.setItems(new ArrayList<>());
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.grants.view.load.keys.error", errorMsg));
             log.error("Failed to load keys: {}", errorMsg);
         } catch (Exception e) {
@@ -242,7 +243,7 @@ public class GrantsView extends ManagementVerticalView {
                 grantsList.setItems(new ArrayList<>());
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.grants.view.load.grants.error", errorMsg));
             log.error("Failed to load grants for key {}: {}", selectedKeyId, errorMsg);
             allGrants.clear();

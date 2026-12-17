@@ -38,7 +38,8 @@ public final class KmsNavRegistry implements INavRegistry {
             new NavTarget("kms.nav.digest.config", "kms/digest-configs", VaadinIcon.HASH, "kms"),
             new NavTarget("kms.nav.password.config", "kms/password-configs", VaadinIcon.ASTERISK, "kms"),
             new NavTarget("kms.nav.token.configurations", "kms/token-configs", VaadinIcon.TABLE, "kms"),
-            new NavTarget("kms.nav.token.builder", "kms/token-builder", VaadinIcon.COG, "kms")
+            new NavTarget("kms.nav.token.builder", "kms/token-builder", VaadinIcon.COG, "kms"),
+            new NavTarget("kms.nav.error.catalog", "kms/errors", VaadinIcon.QUESTION_CIRCLE, "kms")
     );
 
     public KmsNavRegistry() {

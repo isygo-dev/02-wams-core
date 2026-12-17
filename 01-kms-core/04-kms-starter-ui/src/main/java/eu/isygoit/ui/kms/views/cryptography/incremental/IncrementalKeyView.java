@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.incremental;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.grid.Grid;
@@ -144,7 +145,7 @@ public class IncrementalKeyView extends AbstractPaginatedView<NextCodeDto> {
     protected String extractErrorMessage(Exception exception) {
         if (exception instanceof FeignException feignException
                 && feignException.contentUTF8() != null && !feignException.contentUTF8().isBlank()) {
-            return feignException.contentUTF8();
+            return KmsErrorMessages.of(feignException, true);
         }
         return exception.getMessage();
     }

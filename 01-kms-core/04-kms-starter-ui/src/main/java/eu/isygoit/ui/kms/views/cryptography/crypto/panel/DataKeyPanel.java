@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.crypto.panel;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.icon.Icon;
@@ -28,6 +29,7 @@ public class DataKeyPanel extends VerticalLayout {
 
     private ComboBox<String> keySpecCombo;
     private TextField keySizeField;
+    private TextField algorithmField;
     private TextArea plaintextKeyArea;
     private TextArea ciphertextKeyArea;
 
@@ -49,6 +51,12 @@ public class DataKeyPanel extends VerticalLayout {
         keySpecCombo = new ComboBox<>(I18n.t("kms.crypto.data.key.spec"));
         keySpecCombo.setItems("AES_128", "AES_256");
         keySpecCombo.setValue("AES_256");
+        keySpecCombo.setClearButtonVisible(true);
+        keySpecCombo.setHelperText(I18n.tWithDefault("kms.crypto.data.key.helper",
+                "Give either a key spec or an explicit size, not both."));
+
+        algorithmField = new TextField(I18n.tWithDefault("kms.crypto.data.key.algorithm", "Encryption algorithm"));
+        algorithmField.setValue("SYMMETRIC_DEFAULT");
 
         keySizeField = new TextField(I18n.t("kms.crypto.data.key.size"));
         keySizeField.setPlaceholder(I18n.t("kms.crypto.data.key.size.placeholder"));
@@ -66,7 +74,7 @@ public class DataKeyPanel extends VerticalLayout {
 
         generateBtn.addClickListener(e -> generateDataKey());
 
-        add(keySpecCombo, keySizeField, generateBtn,
+        add(keySpecCombo, keySizeField, algorithmField, generateBtn,
                 CryptoPanelUtils.createLabelledTextArea(I18n.t("kms.crypto.data.key.plaintext"), plaintextKeyArea),
                 CryptoPanelUtils.createLabelledTextArea(I18n.t("kms.crypto.data.key.ciphertext"), ciphertextKeyArea));
     }
@@ -88,7 +96,10 @@ public class DataKeyPanel extends VerticalLayout {
         try {
             KmsDtos.GenerateDataKeyRequest request = KmsDtos.GenerateDataKeyRequest.builder()
                     .keyId(keyId)
-                    .keySize(StringUtils.hasText(keySizeField.getValue()) ? Integer.parseInt(keySizeField.getValue()) : null)
+                    // one selector at most: an explicit size wins over the key spec
+                    .keySize(StringUtils.hasText(keySizeField.getValue()) ? Integer.parseInt(keySizeField.getValue().trim()) : null)
+                    .keySpec(StringUtils.hasText(keySizeField.getValue()) ? null : keySpecCombo.getValue())
+                    .encryptionAlgorithmSpec(StringUtils.hasText(algorithmField.getValue()) ? algorithmField.getValue().trim() : null)
                     .build();
             ResponseEntity<KmsDtos.GenerateDataKeyResponse> response = kmsApiService.generateDataKey(request);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
@@ -99,7 +110,7 @@ public class DataKeyPanel extends VerticalLayout {
                 notifyError(I18n.t("kms.crypto.data.key.generate.failed"));
             }
         } catch (FeignException ex) {
-            notifyError(I18n.t("kms.crypto.data.key.generate.error", ((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage())));
+            notifyError(I18n.t("kms.crypto.data.key.generate.error", (KmsErrorMessages.of(ex))));
         } catch (Exception ex) {
             notifyError(I18n.t("kms.crypto.data.key.generate.error", ex.getMessage()));
         }

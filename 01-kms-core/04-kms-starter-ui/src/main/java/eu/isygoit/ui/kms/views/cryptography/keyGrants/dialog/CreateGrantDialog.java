@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyGrants.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.checkbox.CheckboxGroup;
@@ -29,6 +30,25 @@ public class CreateGrantDialog extends KmsActionDialog {
     private TextField granteeField;
     private TextField retiringField;
     private CheckboxGroup<String> operationsGroup;
+
+    private static String operationLabel(String code) {
+        String key = switch (code) {
+            case "Decrypt" -> "decrypt";
+            case "Encrypt" -> "encrypt";
+            case "GenerateDataKey" -> "generate.data.key";
+            case "GenerateDataKeyWithoutPlaintext" -> "generate.data.key.without.plaintext";
+            case "ReEncryptFrom" -> "reencrypt.from";
+            case "ReEncryptTo" -> "reencrypt.to";
+            case "Sign" -> "sign";
+            case "Verify" -> "verify";
+            case "GenerateMac" -> "generate.mac";
+            case "VerifyMac" -> "verify.mac";
+            case "GetPublicKey" -> "get.public.key";
+            case "DescribeKey" -> "describe.key";
+            default -> "retire.grant";
+        };
+        return I18n.tWithDefault("kms.grant.dialog.operation." + key, code);
+    }
     private TextArea constraintsArea;
     private TextField nameField;
 
@@ -61,21 +81,11 @@ public class CreateGrantDialog extends KmsActionDialog {
         retiringField.setWidthFull();
 
         operationsGroup = new CheckboxGroup<>(I18n.t("kms.grant.dialog.field.operations"));
-        operationsGroup.setItems(
-                I18n.t("kms.grant.dialog.operation.decrypt"),
-                I18n.t("kms.grant.dialog.operation.encrypt"),
-                I18n.t("kms.grant.dialog.operation.generate.data.key"),
-                I18n.t("kms.grant.dialog.operation.generate.data.key.without.plaintext"),
-                I18n.t("kms.grant.dialog.operation.reencrypt.from"),
-                I18n.t("kms.grant.dialog.operation.reencrypt.to"),
-                I18n.t("kms.grant.dialog.operation.sign"),
-                I18n.t("kms.grant.dialog.operation.verify"),
-                I18n.t("kms.grant.dialog.operation.generate.mac"),
-                I18n.t("kms.grant.dialog.operation.verify.mac"),
-                I18n.t("kms.grant.dialog.operation.get.public.key"),
-                I18n.t("kms.grant.dialog.operation.describe.key"),
-                I18n.t("kms.grant.dialog.operation.retire.grant")
-        );
+        // The operation codes are sent to the server (never the translated labels)
+        operationsGroup.setItems("Decrypt", "Encrypt", "GenerateDataKey", "GenerateDataKeyWithoutPlaintext",
+                "ReEncryptFrom", "ReEncryptTo", "Sign", "Verify", "GenerateMac", "VerifyMac", "GetPublicKey",
+                "DescribeKey", "RetireGrant");
+        operationsGroup.setItemLabelGenerator(CreateGrantDialog::operationLabel);
         operationsGroup.setRequired(true);
         operationsGroup.setWidthFull();
 
@@ -157,7 +167,7 @@ public class CreateGrantDialog extends KmsActionDialog {
                 return false;
             }
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.grant.dialog.create.failed", e.getMessage()));
         }

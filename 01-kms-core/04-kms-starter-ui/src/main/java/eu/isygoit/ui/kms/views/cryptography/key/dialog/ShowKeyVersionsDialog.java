@@ -87,6 +87,8 @@ public class ShowKeyVersionsDialog extends KmsActionDialog {
         card.fact(I18n.t("kms.key.dialog.versions.column.expiry.date"),
                 version.getValidTo() != null ? DateHelper.formatToHumanReadable(version.getValidTo().toLocalDate()) : null);
 
+        card.fact(I18n.tWithDefault("kms.key.dialog.versions.column.rotation.type", "Created by"), version.getRotationType());
+
         IEnumKeyStatus.Types status = version.getStatus();
         if (status == IEnumKeyStatus.Types.ENABLED) {
             card.dangerAction(VaadinIcon.BAN, I18n.t("kms.key.dialog.versions.disable.tooltip"),

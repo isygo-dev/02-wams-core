@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.crypto.panel;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.icon.Icon;
@@ -148,7 +149,7 @@ public class SignVerifyPanel extends VerticalLayout {
                 notifyError(I18n.t("kms.crypto.sign.verify.sign.failed"));
             }
         } catch (FeignException ex) {
-            notifyError(I18n.t("kms.crypto.sign.verify.sign.error", ((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage())));
+            notifyError(I18n.t("kms.crypto.sign.verify.sign.error", (KmsErrorMessages.of(ex))));
         } catch (Exception ex) {
             notifyError(I18n.t("kms.crypto.sign.verify.sign.error", ex.getMessage()));
         }
@@ -191,7 +192,7 @@ public class SignVerifyPanel extends VerticalLayout {
                 notifyError(I18n.t("kms.crypto.sign.verify.verify.failed"));
             }
         } catch (FeignException ex) {
-            notifyError(I18n.t("kms.crypto.sign.verify.verify.error", ((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage())));
+            notifyError(I18n.t("kms.crypto.sign.verify.verify.error", (KmsErrorMessages.of(ex))));
         } catch (Exception ex) {
             notifyError(I18n.t("kms.crypto.sign.verify.verify.error", ex.getMessage()));
         }

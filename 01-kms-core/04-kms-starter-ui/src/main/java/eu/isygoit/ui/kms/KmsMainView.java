@@ -14,6 +14,9 @@ import com.vaadin.flow.spring.annotation.SpringComponent;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.KmsApiService;
 import eu.isygoit.remote.kms.KmsAppNextCodeService;
+import eu.isygoit.remote.kms.KmsAuditSearchService;
+import eu.isygoit.remote.kms.KmsQuotaService;
+import eu.isygoit.remote.kms.KmsServiceKeyService;
 import eu.isygoit.remote.kms.KmsTokenConfigService;
 import eu.isygoit.remote.kms.RandomKeyService;
 import eu.isygoit.ui.common.component.DashboardShortcutsBar;
@@ -23,6 +26,7 @@ import eu.isygoit.ui.kms.layout.KmsMainLayout;
 import eu.isygoit.ui.kms.views.dashbord.AuditLogPanel;
 import eu.isygoit.ui.kms.views.dashbord.KeyStatisticsPanel;
 import eu.isygoit.ui.kms.views.dashbord.KeyUsageStatsPanel;
+import eu.isygoit.ui.kms.views.dashbord.QuotaPanel;
 import eu.isygoit.ui.kms.views.dashbord.TokenStatisticsPanel;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -35,6 +39,7 @@ import java.util.stream.Collectors;
 @Route(value = "kms", layout = KmsMainLayout.class)
 public class KmsMainView extends ManagementVerticalView {
     private final KmsApiService kmsApiService;
+    private final KmsServiceKeyService serviceKeyService;
     private final KmsTokenConfigService tokenConfigService;
     private final KmsAppNextCodeService nextCodeService;
     private final RandomKeyService randomKeyService;
@@ -48,7 +53,11 @@ public class KmsMainView extends ManagementVerticalView {
     public KmsMainView(KmsApiService kmsApiService,
                        KmsTokenConfigService tokenConfigService,
                        KmsAppNextCodeService nextCodeService,
-                       RandomKeyService randomKeyService) {
+                       RandomKeyService randomKeyService,
+                       KmsAuditSearchService auditSearchService,
+                       KmsQuotaService quotaService,
+                       KmsServiceKeyService serviceKeyService) {
+        this.serviceKeyService = serviceKeyService;
         this.kmsApiService = kmsApiService;
         this.tokenConfigService = tokenConfigService;
         this.nextCodeService = nextCodeService;
@@ -66,11 +75,12 @@ public class KmsMainView extends ManagementVerticalView {
         add(buildShortcutsBar());
         keyStatsPanel = new KeyStatisticsPanel(kmsApiService, nextCodeService, randomKeyService, ui);
         add(keyStatsPanel);
+        add(new QuotaPanel(quotaService));
         tokenStatsPanel = new TokenStatisticsPanel(tokenConfigService, ui);
         add(tokenStatsPanel);
         usageStatsPanel = new KeyUsageStatsPanel(kmsApiService, ui);
         add(usageStatsPanel);
-        auditLogPanel = new AuditLogPanel(kmsApiService, ui);
+        auditLogPanel = new AuditLogPanel(kmsApiService, auditSearchService, ui);
         add(auditLogPanel);
 
         loadKeyOptions();
@@ -138,7 +148,10 @@ public class KmsMainView extends ManagementVerticalView {
                         () -> UI.getCurrent().navigate("kms/policies")),
                 new DashboardShortcutsBar.Shortcut(VaadinIcon.SHIELD,
                         I18n.t("kms.dashboard.quick.actions.manage.grants"),
-                        () -> UI.getCurrent().navigate("kms/grants"))
+                        () -> UI.getCurrent().navigate("kms/grants")),
+                new DashboardShortcutsBar.Shortcut(VaadinIcon.CLOUD,
+                        I18n.tWithDefault("kms.dashboard.quick.actions.service.key", "Service key"),
+                        () -> new eu.isygoit.ui.kms.views.cryptography.key.dialog.ServiceKeyDialog(serviceKeyService, () -> { }).open())
         ));
     }
 }

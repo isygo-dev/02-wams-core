@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.byok;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -367,7 +368,7 @@ public class ByokView extends ManagementVerticalView {
             }
             updateKeyStatus();
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showErrorNotification(I18n.t("kms.byok.view.load.keys.error", errorMsg));
             log.error("Failed to load keys: {}", errorMsg);
         } catch (Exception e) {
@@ -398,7 +399,7 @@ public class ByokView extends ManagementVerticalView {
                 deleteMaterialButton.setVisible(hasImportedMaterial);
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showErrorNotification(I18n.t("kms.byok.view.fetch.key.error", errorMsg));
             log.error("Error fetching key details for {}: {}", selectedKeyId, ex.getMessage());
         } catch (Exception e) {
@@ -447,7 +448,7 @@ public class ByokView extends ManagementVerticalView {
                 showErrorNotification(I18n.t("kms.byok.view.params.generate.failed"));
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showErrorNotification(I18n.t("kms.byok.view.params.generate.error", errorMsg));
             log.error("Failed to generate import parameters for key {}: {}", selectedKeyId, errorMsg);
         } catch (Exception e) {
@@ -536,7 +537,7 @@ public class ByokView extends ManagementVerticalView {
                 showErrorNotification(I18n.t("kms.byok.view.import.failed"));
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showErrorNotification(I18n.t("kms.byok.view.import.error", errorMsg));
             log.error("Import key material failed for {}: {}", selectedKeyId, errorMsg);
         } catch (Exception e) {
@@ -568,7 +569,7 @@ public class ByokView extends ManagementVerticalView {
                 showErrorNotification(I18n.t("kms.byok.view.delete.failed"));
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showErrorNotification(I18n.t("kms.byok.view.delete.error", errorMsg));
             log.error("Failed to delete imported key material for {}: {}", selectedKeyId, errorMsg);
         } catch (Exception e) {

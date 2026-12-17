@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.key;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.combobox.ComboBox;
@@ -179,7 +180,7 @@ public class KeyManagementView extends AbstractPaginatedView<KeyManagementView.K
     @Override
     protected String extractErrorMessage(Exception e) {
         if (e instanceof FeignException ex) {
-            return (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            return KmsErrorMessages.of(ex);
         }
         return e.getMessage();
     }

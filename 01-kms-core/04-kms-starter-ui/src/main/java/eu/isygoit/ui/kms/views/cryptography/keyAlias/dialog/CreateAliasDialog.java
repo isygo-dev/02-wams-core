@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyAlias.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
@@ -70,7 +71,7 @@ public class CreateAliasDialog extends KmsActionDialog {
             append(I18n.t("kms.alias.dialog.create.success"));
             return true;
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.alias.dialog.create.failed", e.getMessage()));
         } finally {

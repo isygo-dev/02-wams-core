@@ -622,6 +622,9 @@ public final class KmsDtos {
             @Schema(description = "Expiry date for imported key material")
             @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
             private LocalDateTime validTo;
+
+            @Schema(description = "How the version was created: AUTOMATIC, ON_DEMAND or IMPORT (null for the initial version)")
+            private String rotationType;
         }
     }
 

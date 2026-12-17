@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.crypto;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
@@ -174,7 +175,7 @@ public class CryptoOperationsView extends ManagementVerticalView {
                 updateTabBasedOnKey();
             }
         } catch (FeignException e) {
-            Notification.show(I18n.t("kms.crypto.view.load.keys.error", (e.status() == 500 ? e.contentUTF8() : e.getMessage())),
+            Notification.show(I18n.t("kms.crypto.view.load.keys.error", KmsErrorMessages.of(e)),
                             5000, Notification.Position.BOTTOM_END)
                     .addThemeVariants(NotificationVariant.LUMO_ERROR);
             log.error("Failed to load keys: {}", e.getMessage());
@@ -199,7 +200,7 @@ public class CryptoOperationsView extends ManagementVerticalView {
                 updateTabBasedOnKey();
             }
         } catch (FeignException e) {
-            Notification.show(I18n.t("kms.crypto.view.load.metadata.failed") + ": " + (e.status() == 500 ? e.contentUTF8() : e.getMessage()),
+            Notification.show(I18n.t("kms.crypto.view.load.metadata.failed") + ": " + KmsErrorMessages.of(e),
                             5000, Notification.Position.BOTTOM_END)
                     .addThemeVariants(NotificationVariant.LUMO_ERROR);
             log.error("Failed to load key metadata for keyId: {}", selectedKeyId, e);

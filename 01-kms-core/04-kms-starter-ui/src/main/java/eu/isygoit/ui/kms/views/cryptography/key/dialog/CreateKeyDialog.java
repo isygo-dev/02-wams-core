@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.key.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -140,6 +141,16 @@ public class CreateKeyDialog extends KeyDialogBase {
         policyField.setPlaceholder(I18n.t("kms.key.dialog.create.field.policy.placeholder"));
     }
 
+    private void applyRotationRule(IEnumKeySpec.Types spec) {
+        boolean symmetric = spec == null || spec == IEnumKeySpec.Types.SYMMETRIC_DEFAULT;
+        if (!symmetric) {
+            rotationEnabledCheckbox.setValue(false);
+        }
+        rotationEnabledCheckbox.setEnabled(symmetric);
+        rotationEnabledCheckbox.getElement().setAttribute("title", symmetric ? "" : I18n.tWithDefault(
+                "kms.key.rotation.symmetric.only", "Automatic rotation is only available for symmetric encryption keys."));
+    }
+
     private void updateKeySpecOptions(IEnumKeyUsage.Types usage) {
         List<IEnumKeySpec.Types> compatible = new ArrayList<>();
         for (IEnumKeySpec.Types spec : IEnumKeySpec.Types.values()) {
@@ -184,6 +195,9 @@ public class CreateKeyDialog extends KeyDialogBase {
 
     @Override
     protected void prefillData() {
+        // Automatic rotation is only available for symmetric encryption keys (AWS KMS rule)
+        keySpecCombo.addValueChangeListener(e -> applyRotationRule(e.getValue()));
+        applyRotationRule(keySpecCombo.getValue());
         if (tagRows.isEmpty()) addTagRow(null, null);
         rotationEnabledCheckbox.setValue(false);
         rotationPeriodField.setValue(365);
@@ -244,7 +258,7 @@ public class CreateKeyDialog extends KeyDialogBase {
             append(I18n.t("kms.key.dialog.create.success"));
             return true;
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.key.dialog.create.failed", e.getMessage()));
         } finally {

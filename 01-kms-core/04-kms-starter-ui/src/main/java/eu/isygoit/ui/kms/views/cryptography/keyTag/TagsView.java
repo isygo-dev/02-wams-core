@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyTag;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
@@ -202,7 +203,7 @@ public class TagsView extends ManagementVerticalView {
                 clearTagsGrid();
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.tags.view.load.keys.error", errorMsg));
             log.error("Failed to load keys: {}", errorMsg);
         } catch (Exception e) {
@@ -232,7 +233,7 @@ public class TagsView extends ManagementVerticalView {
             searchField.setEnabled(true);
             filterTags();
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.tags.view.load.tags.error", errorMsg));
             log.error("Failed to load tags for key {}: {}", selectedKeyId, errorMsg);
             tagsList.setItems(new ArrayList<>());
@@ -302,7 +303,7 @@ public class TagsView extends ManagementVerticalView {
             showSuccess(I18n.t("kms.tag.delete.success"));
             loadTags();
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.tag.delete.failed", errorMsg));
             log.error("Failed to remove tag from key {}: {}", selectedKeyId, errorMsg);
         } catch (Exception e) {

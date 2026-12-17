@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyTag.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.textfield.TextField;
 import eu.isygoit.dto.KmsDtos;
 import eu.isygoit.i18n.I18n;
@@ -73,7 +74,7 @@ public class AddTagDialog extends KmsActionDialog {
             append(I18n.t("kms.tag.dialog.add.success"));
             return true;
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.tag.dialog.add.failed", e.getMessage()));
         }

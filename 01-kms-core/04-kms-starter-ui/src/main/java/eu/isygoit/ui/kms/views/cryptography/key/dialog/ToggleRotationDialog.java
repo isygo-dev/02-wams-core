@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.key.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.notification.Notification;
@@ -95,7 +96,7 @@ public class ToggleRotationDialog extends PinBaseActionDialog {
             } else {
                 // Enable rotation with chosen period (validate period)
                 int period = periodField.getValue();
-                if (period < 90 || period > 365) {
+                if (period < 90 || period > 2560) {
                     String errorMsg = I18n.t("kms.key.dialog.rotation.toggle.field.period.range");
                     this.append(errorMsg);
                     parentView.showLoading(false);
@@ -126,7 +127,7 @@ public class ToggleRotationDialog extends PinBaseActionDialog {
             return true;
 
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             this.append(errorMsg);
         } catch (Exception e) {
             String errorMsg = I18n.t("kms.key.dialog.rotation.toggle.error", e.getMessage());
@@ -141,7 +142,7 @@ public class ToggleRotationDialog extends PinBaseActionDialog {
     private void buildEnableForm() {
         periodField = new IntegerField(I18n.t("kms.key.dialog.rotation.toggle.field.period"));
         periodField.setMin(90);
-        periodField.setMax(365);
+        periodField.setMax(2560);
         periodField.setValue(currentPeriod != null ? currentPeriod : 365);
         periodField.setStepButtonsVisible(true);
         periodField.setWidthFull();

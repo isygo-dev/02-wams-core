@@ -29,6 +29,7 @@ public class KmsMainLayout extends BaseMainLayout {
     protected Component createDrawerContent() {
         SideNav overview = new SideNav();
         overview.addItem(navItem(I18n.t("kms.nav.dashboard"), "kms/home", VaadinIcon.HOME));
+        overview.addItem(navItem(I18n.tWithDefault("kms.nav.error.catalog", "Error catalog"), "kms/errors", VaadinIcon.QUESTION_CIRCLE));
 
         CollapsibleNavSection keyManagement = new CollapsibleNavSection(
                 I18n.t("kms.nav.key.management"), VaadinIcon.KEY,

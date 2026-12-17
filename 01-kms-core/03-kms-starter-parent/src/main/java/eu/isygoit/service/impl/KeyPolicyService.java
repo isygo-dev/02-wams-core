@@ -215,7 +215,7 @@ public class KeyPolicyService implements IKeyPolicyService {
         if (op.regionMatches(true, 0, "kms:", 0, 4)) {
             op = op.substring(4);
         }
-        if ("*".equals(op)) {
+        if ("*".equals(op) || "ReEncryptFrom".equalsIgnoreCase(op) || "ReEncryptTo".equalsIgnoreCase(op)) {
             return true;
         }
         for (eu.isygoit.enums.IKmsActionType.Types type : eu.isygoit.enums.IKmsActionType.Types.values()) {

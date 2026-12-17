@@ -183,7 +183,7 @@ public class PolicyStatementEditorDialog extends KmsActionDialog {
 
         VerticalLayout conditionSection = DialogLayout.section(
                 I18n.t("kms.policy.statement.field.condition"), VaadinIcon.FILTER);
-        conditionSection.add(conditionArea);
+        conditionSection.add(buildConditionBuilder(), conditionArea);
 
         layout.add(identitySection, actionsSection, resourcesSection, conditionSection);
         add(layout);
@@ -359,5 +359,75 @@ public class PolicyStatementEditorDialog extends KmsActionDialog {
             onDone.accept(newStatement);
         }
         return true;
+    }
+
+    /**
+     * Helper to write a Condition without typing the JSON: operator + condition key + value, merged into the JSON
+     * below. The server evaluates StringEquals, StringLike and ForAllValues:StringEquals on the encryption context
+     * (kms:EncryptionContext:&lt;name&gt;, kms:EncryptionContextKeys), kms:CallerTenant / kms:CallerAccount and
+     * kms:KeyUsage; other operators or keys are ignored by the authorization evaluation.
+     */
+    private com.vaadin.flow.component.Component buildConditionBuilder() {
+        com.vaadin.flow.component.combobox.ComboBox<String> operator = new com.vaadin.flow.component.combobox.ComboBox<>(
+                I18n.tWithDefault("kms.policy.condition.operator", "Operator"));
+        operator.setItems("StringEquals", "StringLike", "ForAllValues:StringEquals");
+        operator.setValue("StringEquals");
+
+        com.vaadin.flow.component.combobox.ComboBox<String> condKey = new com.vaadin.flow.component.combobox.ComboBox<>(
+                I18n.tWithDefault("kms.policy.condition.key", "Condition key"));
+        condKey.setItems("kms:EncryptionContext:app", "kms:EncryptionContextKeys", "kms:CallerTenant",
+                "kms:CallerAccount", "kms:KeyUsage");
+        condKey.setAllowCustomValue(true);
+        condKey.addCustomValueSetListener(e -> condKey.setValue(e.getDetail()));
+        condKey.setWidth("280px");
+
+        com.vaadin.flow.component.textfield.TextField value = new com.vaadin.flow.component.textfield.TextField(
+                I18n.tWithDefault("kms.policy.condition.value", "Value"));
+        value.setHelperText(I18n.tWithDefault("kms.policy.condition.value.helper", "StringLike accepts * and ?"));
+
+        com.vaadin.flow.component.button.Button add = new com.vaadin.flow.component.button.Button(
+                I18n.tWithDefault("kms.policy.condition.add", "Add condition"),
+                com.vaadin.flow.component.icon.VaadinIcon.PLUS.create());
+        add.addClickListener(e -> {
+            if (operator.getValue() == null || condKey.getValue() == null || condKey.getValue().isBlank()
+                    || value.getValue() == null || value.getValue().isBlank()) {
+                return;
+            }
+            try {
+                java.util.Map<String, Object> root = new java.util.LinkedHashMap<>();
+                String current = conditionArea.getValue() == null ? "" : conditionArea.getValue().trim();
+                if (!current.isEmpty()) {
+                    root = objectMapper.readValue(current,
+                            new com.fasterxml.jackson.core.type.TypeReference<java.util.LinkedHashMap<String, Object>>() {
+                            });
+                }
+                @SuppressWarnings("unchecked")
+                java.util.Map<String, Object> byKey = (java.util.Map<String, Object>) root
+                        .computeIfAbsent(operator.getValue(), k -> new java.util.LinkedHashMap<String, Object>());
+                Object existing = byKey.get(condKey.getValue());
+                if (existing == null) {
+                    byKey.put(condKey.getValue(), value.getValue().trim());
+                } else {
+                    java.util.List<Object> values = new java.util.ArrayList<>();
+                    if (existing instanceof java.util.List<?> list) {
+                        values.addAll(list);
+                    } else {
+                        values.add(existing);
+                    }
+                    values.add(value.getValue().trim());
+                    byKey.put(condKey.getValue(), values);
+                }
+                conditionArea.setValue(objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root));
+                value.clear();
+            } catch (Exception ex) {
+                append(I18n.t("kms.policy.statement.invalid.condition.json", ex.getMessage()));
+            }
+        });
+
+        com.vaadin.flow.component.orderedlayout.HorizontalLayout row =
+                new com.vaadin.flow.component.orderedlayout.HorizontalLayout(operator, condKey, value, add);
+        row.setAlignItems(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.BASELINE);
+        row.setWidthFull();
+        return row;
     }
 }

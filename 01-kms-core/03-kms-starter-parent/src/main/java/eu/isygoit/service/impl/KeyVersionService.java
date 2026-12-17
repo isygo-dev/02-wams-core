@@ -132,6 +132,7 @@ public class KeyVersionService implements IKeyVersionService {
                                 .origin(v.getOrigin())
                                 .deactivationDate(v.getDeactivationDate())
                                 .validTo(v.getValidTo())
+                                .rotationType(v.getRotationType() != null ? v.getRotationType().name() : null)
                                 .build()
                         )
                         .toList();

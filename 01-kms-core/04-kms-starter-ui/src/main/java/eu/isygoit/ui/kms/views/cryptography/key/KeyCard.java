@@ -175,6 +175,14 @@ class KeyCard extends BaseCodeAssignableCard<KeyManagementView, KmsApiService, S
         versionLayout.setSpacing(false);
 
         left.add(titleSpan, versionLayout);
+        if (metadata != null && "SERVICE".equals(metadata.getKeyManager())) {
+            // Platform-managed key (alias/wams/<service>): it cannot be disabled or deleted by tenant users
+            Span managed = new Span(I18n.tWithDefault("kms.key.card.service.managed", "Service-managed"));
+            managed.getElement().getThemeList().add("badge contrast");
+            managed.getElement().setAttribute("title", I18n.tWithDefault("kms.key.card.service.managed.tooltip",
+                    "Managed by a WAMS service: it cannot be disabled or deleted here."));
+            left.add(managed);
+        }
         return left;
     }
 
@@ -406,6 +414,15 @@ class KeyCard extends BaseCodeAssignableCard<KeyManagementView, KmsApiService, S
     private void toggleRotation() {
         boolean currentlyEnabled = metadata != null && Boolean.TRUE.equals(metadata.getRotationEnabled());
         Integer currentPeriod = metadata != null ? metadata.getRotationPeriodInDays() : null;
+        if (!currentlyEnabled && metadata != null && metadata.getKeySpec() != null
+                && metadata.getKeySpec() != eu.isygoit.enums.IEnumKeySpec.Types.SYMMETRIC_DEFAULT) {
+            // AWS KMS rule: only symmetric encryption keys rotate automatically (the server refuses the others)
+            com.vaadin.flow.component.notification.Notification.show(I18n.tWithDefault("kms.key.rotation.symmetric.only",
+                            "Automatic rotation is only available for symmetric encryption keys."), 5000,
+                    com.vaadin.flow.component.notification.Notification.Position.BOTTOM_END)
+                    .addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_WARNING);
+            return;
+        }
         new ToggleRotationDialog(parentView, objectService, keyId, currentlyEnabled, currentPeriod, this::refresh).open();
     }
 

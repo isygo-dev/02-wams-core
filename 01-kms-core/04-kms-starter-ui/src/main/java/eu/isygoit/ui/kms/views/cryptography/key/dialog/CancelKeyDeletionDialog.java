@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.key.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
@@ -58,7 +59,7 @@ public class CancelKeyDeletionDialog extends KmsActionDialog {
 
             return true;
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             this.append(errorMsg);
         } catch (Exception e) {
             String errorMsg = I18n.t("kms.key.dialog.cancel.error", e.getMessage());

@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyPolicy;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -210,7 +211,7 @@ public class PoliciesView extends ManagementVerticalView {
             }
             updateButtonsState();
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.policy.view.load.keys.error", errorMsg));
             log.error("Failed to load keys: {}", errorMsg);
         } catch (Exception e) {
@@ -243,7 +244,7 @@ public class PoliciesView extends ManagementVerticalView {
                 if (!silentFailure) showError(I18n.t("kms.policy.view.load.policy.error", response.getStatusCode()));
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             if (!silentFailure) showError(I18n.t("kms.policy.view.load.policy.error", errorMsg));
             log.error("Failed to load policy for key {}: {}", selectedKeyId, errorMsg);
         } catch (Exception e) {
@@ -303,7 +304,7 @@ public class PoliciesView extends ManagementVerticalView {
                 showError(I18n.t("kms.policy.view.save.policy.error", response.getStatusCode()));
             }
         } catch (FeignException ex) {
-            String errorMsg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String errorMsg = KmsErrorMessages.of(ex);
             showError(I18n.t("kms.policy.view.save.policy.error", errorMsg));
             log.error("Failed to save policy for key {}: {}", selectedKeyId, errorMsg);
         } catch (Exception e) {

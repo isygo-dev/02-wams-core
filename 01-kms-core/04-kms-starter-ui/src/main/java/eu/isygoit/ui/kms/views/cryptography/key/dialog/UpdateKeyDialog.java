@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.key.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.textfield.TextField;
 import eu.isygoit.dto.KmsDtos.CreateKeyRequest;
@@ -109,7 +110,7 @@ public class UpdateKeyDialog extends KeyDialogBase {
             append(I18n.t("kms.key.dialog.update.success"));
             return true;
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.key.dialog.update.error", e.getMessage()));
         } finally {

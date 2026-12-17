@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.key.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -60,7 +61,7 @@ public class ToggleKeyStatusDialog extends KmsActionDialog {
             append(currentlyEnabled ? I18n.t("kms.key.dialog.toggle.success.disabled") : I18n.t("kms.key.dialog.toggle.success.enabled"));
             return true;
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.key.dialog.toggle.error", e.getMessage()));
         } finally {

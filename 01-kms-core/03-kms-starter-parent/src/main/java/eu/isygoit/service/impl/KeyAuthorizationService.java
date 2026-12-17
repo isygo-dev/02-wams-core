@@ -386,6 +386,11 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
         if (op.regionMatches(true, 0, "kms:", 0, 4)) {
             op = op.substring(4);
         }
+        // AWS grant operations ReEncryptFrom / ReEncryptTo both cover the ReEncrypt call
+        if (action == IKmsActionType.Types.RE_ENCRYPT
+                && (op.equalsIgnoreCase("ReEncryptFrom") || op.equalsIgnoreCase("ReEncryptTo"))) {
+            return true;
+        }
         return "*".equals(op) || op.equalsIgnoreCase(action.meaning()) || op.equalsIgnoreCase(action.name());
     }
 

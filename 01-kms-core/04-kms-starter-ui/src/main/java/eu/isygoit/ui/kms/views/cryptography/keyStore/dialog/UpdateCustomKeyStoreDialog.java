@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyStore.dialog;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.Component;
 import eu.isygoit.dto.KmsDtos;
 import eu.isygoit.enums.IEnumCustomKeyStoreType;
@@ -77,7 +78,7 @@ public class UpdateCustomKeyStoreDialog extends AbstractCustomKeyStoreFormDialog
             return true;
 
         } catch (FeignException ex) {
-            append((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
+            append(KmsErrorMessages.of(ex));
         } catch (Exception e) {
             append(I18n.t("kms.keystore.dialog.update.failed", e.getMessage()));
         } finally {

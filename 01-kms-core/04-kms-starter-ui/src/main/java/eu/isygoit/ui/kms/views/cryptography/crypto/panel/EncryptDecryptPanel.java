@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.crypto.panel;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.icon.Icon;
@@ -66,6 +67,8 @@ public class EncryptDecryptPanel extends VerticalLayout {
 
         ciphertextArea = new TextArea();
         ciphertextArea.setHeight("150px");
+        ciphertextArea.setHelperText(I18n.tWithDefault("kms.crypto.encrypt.decrypt.ciphertext.helper",
+                "Decrypt: the key is optional when the ciphertext carries its key id (envelope v2). Encrypt input limit: 4096 bytes."));
 
         algorithmCombo = new ComboBox<>(I18n.t("kms.crypto.encrypt.decrypt.algorithm"));
         algorithmCombo.setWidth("300px");
@@ -157,8 +160,8 @@ public class EncryptDecryptPanel extends VerticalLayout {
                 notifyError(I18n.t("kms.crypto.encrypt.decrypt.encrypt.failed"));
             }
         } catch (FeignException ex) {
-            log.error("Encryption error: {}", (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
-            notifyError(I18n.t("kms.crypto.encrypt.decrypt.encrypt.error", ((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage())));
+            log.error("Encryption error: {}", KmsErrorMessages.of(ex));
+            notifyError(I18n.t("kms.crypto.encrypt.decrypt.encrypt.error", (KmsErrorMessages.of(ex))));
         } catch (Exception ex) {
             log.error("Encryption error: {}", ex.getMessage());
             notifyError(I18n.t("kms.crypto.encrypt.decrypt.encrypt.error", ex.getMessage()));
@@ -166,11 +169,8 @@ public class EncryptDecryptPanel extends VerticalLayout {
     }
 
     private void decrypt() {
+        // The key is optional: a ciphertext produced with the v2 envelope carries its own key id
         String keyId = keyIdSupplier.get();
-        if (keyId == null) {
-            notifyWarning(I18n.t("kms.crypto.encrypt.decrypt.select.key.first"));
-            return;
-        }
         String cipher = ciphertextArea.getValue();
         if (!StringUtils.hasText(cipher)) {
             notifyWarning(I18n.t("kms.crypto.encrypt.decrypt.ciphertext.required"));
@@ -195,8 +195,8 @@ public class EncryptDecryptPanel extends VerticalLayout {
                 notifyError(I18n.t("kms.crypto.encrypt.decrypt.decrypt.failed"));
             }
         } catch (FeignException ex) {
-            log.error("Decryption error: {}", (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage());
-            notifyError(I18n.t("kms.crypto.encrypt.decrypt.decrypt.error", ((ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage())));
+            log.error("Decryption error: {}", KmsErrorMessages.of(ex));
+            notifyError(I18n.t("kms.crypto.encrypt.decrypt.decrypt.error", (KmsErrorMessages.of(ex))));
         } catch (Exception ex) {
             log.error("Decryption error: {}", ex.getMessage());
             notifyError(I18n.t("kms.crypto.encrypt.decrypt.decrypt.error", ex.getMessage()));

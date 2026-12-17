@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.cryptography.keyStore;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -219,7 +220,7 @@ public class StoreCard extends BaseStatusCard<CustomKeyStoresView, KmsApiService
             notify(ok ? I18n.t("kms.keystore.connect.success") : I18n.t("kms.keystore.connect.failed"), ok);
             if (ok) parentView.loadStores();
         } catch (FeignException ex) {
-            String msg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String msg = KmsErrorMessages.of(ex);
             notify(I18n.t("kms.keystore.action.error", msg), false);
             log.error("Failed to connect store {}", storeId, ex);
         } catch (Exception ex) {
@@ -239,7 +240,7 @@ public class StoreCard extends BaseStatusCard<CustomKeyStoresView, KmsApiService
             notify(ok ? I18n.t("kms.keystore.disconnect.success") : I18n.t("kms.keystore.disconnect.failed"), ok);
             if (ok) parentView.loadStores();
         } catch (FeignException ex) {
-            String msg = (ex.status() == 500 || ex.status() == 400) ? ex.contentUTF8() : ex.getMessage();
+            String msg = KmsErrorMessages.of(ex);
             notify(I18n.t("kms.keystore.action.error", msg), false);
             log.error("Failed to disconnect store {}", storeId, ex);
         } catch (Exception ex) {

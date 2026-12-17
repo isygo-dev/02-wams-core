@@ -1,5 +1,6 @@
 package eu.isygoit.ui.kms.views.secrets.digest;
 
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.grid.Grid;
@@ -126,7 +127,7 @@ public class DigestConfigView extends AbstractPaginatedView<DigestConfigDto> {
         if (exception instanceof FeignException feignException
                 && (feignException.status() == 400 || feignException.status() == 500)
                 && feignException.contentUTF8() != null && !feignException.contentUTF8().isBlank()) {
-            return feignException.contentUTF8();
+            return KmsErrorMessages.of(feignException);
         }
         return exception.getMessage();
     }
