@@ -40,4 +40,16 @@ public interface KmsKeyRepository extends JpaRepository<KmsKey, Long> {
 
     @Override
     Optional<KmsKey> findById(Long id);
+
+    /**
+     * Rewrites the secret columns of one key (the converter protects them with the active master key). Used by
+     * the one-shot master key migration.
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update KmsKey k set k.keyMaterial = :material, k.importToken = :token, "
+            + "k.privateWrappingKey = :wrappingKey where k.id = :id")
+    int rewriteSecrets(@org.springframework.data.repository.query.Param("id") Long id,
+                       @org.springframework.data.repository.query.Param("material") byte[] material,
+                       @org.springframework.data.repository.query.Param("token") byte[] token,
+                       @org.springframework.data.repository.query.Param("wrappingKey") byte[] wrappingKey);
 }

@@ -298,6 +298,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Lob
     @Column(name = SchemaColumnConstantName.C_KEY_MATERIAL, nullable = true)
+    @jakarta.persistence.Convert(converter = eu.isygoit.model.converter.KeyMaterialConverter.class)
     @lombok.ToString.Exclude
     private byte[] keyMaterial;
 
@@ -462,6 +463,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Lob
     @Column(name = SchemaColumnConstantName.C_IMPORT_TOKEN)
+    @jakarta.persistence.Convert(converter = eu.isygoit.model.converter.KeyMaterialConverter.class)
     @lombok.ToString.Exclude
     private byte[] importToken;
 
@@ -485,6 +487,7 @@ public class KmsKey extends AuditableEntity<Long> implements ITenantAssignable {
      */
     @Lob
     @Column(name = SchemaColumnConstantName.C_PRIVATE_WRAPPING_KEY)
+    @jakarta.persistence.Convert(converter = eu.isygoit.model.converter.KeyMaterialConverter.class)
     @lombok.ToString.Exclude
     private byte[] privateWrappingKey;
 

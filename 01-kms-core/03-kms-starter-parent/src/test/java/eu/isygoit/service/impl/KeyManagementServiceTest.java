@@ -237,7 +237,7 @@ class KeyManagementServiceTest {
     class KeyDeletionStory {
 
         @Test
-        @DisplayName("Schedule key deletion with default window (7 days)")
+        @DisplayName("Schedule key deletion with default window (30 days)")
         void scheduleDeletion() {
             KmsKey key = createMockKey(IEnumKeyStatus.Types.ENABLED, IEnumKeyOrigin.Types.WAMS_KMS);
             when(kmsKeyRepository.findByTenantAndKeyId(tenant, keyId)).thenReturn(Optional.of(key));
@@ -246,7 +246,7 @@ class KeyManagementServiceTest {
             ScheduleKeyDeletionResponse response = keyManagementService.scheduleKeyDeletion(tenant, keyId, null);
 
             assertThat(response.getKeyStatus()).isEqualTo(IEnumKeyStatus.Types.PENDING_DELETION);
-            assertThat(response.getPendingWindowInDays()).isEqualTo(7);
+            assertThat(response.getPendingWindowInDays()).isEqualTo(30);
             assertThat(response.getDeletionDate()).isAfter(LocalDateTime.now());
         }
 

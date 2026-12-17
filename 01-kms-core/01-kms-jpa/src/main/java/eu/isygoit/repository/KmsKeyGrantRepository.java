@@ -27,6 +27,11 @@ public interface KmsKeyGrantRepository extends JpaRepository<KmsKeyGrant, Long> 
     Optional<KmsKeyGrant> findByTenantAndGrantId(String tenant, String grantId);
 
     /**
+     * Grants of a key that are neither revoked nor retired (expiry is checked by the caller)
+     */
+    java.util.List<KmsKeyGrant> findByTenantAndKeyIdAndRevocationDateIsNullAndRetirementDateIsNull(String tenant, String keyId);
+
+    /**
      * List grants for a key
      */
     Page<KmsKeyGrant> findByTenantAndKeyId(String tenant, String keyId, Pageable pageable);

@@ -49,4 +49,13 @@ public interface KmsKeyVersionRepository extends JpaRepository<KmsKeyVersion, Lo
 
     @Override
     Optional<KmsKeyVersion> findById(Long id);
+
+    /**
+     * Rewrites the key material of one row (the converter protects it with the active master key). Used by the
+     * one-shot master key migration.
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update KmsKeyVersion v set v.keyMaterial = :material where v.id = :id")
+    int rewriteKeyMaterial(@org.springframework.data.repository.query.Param("id") Long id,
+                           @org.springframework.data.repository.query.Param("material") byte[] material);
 }

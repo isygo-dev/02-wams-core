@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Aspect
 @Component
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.LOWEST_PRECEDENCE - 100)
 @RequiredArgsConstructor
 public class KmsAuditAspect {
 
@@ -89,7 +90,7 @@ public class KmsAuditAspect {
                     extractKeyId(joinPoint),
                     context.getSenderUser(),
                     context.getIpOrigin(),
-                    STATUS_FAILURE,
+                    KmsAuthorizationAspect.ACCESS_DENIED_CODE.equals(errorCode) ? "DENIED" : STATUS_FAILURE,
                     errorCode,
                     System.currentTimeMillis() - start
             );

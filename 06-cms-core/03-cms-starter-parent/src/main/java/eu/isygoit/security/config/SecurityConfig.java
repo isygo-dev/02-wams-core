@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -73,6 +74,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         warnOnWeakSettings();
 
+        // CORS is handled before authentication (preflight requests carry no credentials)
+        http.cors(Customizer.withDefaults());
         http.csrf(csrf -> csrf.disable());
 
         if (appProperties.isSecurityStrictPerimeter()) {
@@ -80,8 +83,10 @@ public class SecurityConfig {
             // (same criteria as the JWT filter's own skip rules) are open; everything else needs authentication.
             RequestMatcher publicMatcher = SecurityConfig::hasPublicSegment;
             RequestMatcher internalSignedMatcher = this::hasValidInternalSignature;
-            String[] openUris = appProperties.isSecurityExposeApiDocs()
+            String[] defaultOpenUris = appProperties.isSecurityExposeApiDocs()
                     ? concat(AUTH_URIS, API_DOCS_URIS) : AUTH_URIS;
+            // Extra public routes of this service (probes...), app.security.public-paths
+            final String[] openUris = concat(defaultOpenUris, split(appProperties.getSecurityPublicPaths()));
             http.authorizeHttpRequests(auth -> auth
                     .requestMatchers(publicMatcher).permitAll()
                     .requestMatchers(toMatchers(openUris)).permitAll()

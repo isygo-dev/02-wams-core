@@ -138,6 +138,11 @@ public class KeyPolicyService implements IKeyPolicyService {
         KmsKeyGrant grant = kmsKeyGrantRepository.findByTenantAndGrantId(tenant, grantId)
                 .orElseThrow(() -> new GrantNotFoundException("Grant not found with id: " + grantId));
 
+        // A grant can only be revoked through the key it belongs to
+        if (grant.getKeyId() != null && !grant.getKeyId().equals(keyId)) {
+            throw new GrantNotFoundException("Grant not found with id: " + grantId);
+        }
+
         grant.setRevocationDate(LocalDateTime.now());
         kmsKeyGrantRepository.save(grant);
 

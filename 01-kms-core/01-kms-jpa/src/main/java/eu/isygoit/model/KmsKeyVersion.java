@@ -63,6 +63,7 @@ public class KmsKeyVersion extends AuditableEntity<Long> implements ITenantAssig
 
     @Lob
     @Column(name = SchemaColumnConstantName.C_KEY_MATERIAL, nullable = false)
+    @jakarta.persistence.Convert(converter = eu.isygoit.model.converter.KeyMaterialConverter.class)
     @lombok.ToString.Exclude
     private byte[] keyMaterial;
 

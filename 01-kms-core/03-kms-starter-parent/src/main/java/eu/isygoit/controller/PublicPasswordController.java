@@ -51,6 +51,43 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
     @Autowired
     private ITenantService tenantService;
 
+    /**
+     * Whether the admin flag and the authorities sent by the caller in the request body are put into the issued
+     * tokens. Default true keeps the historical behavior (identity-service sends them after authenticating the
+     * user). Set app.kms.access.trust-client-claims=false to ignore them: tokens are then issued without the admin
+     * flag and without authorities until the claims are resolved server-side from the identity store.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.access.trust-client-claims:true}")
+    private boolean trustClientClaims = true;
+
+    private Boolean effectiveAdminFlag(AccessRequestDto request) {
+        if (trustClientClaims) {
+            if (Boolean.TRUE.equals(request.getIsAdmin())) {
+                log.warn("Access token for {}@{}: admin flag taken from the request body (app.kms.access.trust-client-claims=true)",
+                        request.getUserName(), request.getTenant());
+            }
+            return request.getIsAdmin();
+        }
+        if (Boolean.TRUE.equals(request.getIsAdmin())) {
+            log.warn("Access token for {}@{}: admin flag in the request body ignored", request.getUserName(), request.getTenant());
+        }
+        return Boolean.FALSE;
+    }
+
+    private java.util.List<String> effectiveAuthorities(AccessRequestDto request) {
+        if (trustClientClaims) {
+            if (request.getAuthorities() != null && !request.getAuthorities().isEmpty()) {
+                log.warn("Authority token for {}@{}: authorities taken from the request body (app.kms.access.trust-client-claims=true)",
+                        request.getUserName(), request.getTenant());
+            }
+            return request.getAuthorities();
+        }
+        if (request.getAuthorities() != null && !request.getAuthorities().isEmpty()) {
+            log.warn("Authority token for {}@{}: authorities in the request body ignored", request.getUserName(), request.getTenant());
+        }
+        return java.util.Collections.emptyList();
+    }
+
 
     @Override
     public ResponseEntity<AccessTokenResponseDto> getAccess(
@@ -83,7 +120,7 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                         .accessToken(tokenService.buildAccessToken(accessRequest.getTenant().trim().toLowerCase(),
                                         Set.of(accessRequest.getApplication()),
                                         accessRequest.getUserName().trim().toLowerCase(),
-                                        accessRequest.getIsAdmin())
+                                        effectiveAdminFlag(accessRequest))
                                 .getToken())
                         .refreshToken(tokenService.buildRefreshToken(accessRequest.getTenant().trim().toLowerCase(),
                                         Set.of(accessRequest.getApplication()),
@@ -92,7 +129,7 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                         .authorityToken(tokenService.buildAuthorityToken(accessRequest.getTenant().trim().toLowerCase(),
                                         Set.of(accessRequest.getApplication()),
                                         accessRequest.getUserName().trim().toLowerCase(),
-                                        accessRequest.getAuthorities())
+                                        effectiveAuthorities(accessRequest))
                                 .getToken())
                         .build());
             } else {
@@ -120,14 +157,14 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                         .accessToken(tokenService.buildAccessToken(accessRequest.getTenant().trim().toLowerCase(),
                                 Set.of(accessRequest.getApplication()),
                                 accessRequest.getUserName().trim().toLowerCase(),
-                                accessRequest.getIsAdmin()).getToken())
+                                effectiveAdminFlag(accessRequest)).getToken())
                         .refreshToken(tokenService.buildRefreshToken(accessRequest.getTenant().trim().toLowerCase(),
                                 Set.of(accessRequest.getApplication()),
                                 accessRequest.getUserName().trim().toLowerCase()).getToken())
                         .authorityToken(tokenService.buildAuthorityToken(accessRequest.getTenant().trim().toLowerCase(),
                                 Set.of(accessRequest.getApplication()),
                                 accessRequest.getUserName().trim().toLowerCase(),
-                                accessRequest.getAuthorities()).getToken())
+                                effectiveAuthorities(accessRequest)).getToken())
                         .build());
             }
         } catch (Throwable e) {

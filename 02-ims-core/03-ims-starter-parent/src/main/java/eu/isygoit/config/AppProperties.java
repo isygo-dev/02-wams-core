@@ -38,4 +38,10 @@ public class AppProperties extends ComAppProperties {
 
     @Value("${app.cors.allowed-headers:*}")
     private String corsAllowedHeaders = "*";
+
+    /**
+     * Comma separated list of extra routes open to everyone in strict perimeter mode (health probes...).
+     */
+    @Value("${app.security.public-paths:}")
+    private String securityPublicPaths = "";
 }

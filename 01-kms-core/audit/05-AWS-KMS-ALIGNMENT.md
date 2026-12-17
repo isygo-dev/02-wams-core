@@ -11,7 +11,7 @@ Alignment principle (from the audit brief): align where it gives WAMS **client p
 | Story | Status |
 |---|---|
 | US-KMS-040 | NOT STARTED |
-| US-KMS-041 | IMPLEMENTED (not compiled; partial) — default window configurable (default stays 7 days, see note); no pending-deletion use alert/email. Awaiting confirmation |
+| US-KMS-041 | IMPLEMENTED (not compiled; partial) — default window configurable, default 30 days; no pending-deletion use alert/email. Awaiting confirmation |
 | US-KMS-042 | NOT STARTED |
 | US-KMS-043 | IMPLEMENTED (not compiled; partial) — decrypt without keyId for v2 envelopes; no `encryptionAlgorithm` in responses, no authorization. Awaiting confirmation |
 | US-KMS-044 | NOT STARTED |
@@ -136,7 +136,7 @@ All stories assume the Phase 1-2 stories of file 03 are done unless stated. API 
 - Technical implementation suggestions:
   - `KeyManagementService#scheduleKeyDeletion` (default), `KeyStateMachine` check (US-KMS-015), audit aspect (US-KMS-010) for the flagged outcome, `KeyExpiryNotificationService` pattern for mail.
   - Dependencies: US-KMS-010, US-KMS-015.
-- Status: IMPLEMENTED (not compiled; partial). `KeyManagementService` default window is now `app.kms.deletion.default-window-days` (default **7**, the current value, **not 30 as in D-02**: `KeyManagementServiceTest#scheduleDeletion` asserts 7 for a null window; set the property to 30 once that test is adapted or to align immediately); the 7–30 bounds are unchanged; "already pending → refused" exists since US-KMS-015. **Not done:** dedicated `KeyUnavailable` error and `USE_OF_PENDING_DELETION_KEY` audit flag/metric for crypto calls on a pending key (currently `DisabledKeyException`), e-mail to tenant admins, configurable bounds. The `KmsController#deleteKey` bypass of the waiting period is still open (needs your decision).
+- Status: IMPLEMENTED (not compiled; partial). `KeyManagementService` default window is now `app.kms.deletion.default-window-days`, **default 30** as in D-02 (new schedules only; at the user's request `KeyManagementServiceTest#scheduleDeletion` was updated from 7 to 30); the 7–30 bounds are unchanged; "already pending → refused" exists since US-KMS-015. **Not done:** dedicated `KeyUnavailable` error and `USE_OF_PENDING_DELETION_KEY` audit flag/metric for crypto calls on a pending key (currently `DisabledKeyException`), e-mail to tenant admins, configurable bounds. The `KmsController#deleteKey` bypass of the waiting period is still open (needs your decision).
 - Acceptance criteria:
   - Given no window in the request, when deletion is scheduled, then `deletionDate = now + 30 days`.
   - Given a key pending deletion, when `encrypt` is called, then HTTP 409 `KeyUnavailable` and one audit row with the dedicated flag.

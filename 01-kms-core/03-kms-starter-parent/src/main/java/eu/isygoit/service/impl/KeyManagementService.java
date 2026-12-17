@@ -42,11 +42,12 @@ public class KeyManagementService implements IKeyManagementService {
     private static final int MAX_DELETION_WINDOW_DAYS = 30;
 
     /**
-     * Pending window used when the request gives none. Default 7 (the historical value); AWS uses 30. Set
-     * app.kms.deletion.default-window-days=30 to align; it applies to new schedules only.
+     * Pending window used when the request gives none. Default 30 (as AWS KMS; it was 7 before), configurable with
+     * app.kms.deletion.default-window-days; it applies to new schedules only, keys already pending keep their date.
+     * Must stay within the 7-30 days bounds.
      */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.default-window-days:7}")
-    private int defaultDeletionWindowDays = MIN_DELETION_WINDOW_DAYS;
+    @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.default-window-days:30}")
+    private int defaultDeletionWindowDays = MAX_DELETION_WINDOW_DAYS;
 
     @Autowired
     private CustomKeyStoreRepository customKeyStoreRepository;
