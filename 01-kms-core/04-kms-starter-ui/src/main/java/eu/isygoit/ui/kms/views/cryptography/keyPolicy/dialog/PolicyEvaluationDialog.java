@@ -35,7 +35,7 @@ public final class PolicyEvaluationDialog extends NoActionDialog {
 
         VerticalLayout content = new VerticalLayout();
         content.setSpacing(true);
-        content.setPadding(true);
+        content.setPadding(false);
 
         String decisionText;
         String decisionModifierClass;

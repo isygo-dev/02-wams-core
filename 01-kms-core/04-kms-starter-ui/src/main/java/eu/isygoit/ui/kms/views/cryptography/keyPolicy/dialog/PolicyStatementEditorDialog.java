@@ -186,7 +186,7 @@ public class PolicyStatementEditorDialog extends KmsActionDialog {
         conditionSection.add(buildConditionBuilder(), conditionArea);
 
         layout.add(identitySection, actionsSection, resourcesSection, conditionSection);
-        add(layout);
+        addContent(layout);
     }
 
     private void addToActionsArea(String action) {

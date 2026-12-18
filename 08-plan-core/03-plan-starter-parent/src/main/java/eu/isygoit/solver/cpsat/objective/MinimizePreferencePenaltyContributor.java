@@ -12,9 +12,8 @@ import org.springframework.stereotype.Component;
 /**
  * CP-SAT formulation of {@code minimize_preference_penalty} (design 4.4) over the tasks of the scope:
  * <ul>
- *   <li>RESOURCE preference: {@code weight * penalty * (presence - assigned_r)} (penalty when selected and not on the
- *       resource; an unknown resource is never satisfied), bounds {@code [0, coef]} (a required task contributes a
- *       constant offset {@code coef} and {@code -coef * assigned}, bounds {@code [-coef, 0]});</li>
+ *   <li>RESOURCE preference: {@code weight * penalty * (presence - assigned_r)};</li>
+ *   <li>AVOID_RESOURCE preference: {@code weight * penalty * assigned_r};</li>
  *   <li>START preference: {@code weight * penalty * dev}, {@code dev >= |start - preferredTick|} (enforced by presence),
  *       bounds {@code [0, coef * maxDeviation]}.</li>
  * </ul>
@@ -52,6 +51,9 @@ public final class MinimizePreferencePenaltyContributor implements CpSatObjectiv
                 if (p.kind() == Preference.Kind.RESOURCE) {
                     int resource = p.resourceId() == null ? -1 : index.resourceIdx(p.resourceId());
                     ObjectiveTerms.notOnResource(ctx, index, acc, t, resource, coef);
+                } else if (p.kind() == Preference.Kind.AVOID_RESOURCE) {
+                    int resource = p.resourceId() == null ? -1 : index.resourceIdx(p.resourceId());
+                    ObjectiveTerms.onResource(ctx, index, acc, t, resource, coef);
                 } else {
                     ObjectiveTerms.startDeviation(ctx, index, acc, t, index.horizon().toTick(p.start()), coef);
                 }

@@ -147,4 +147,22 @@ class MaxLoadPerPeriodContributorTest {
         contributor.apply(f.ctx, f.compile(family, c), new ContribFixture.FakeEnforcer(Enforcer.Mode.HARD, f));
         assertTrue(f.solve(null).solved());
     }
+
+    @Test
+    void hardCountBoundCanBeRestrictedToTaggedTasks() {
+        Constraint c = FamilyKit.constraint("night-limit", "max_load_per_period",
+                IEnumEnforcement.Types.STRICTLY_REQUIRED, null, 0,
+                map("period", map("unit", "WEEK"), "metric", "COUNT", "max", 1,
+                        "taskScope", map("kind", "tag", "value", "night")));
+        PlanningProblem p = FamilyKit.problem(FamilyKit.horizon(168, 3600), "UTC",
+                List.of(FamilyKit.resource("ana", 1)),
+                List.of(FamilyKit.task("night", 8, "night"), FamilyKit.task("day", 8, "day")), List.of(c));
+        FamilyKit.View v = FamilyKit.View.of(p).allCandidates();
+        ContribFixture f = ContribFixture.of(v);
+        contributor.apply(f.ctx, f.compile(family, c), new ContribFixture.FakeEnforcer(Enforcer.Mode.HARD, f));
+
+        ContribFixture.Solved solved = f.solve(null);
+        assertTrue(solved.solved());
+        assertEquals(0, FamilyKit.run(family, p, v, solved.toSolution(), c).count());
+    }
 }

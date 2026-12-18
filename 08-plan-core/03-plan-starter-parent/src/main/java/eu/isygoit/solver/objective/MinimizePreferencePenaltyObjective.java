@@ -11,8 +11,9 @@ import java.util.List;
 
 /**
  * {@code minimize_preference_penalty} (design 4.4): {@code sum} of the {@code Task.preferences} penalties violated by the
- * SELECTED tasks of the scope. {@code RESOURCE}: {@code penalty} when the task is NOT assigned to {@code resourceId}
- * (an unknown resource is never satisfied). {@code START}: {@code penalty * |start - preferredStart|} in ticks.
+ * SELECTED tasks of the scope. {@code RESOURCE}: {@code penalty} when the task is NOT assigned to {@code resourceId};
+ * {@code AVOID_RESOURCE}: {@code penalty} when it IS assigned to {@code resourceId}; {@code START}:
+ * {@code penalty * |start - preferredStart|} in ticks.
  * Penalties are integers, never scaled.
  * <p>
  * Stateless, thread-safe. CP-SAT formulation: {@code MinimizePreferencePenaltyContributor}.
@@ -41,7 +42,8 @@ public class MinimizePreferencePenaltyObjective extends AbstractObjectiveFamily 
                 String path = "tasks[" + i + "].preferences[" + j + "]";
                 if (p.kind() == null) {
                     ctx.error(OBJECTIVE_PARAMS_INVALID, path + ".kind", "preference kind is missing");
-                } else if (p.kind() == Preference.Kind.RESOURCE) {
+                } else if (p.kind() == Preference.Kind.RESOURCE
+                        || p.kind() == Preference.Kind.AVOID_RESOURCE) {
                     if (p.resourceId() == null || !ctx.hasResource(p.resourceId())) {
                         ctx.error(UNKNOWN_REFERENCE, path + ".resourceId", "unknown resource '" + p.resourceId() + "'");
                     }
@@ -73,13 +75,15 @@ public class MinimizePreferencePenaltyObjective extends AbstractObjectiveFamily 
                 continue;
             }
             for (Preference p : ctx.problem().tasks().get(t).preferences()) {
-                if (p.kind() == Preference.Kind.RESOURCE) {
+                if (p.kind() == Preference.Kind.RESOURCE
+                        || p.kind() == Preference.Kind.AVOID_RESOURCE) {
                     int wanted = p.resourceId() == null ? -1 : index.resourceIdx(p.resourceId());
                     boolean assigned = false;
                     for (int k = 0; k < solution.resourceCount(t); k++) {
                         assigned |= solution.resourceAt(t, k) == wanted;
                     }
-                    if (!assigned) {
+                    if ((p.kind() == Preference.Kind.RESOURCE && !assigned)
+                            || (p.kind() == Preference.Kind.AVOID_RESOURCE && assigned)) {
                         total = ScaledMath.addExact(total, p.penalty());
                     }
                 } else if (p.kind() == Preference.Kind.START) {

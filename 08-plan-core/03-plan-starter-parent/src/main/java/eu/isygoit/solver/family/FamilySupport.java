@@ -254,7 +254,16 @@ public final class FamilySupport {
      * @return resource index to reachable buckets (resources without any reachable bucket are absent)
      */
     public static Map<Integer, BitSet> reachableBuckets(CandidateIndexView index, int[] resources, int[] lo, int[] hi) {
+        return reachableBuckets(index, resources, lo, hi, null);
+    }
+
+    /**
+     * Reachable buckets for scoped resources, optionally restricted to a task scope.
+     */
+    public static Map<Integer, BitSet> reachableBuckets(CandidateIndexView index, int[] resources, int[] lo, int[] hi,
+                                                        ConstraintScope taskScope) {
         boolean[] inScope = flags(index.resourceCount(), resources);
+        boolean[] inTaskScope = taskScope == null ? null : flags(index.taskCount(), index.resolveTasks(taskScope));
         Map<Integer, BitSet> out = new TreeMap<>();
         int total = index.candidateCount();
         for (int c = 0; c < total; c++) {
@@ -263,6 +272,9 @@ public final class FamilySupport {
                 continue;
             }
             int t = index.candidateTask(c);
+            if (inTaskScope != null && !inTaskScope[t]) {
+                continue;
+            }
             int[] range = PeriodBuckets.bucketRange(lo, hi, index.estStart(t), index.lstStart(t));
             if (range == null) {
                 continue;
@@ -283,7 +295,16 @@ public final class FamilySupport {
      * @return {@code {productLiterals, resourceBucketPairs}}
      */
     public static long[] windowedSize(CandidateIndexView index, int[] resources, int[] lo, int[] hi) {
+        return windowedSize(index, resources, lo, hi, null);
+    }
+
+    /**
+     * Size of a windowed model, optionally restricted to a task scope.
+     */
+    public static long[] windowedSize(CandidateIndexView index, int[] resources, int[] lo, int[] hi,
+                                      ConstraintScope taskScope) {
         boolean[] inScope = flags(index.resourceCount(), resources);
+        boolean[] inTaskScope = taskScope == null ? null : flags(index.taskCount(), index.resolveTasks(taskScope));
         long products = 0;
         int total = index.candidateCount();
         for (int c = 0; c < total; c++) {
@@ -291,13 +312,16 @@ public final class FamilySupport {
                 continue;
             }
             int t = index.candidateTask(c);
+            if (inTaskScope != null && !inTaskScope[t]) {
+                continue;
+            }
             int[] range = PeriodBuckets.bucketRange(lo, hi, index.estStart(t), index.lstStart(t));
             if (range != null) {
                 products += range[1] - range[0] + 1L;
             }
         }
         long pairs = 0;
-        for (BitSet b : reachableBuckets(index, resources, lo, hi).values()) {
+        for (BitSet b : reachableBuckets(index, resources, lo, hi, taskScope).values()) {
             pairs += b.cardinality();
         }
         return new long[]{products, pairs};

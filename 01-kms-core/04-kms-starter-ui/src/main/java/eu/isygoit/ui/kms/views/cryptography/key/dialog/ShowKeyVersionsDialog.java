@@ -52,7 +52,7 @@ public class ShowKeyVersionsDialog extends KmsActionDialog {
 
     private void buildContent() {
         VerticalLayout layout = new VerticalLayout();
-        layout.setPadding(true);
+        layout.setPadding(false);
         layout.setSpacing(true);
         layout.setWidthFull();
 
@@ -66,7 +66,7 @@ public class ShowKeyVersionsDialog extends KmsActionDialog {
         list.cardFactory(this::buildVersionCard);
 
         layout.add(list);
-        add(layout);
+        addContent(layout);
     }
 
     private RowCard buildVersionCard(KmsDtos.ListKeyVersionsResponse.KeyVersion version) {

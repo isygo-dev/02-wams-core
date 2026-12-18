@@ -2,6 +2,7 @@ package eu.isygoit.ui.kms.views.cryptography.key.dialog;
 
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import eu.isygoit.i18n.I18n;
@@ -33,9 +34,10 @@ public class ServiceKeyDialog extends KmsActionDialog {
         serviceField.setHelperText(I18n.tWithDefault("kms.service.key.field.service.helper",
                 "Lower case letters, digits and '-' (e.g. ims). The key alias is alias/wams/<service>. Requires the administrator role."));
         serviceField.setWidthFull();
-        VerticalLayout layout = new VerticalLayout(serviceField);
-        layout.setPadding(true);
-        addContent(layout);
+        VerticalLayout section = DialogLayout.section(
+                I18n.tWithDefault("kms.service.key.title", "Service-managed key"), VaadinIcon.CLOUD);
+        section.add(serviceField);
+        addContent(section);
     }
 
     @Override

@@ -76,7 +76,7 @@ abstract class AbstractDigestConfigFormDialog extends KmsActionDialog {
         VerticalLayout root = DialogLayout.stack();
         root.add(buildIdentitySection(), buildAlgorithmSection(), buildSaltSection(),
                 buildProviderSection(), buildFramingSection());
-        add(root);
+        addContent(root);
     }
 
     private VerticalLayout buildIdentitySection() {

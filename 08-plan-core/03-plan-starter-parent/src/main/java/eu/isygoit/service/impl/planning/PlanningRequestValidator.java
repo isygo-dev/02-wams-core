@@ -793,7 +793,8 @@ public class PlanningRequestValidator {
                 if (preference.penalty() < 0) {
                     error(CODE_INVALID, pa + ".penalty", "penalty must be >= 0");
                 }
-                if (preference.kind() == Preference.Kind.RESOURCE) {
+                if (preference.kind() == Preference.Kind.RESOURCE
+                        || preference.kind() == Preference.Kind.AVOID_RESOURCE) {
                     if (preference.resourceId() == null || !resourceIds.contains(preference.resourceId())) {
                         error("UNKNOWN_REFERENCE", pa + ".resourceId",
                                 "unknown resource '" + preference.resourceId() + "'", "id", preference.resourceId());

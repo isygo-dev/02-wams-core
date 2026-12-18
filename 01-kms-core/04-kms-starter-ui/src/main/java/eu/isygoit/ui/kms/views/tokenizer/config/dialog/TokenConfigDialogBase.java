@@ -118,7 +118,7 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
 
         VerticalLayout root = DialogLayout.stack();
         root.add(buildMetadataSection(), buildCryptoSection());
-        add(root);
+        addContent(root);
 
         setupKeySourceListener();
         setupAlgorithmChangeListener();

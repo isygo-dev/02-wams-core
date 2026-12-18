@@ -91,7 +91,7 @@ public class PolicyBuilderDialog extends KmsActionDialog {
             refreshStatementList();
         }));
 
-        add(mainLayout);
+        addContent(mainLayout);
     }
 
     private RowCard buildStatementCard(KeyPolicy.Statement stmt) {

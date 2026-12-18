@@ -90,7 +90,7 @@ public class ClaimsBuilderDialog extends KmsActionDialog {
         headerBar.setAlignItems(FlexComponent.Alignment.CENTER);
 
         mainLayout.add(titleHint, headerBar, rowsContainer, validationHint);
-        add(mainLayout);
+        addContent(mainLayout);
     }
 
     private void loadExistingClaims() {

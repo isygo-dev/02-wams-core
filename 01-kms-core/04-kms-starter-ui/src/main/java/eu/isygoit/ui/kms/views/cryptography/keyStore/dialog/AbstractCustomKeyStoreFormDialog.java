@@ -87,7 +87,7 @@ abstract class AbstractCustomKeyStoreFormDialog extends KmsActionDialog {
         root.add(buildIdentitySection(identityExtras), buildCloudHsmSection(), buildXksSection(),
                 buildSettingsSection(), buildMetadataSection());
         decorateFields();
-        add(root);
+        addContent(root);
     }
 
     /**

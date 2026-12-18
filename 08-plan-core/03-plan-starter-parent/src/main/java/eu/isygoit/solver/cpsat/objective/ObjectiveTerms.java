@@ -110,6 +110,25 @@ final class ObjectiveTerms {
     }
 
     /**
+     * Adds {@code coef} when a selected task uses the resource. Workforce's avoid preferences target a single
+     * employee-role assignment per task.
+     */
+    static void onResource(CpModelContext ctx, CandidateIndex index, Accumulator acc,
+                           int task, int resource, long coef) {
+        if (coef == 0 || resource < 0) {
+            return;
+        }
+        List<Literal> lits = candidateLiterals(ctx, index, task, resource);
+        if (lits.isEmpty()) {
+            return;
+        }
+        for (Literal literal : lits) {
+            acc.term(literal, coef);
+        }
+        acc.bounds(0, coef);
+    }
+
+    /**
      * Adds {@code coef * |start(task) - preferredTick|} (0 for an unselected task) with one auxiliary deviation variable.
      */
     static void startDeviation(CpModelContext ctx, CandidateIndex index, Accumulator acc, int task, int preferredTick, long coef) {

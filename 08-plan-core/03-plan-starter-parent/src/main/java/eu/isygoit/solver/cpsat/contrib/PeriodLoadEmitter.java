@@ -4,6 +4,7 @@ import com.google.ortools.sat.IntVar;
 import com.google.ortools.sat.LinearExpr;
 import com.google.ortools.sat.LinearExprBuilder;
 import com.google.ortools.sat.Literal;
+import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.dto.request.params.LoadMetric;
 import eu.isygoit.dto.request.params.PeriodSpec;
 import eu.isygoit.solver.CompiledConstraint;
@@ -38,14 +39,21 @@ final class PeriodLoadEmitter {
      */
     static void emit(CpModelContext ctx, CompiledConstraint compiled, Enforcer enforcer, PeriodSpec period,
                      LoadMetric metric, Integer max, Integer min) {
+        emit(ctx, compiled, enforcer, period, metric, max, min, null);
+    }
+
+    static void emit(CpModelContext ctx, CompiledConstraint compiled, Enforcer enforcer, PeriodSpec period,
+                     LoadMetric metric, Integer max, Integer min, ConstraintScope taskScope) {
         CandidateIndex index = ctx.index();
         boolean whole = period == null;
         BucketGrid grid = whole ? null : ctx.buckets(period);
         int[] lo = whole ? new int[]{0} : grid.lo();
         int[] hi = whole ? new int[]{index.horizonTicks()} : grid.hi();
         int[] resources = index.resolveResources(compiled.constraint().scope());
-        Map<Integer, BitSet> reach = FamilySupport.reachableBuckets(index, resources, lo, hi);
+        Map<Integer, BitSet> reach = FamilySupport.reachableBuckets(index, resources, lo, hi, taskScope);
         int[][] byResource = FamilySupport.candidatesByResource(index);
+        boolean[] inTaskScope = taskScope == null ? null
+                : FamilySupport.flags(index.taskCount(), index.resolveTasks(taskScope));
 
         for (Map.Entry<Integer, BitSet> entry : reach.entrySet()) {
             ctx.checkpoint();
@@ -53,6 +61,9 @@ final class PeriodLoadEmitter {
             Map<Integer, List<Term>> perBucket = new TreeMap<>();
             for (int c : byResource[r]) {
                 int t = index.candidateTask(c);
+                if (inTaskScope != null && !inTaskScope[t]) {
+                    continue;
+                }
                 int[] range = PeriodBuckets.bucketRange(lo, hi, index.estStart(t), index.lstStart(t));
                 if (range == null) {
                     continue;

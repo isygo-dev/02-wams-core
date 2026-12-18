@@ -2,6 +2,7 @@ package eu.isygoit.solver.family;
 
 import eu.isygoit.dto.request.params.LoadMetric;
 import eu.isygoit.dto.request.params.PeriodSpec;
+import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.solver.spi.*;
 
 import java.util.BitSet;
@@ -39,6 +40,12 @@ public final class PeriodLoadChecks {
      */
     public static void check(CheckContext ctx, int[] resources, PeriodSpec period, boolean wholeHorizon, LoadMetric metric,
                              Integer max, Integer min, ViolationSink sink, String maxCode, String minCode) {
+        check(ctx, resources, period, wholeHorizon, metric, max, min, null, sink, maxCode, minCode);
+    }
+
+    public static void check(CheckContext ctx, int[] resources, PeriodSpec period, boolean wholeHorizon, LoadMetric metric,
+                             Integer max, Integer min, ConstraintScope taskScope, ViolationSink sink,
+                             String maxCode, String minCode) {
         CandidateIndexView index = ctx.index();
         SolutionView solution = ctx.solution();
         int[] lo;
@@ -51,12 +58,17 @@ public final class PeriodLoadChecks {
             lo = tiles[0];
             hi = tiles[1];
         }
-        Map<Integer, BitSet> reach = FamilySupport.reachableBuckets(index, resources, lo, hi);
+        Map<Integer, BitSet> reach = FamilySupport.reachableBuckets(index, resources, lo, hi, taskScope);
+        boolean[] inTaskScope = taskScope == null ? null : FamilySupport.flags(index.taskCount(),
+                index.resolveTasks(taskScope));
         for (Map.Entry<Integer, BitSet> entry : reach.entrySet()) {
             int r = entry.getKey();
             BitSet buckets = entry.getValue();
             Map<Integer, Long> loads = new TreeMap<>();
             for (int t : solution.tasksOfResource(r)) {
+                if (inTaskScope != null && !inTaskScope[t]) {
+                    continue;
+                }
                 int k = wholeHorizon ? 0 : PeriodBuckets.bucketOf(lo, hi, solution.start(t));
                 long value = metric == LoadMetric.COUNT ? 1L : (long) solution.end(t) - solution.start(t);
                 loads.merge(k, value, Long::sum);

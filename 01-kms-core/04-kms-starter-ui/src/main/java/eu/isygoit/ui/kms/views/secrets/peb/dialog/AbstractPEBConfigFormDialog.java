@@ -69,7 +69,7 @@ abstract class AbstractPEBConfigFormDialog extends KmsActionDialog {
 
         VerticalLayout root = DialogLayout.stack();
         root.add(buildIdentitySection(), buildCryptoSection(), buildProviderSection());
-        add(root);
+        addContent(root);
     }
 
     private VerticalLayout buildIdentitySection() {

@@ -74,8 +74,8 @@ public class CancelKeyDeletionDialog extends KmsActionDialog {
     private void buildContent() {
         VerticalLayout layout = new VerticalLayout();
         layout.setSpacing(true);
-        layout.setPadding(true);
+        layout.setPadding(false);
         layout.add(new Span(I18n.t("kms.key.dialog.cancel.confirmation", keyAliasOrId)));
-        add(layout);
+        addContent(layout);
     }
 }

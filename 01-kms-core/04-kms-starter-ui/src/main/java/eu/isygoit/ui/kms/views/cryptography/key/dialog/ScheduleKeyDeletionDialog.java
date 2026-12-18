@@ -78,7 +78,7 @@ public class ScheduleKeyDeletionDialog extends KmsActionDialog {
     private void buildContent() {
         VerticalLayout layout = new VerticalLayout();
         layout.setSpacing(true);
-        layout.setPadding(true);
+        layout.setPadding(false);
 
         daysField = new IntegerField(I18n.t("kms.key.dialog.schedule.field.pending.window"));
         daysField.setMin(7);
@@ -88,6 +88,6 @@ public class ScheduleKeyDeletionDialog extends KmsActionDialog {
         daysField.setWidthFull();
 
         layout.add(daysField);
-        add(layout);
+        addContent(layout);
     }
 }

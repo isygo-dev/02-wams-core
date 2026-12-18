@@ -2,6 +2,7 @@ package eu.isygoit.solver.objective;
 
 import eu.isygoit.dto.request.Objective;
 import eu.isygoit.dto.request.PlanningProblem;
+import eu.isygoit.dto.request.Resource;
 import eu.isygoit.dto.request.SetupEntry;
 import eu.isygoit.dto.request.SetupMatrix;
 import eu.isygoit.dto.request.params.LoadMetric;
@@ -156,6 +157,25 @@ public final class ObjectiveMath {
             load += metric == LoadMetric.TICKS ? (long) solution.end(t) - solution.start(t) : 1L;
         }
         return load;
+    }
+
+    /**
+     * @return the resource's integer FTE normalizer, defaulting to full time when the attribute is absent
+     */
+    public static int fteMilli(Resource resource) {
+        Object value = resource.attributes().get(MinimizeNormalizedMaxLoadObjective.FTE_ATTRIBUTE);
+        if (value == null) {
+            return MinimizeNormalizedMaxLoadObjective.DEFAULT_FTE_MILLI;
+        }
+        try {
+            int fteMilli = new java.math.BigDecimal(value.toString()).intValueExact();
+            if (fteMilli < 1) {
+                throw new IllegalArgumentException("FTE normalizer must be positive.");
+            }
+            return fteMilli;
+        } catch (NumberFormatException | ArithmeticException exception) {
+            throw new IllegalArgumentException("FTE normalizer must be a positive integer.", exception);
+        }
     }
 
     /**

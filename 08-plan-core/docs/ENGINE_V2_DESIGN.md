@@ -735,19 +735,23 @@ one working window of every used resource); unary resources are `NoOverlap`, cap
 | `resource_availability`      | extra unavailable intervals (or "available only" windows) for scoped resources, soft = overtime                                           | `ResourceAvailabilityParams`     | task candidate overlapping a blocked window      | H S R              | H - - (prune)                       | 6.5.6                                                    |
 | `max_consecutive`            | a resource works at most `max` consecutive periods (DAY/WEEK/TICKS buckets, task belongs to the bucket of its start)                      | `MaxConsecutiveParams`           | windows of max+1 periods all worked              | H S R              | - - -                               | 6.5.7                                                    |
 | `min_rest`                   | minimum gap between two tasks on the same unary resource                                                                                  | `MinRestParams`                  | pair closer than the gap                         | H S R              | - - -                               | 6.5.8                                                    |
-| `max_load_per_period`        | per resource and period: load (ticks or task count) `<= max` and/or `>= min`                                                              | `MaxLoadPerPeriodParams`         | units above max / below min                      | H S R              | - - -                               | 6.5.9                                                    |
+| `max_load_per_period`        | per resource and period: load (ticks or task count) `<= max` and/or `>= min`, optionally restricted to a task scope                      | `MaxLoadPerPeriodParams`         | units above max / below min                      | H S R              | - - -                               | 6.5.9                                                    |
 | `multi_resource_requirement` | adds/replaces requirement `role` (selector, count, amount) on every scoped task (bulk definition)                                         | `MultiResourceRequirementParams` | -                                                | H - - (preprocess) | - - -                               | 6.5.10 (task rewrite)                                    |
 | `same_resource`              | tasks of a group (tag prefix or scope tag) use the same resource for `role` (all roles when null)                                         | `GroupingParams`                 | -                                                | H - R              | - - -                               | 6.5.11                                                   |
 | `different_resource`         | tasks of a group use pairwise different resources                                                                                         | `GroupingParams`                 | extra tasks sharing a resource                   | H S R              | - - -                               | 6.5.12                                                   |
 | `fixed_assignment`           | scoped tasks take given start and/or resources (bulk/soft/relaxable form of `Task.pin`)                                                   | `FixedAssignmentParams`          | not at the pinned value                          | H S R              | H - - (prune)                       | 6.5.13                                                   |
 | `forbidden_pair`             | TASK_TASK: two tasks never on the same resource / never overlapping; RESOURCE_RESOURCE: two resources never together on one task          | `ForbiddenPairParams`            | pair violated                                    | H S R              | - - -                               | 6.5.14                                                   |
 | `max_tasks_per_resource`     | number of tasks a resource takes (whole horizon or per period) `<= max` / `>= min`                                                        | `MaxTasksPerResourceParams`      | tasks above max / below min                      | H S R              | - - -                               | 6.5.15                                                   |
+| `min_weekly_rest`            | requires one continuous rest window of `minRestTicks` within each complete Monday-to-Monday week                                           | `MinWeeklyRestParams`            | rest deficit in a week                           | H - -              | - - -                               | 6.5.16                                                   |
 
 Scope semantics per family: `task_eligibility`, `time_window`, `fixed_assignment`, `multi_resource_requirement`,
 `precedence` scopes select TASKS (`kind` = all|task|taskType|tag); `resource_capacity`, `resource_availability`,
 `max_consecutive`, `min_rest`, `max_load_per_period`, `max_tasks_per_resource` scopes select RESOURCES
 (`kind` = all|resource|resourceType|tag-of-resource); `no_overlap`, `same_resource`, `different_resource`: `kind=tag`
 (one group) or `kind=all` + `groupByTagPrefix` (one group per matching task tag); `forbidden_pair` ignores the scope.
+`max_load_per_period.params.taskScope` optionally narrows the counted tasks using `all|task|taskType|tag`, independently
+of its resource scope. `min_weekly_rest` is HARD-only and requires fixed task starts; partial calendar weeks at the horizon
+edges are not checked.
 
 ### 4.4 Objective families
 
@@ -765,6 +769,7 @@ to decimal inputs (`costPerTick`, `costPerUse`, `slot.cost`, `penalty` doubles);
 | `maximize_task_priority`      | `+ sum priority_t * selected_t` over OPTIONAL tasks (v1 semantic)                                      | -                             |                                                                                     | yes    | yes                                                        |
 | `maximize_selected_value`     | `+ sum effectivePrize_t * selected_t` over OPTIONAL tasks (`prize ?? 1`)                               | -                             | injected by default at tier -1                                                      | yes    | yes                                                        |
 | `minimize_max_load`           | `L >= load_r` for resources in scope                                                                   | `LoadObjectiveParams(metric)` | fairness (min-max)                                                                  | yes    | no                                                         |
+| `minimize_max_normalized_load`| `L >= load_r * 1000 / workforceFteMilli_r` for resources in scope                                     | `LoadObjectiveParams(metric)` | FTE-normalized min-max fairness                                                      | yes    | no                                                         |
 | `balance_load`                | `Lmax - Lmin` over resources in scope that have candidates                                             | `LoadObjectiveParams`         | fairness (spread)                                                                   | yes    | no                                                         |
 | `minimize_idle`               | `sum_r (span_r - load_r)`, `span_r = lastEnd_r - firstStart_r` over tasks assigned to r                | -                             | idle/gaps inside the working span                                                   | yes    | no                                                         |
 | `minimize_setup`              | `sum` of setup ticks of adjacent task pairs (circuit arcs)                                             | -                             | needs resources with a `setupMatrixId`                                              | yes    | no                                                         |
@@ -1442,12 +1447,25 @@ for r in resolveResources(scope):
 
 ```
 grid = buckets(period); for r in scope, for bucket k reachable:
-   terms = [ value_c * ctx.and(cand(c), startBucket(t(c), grid)[k])  for c in resCand(r) reaching k ]       // value_c = d_c (TICKS) or 1 (COUNT)
+   terms = [ value_c * ctx.and(cand(c), startBucket(t(c), grid)[k])  for c in resCand(r) reaching k and t(c) in taskScope ] // taskScope omitted = all tasks; value_c = d_c (TICKS) or 1 (COUNT)
    load = sum(terms)
    if params.max != null:  if E.mode()==SOFT and E.penalizeMeasure(excess, max, -1):  excess >= load - max, excess >= 0
                            else addLessOrEqual(load, max).onlyEnforceIf(inst(-1, r))
    if params.min != null:  symmetric with deficit >= min - load  (deficit unit = ticks/count below min; only for resources having candidates)
 ```
+
+**6.5.16 `min_weekly_rest`** (HARD-only; fixed-start tasks):
+
+```
+for r in resolveResources(scope), for each complete Monday-to-Monday week:
+   possibleRestStarts = {weekStart} union {end(t) for candidate tasks of r}
+   for each start with [start, start + minRestTicks) inside the week:
+       available(start) <=> no selected candidate task overlaps the rest window
+   addBoolOr(available(start) for every possibleRestStart)
+```
+
+Candidate starts at week boundaries and task ends are sufficient: any longest free interval starts at one of these points.
+The independent checker measures the longest clipped gap between selected assignments; partial weeks are excluded consistently.
 
 **6.5.10 `multi_resource_requirement`**: not a model constraint: `DomainNormalizer` rewrites `Task.requirements` (
 replace the requirement of the same role or append) through

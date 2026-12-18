@@ -100,7 +100,7 @@ public class CreateGrantDialog extends KmsActionDialog {
         form.setColspan(keyIdField, 2);
         form.setColspan(operationsGroup, 2);
         form.setColspan(constraintsArea, 2);
-        add(form);
+        addContent(form);
     }
 
     @Override

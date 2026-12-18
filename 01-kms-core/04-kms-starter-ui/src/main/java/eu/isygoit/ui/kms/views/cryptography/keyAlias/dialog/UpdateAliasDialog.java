@@ -42,7 +42,7 @@ public class UpdateAliasDialog extends KmsActionDialog {
         DialogLayout.size(this, DialogLayout.WIDTH_S);
 
         buildForm();
-        add(createFormLayout());
+        addContent(createFormLayout());
     }
 
     @Override

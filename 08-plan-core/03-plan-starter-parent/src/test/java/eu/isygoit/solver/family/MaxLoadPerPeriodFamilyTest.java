@@ -1,6 +1,7 @@
 package eu.isygoit.solver.family;
 
 import eu.isygoit.dto.request.Constraint;
+import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.solver.family.FamilyKit.Sink;
 import eu.isygoit.solver.family.FamilyKit.Solution;
@@ -57,7 +58,7 @@ class MaxLoadPerPeriodFamilyTest {
         assertEquals("max_load_per_period", family.type());
         assertEquals(ScopeKind.RESOURCES, family.scopeKind());
         assertEquals("plan.constraint.max_load_per_period.description", family.descriptionKey());
-        assertEquals(List.of("period", "metric", "max", "min"), family.paramsHint());
+        assertEquals(List.of("period", "metric", "max", "min", "taskScope"), family.paramsHint());
     }
 
     @Test
@@ -128,6 +129,21 @@ class MaxLoadPerPeriodFamilyTest {
                 List.of(FamilyKit.task("s1", 8), FamilyKit.task("s2", 8)), List.of(c));
         View v = View.of(p).allCandidates();
         Solution s = new Solution(v).assign("s1", 8, 16, "ana").assign("s2", 16, 24, "ben");
+        assertEquals(0, FamilyKit.run(family, p, v, s, c).count());
+    }
+
+    @Test
+    void taskScopeRestrictsTheLoadMeasuredForEachResource() {
+        Constraint c = FamilyKit.hard("night-limit", "max_load_per_period",
+                map("period", map("unit", "WEEK"), "metric", "COUNT", "max", 1,
+                        "taskScope", map("kind", "tag", "value", "night")));
+        List<eu.isygoit.dto.request.Task> tasks = List.of(
+                FamilyKit.task("night", 8, "night"), FamilyKit.task("day", 8, "day"));
+        PlanningProblem p = FamilyKit.problem(FamilyKit.horizon(168, 3600), "UTC",
+                List.of(FamilyKit.resource("ana", 1)), tasks, List.of(c));
+        View v = View.of(p).allCandidates();
+        Solution s = new Solution(v).assign("night", 8, 16, "ana").assign("day", 24, 32, "ana");
+
         assertEquals(0, FamilyKit.run(family, p, v, s, c).count());
     }
 }

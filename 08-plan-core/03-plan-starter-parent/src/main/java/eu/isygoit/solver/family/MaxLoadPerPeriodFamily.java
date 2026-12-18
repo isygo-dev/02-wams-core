@@ -1,6 +1,7 @@
 package eu.isygoit.solver.family;
 
 import eu.isygoit.dto.request.Constraint;
+import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.dto.request.params.MaxLoadPerPeriodParams;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.solver.spi.*;
@@ -57,7 +58,13 @@ public class MaxLoadPerPeriodFamily implements ConstraintFamily {
      * Size model shared by the period-load families.
      */
     static ModelCost windowedCost(CandidateIndexView index, Constraint constraint, int[][] tiles) {
-        long[] size = FamilySupport.windowedSize(index, index.resolveResources(constraint.scope()), tiles[0], tiles[1]);
+        return windowedCost(index, constraint, tiles, null);
+    }
+
+    static ModelCost windowedCost(CandidateIndexView index, Constraint constraint, int[][] tiles,
+                                  ConstraintScope taskScope) {
+        long[] size = FamilySupport.windowedSize(index, index.resolveResources(constraint.scope()), tiles[0], tiles[1],
+                taskScope);
         return new ModelCost(size[0], size[1], 3 * size[0] + 2 * size[1], 0, 0, 0);
     }
 
@@ -83,7 +90,7 @@ public class MaxLoadPerPeriodFamily implements ConstraintFamily {
 
     @Override
     public List<String> paramsHint() {
-        return List.of("period", "metric", "max", "min");
+        return List.of("period", "metric", "max", "min", "taskScope");
     }
 
     @Override
@@ -99,6 +106,7 @@ public class MaxLoadPerPeriodFamily implements ConstraintFamily {
         }
         FamilySupport.validatePeriod(ctx, constraint, p.period(), true);
         validateBounds(ctx, constraint, p.max(), p.min());
+        validateTaskScope(ctx, constraint, p.taskScope());
     }
 
     @Override
@@ -113,7 +121,7 @@ public class MaxLoadPerPeriodFamily implements ConstraintFamily {
         } catch (IllegalArgumentException e) {
             return ModelCost.ZERO;
         }
-        return windowedCost(index, constraint, tiles);
+        return windowedCost(index, constraint, tiles, p.taskScope());
     }
 
     @Override
@@ -121,7 +129,25 @@ public class MaxLoadPerPeriodFamily implements ConstraintFamily {
         return (CheckContext ctx, Constraint constraint, Object params, ViolationSink sink) -> {
             MaxLoadPerPeriodParams p = (MaxLoadPerPeriodParams) params;
             PeriodLoadChecks.check(ctx, ctx.index().resolveResources(constraint.scope()), p.period(), false, p.metric(),
-                    p.max(), p.min(), sink, CODE_MAX, CODE_MIN);
+                    p.max(), p.min(), p.taskScope(), sink, CODE_MAX, CODE_MIN);
         };
+    }
+
+    private void validateTaskScope(ValidationContext ctx, Constraint constraint, ConstraintScope scope) {
+        if (scope == null || ConstraintScope.ALL.equals(scope.kind())) {
+            return;
+        }
+        if (!Set.of("task", "taskType", "tag").contains(scope.kind())) {
+            ctx.error("INVALID_SCOPE", FamilySupport.path(ctx, constraint, "params.taskScope.kind"),
+                    "params.taskScope.kind must be all, task, taskType or tag");
+            return;
+        }
+        if (scope.value() == null || scope.value().isBlank()) {
+            ctx.error("INVALID_SCOPE", FamilySupport.path(ctx, constraint, "params.taskScope.value"),
+                    "params.taskScope.value is required for a restricted task scope");
+        } else if ("task".equals(scope.kind()) && !ctx.hasTask(scope.value())) {
+            ctx.error("UNKNOWN_REFERENCE", FamilySupport.path(ctx, constraint, "params.taskScope.value"),
+                    "unknown task '" + scope.value() + "' in params.taskScope");
+        }
     }
 }

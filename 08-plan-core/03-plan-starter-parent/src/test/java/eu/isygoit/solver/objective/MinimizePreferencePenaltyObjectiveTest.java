@@ -50,6 +50,21 @@ class MinimizePreferencePenaltyObjectiveTest {
     }
 
     @Test
+    void avoidResourcePenaltyAppliesOnlyWhenAssignedToTheAvoidedResource() {
+        PlanningProblem p = problem(List.of(task("t")
+                        .preference(new Preference(Preference.Kind.AVOID_RESOURCE, "alice", null, 6)).build()),
+                List.of(resource("alice"), resource("bob")));
+        FakeIndex index = new FakeIndex(p, new int[][]{{0, 1}});
+        FakeSolution onAlice = new FakeSolution(1, 2).place(0, 0, 5, 0);
+        FakeSolution onBob = new FakeSolution(1, 2).place(0, 0, 5, 1);
+
+        assertEquals(6, family.evaluator().evaluate(ctx(p, index, onAlice),
+                objective("minimize_preference_penalty", 1), null));
+        assertEquals(0, family.evaluator().evaluate(ctx(p, index, onBob),
+                objective("minimize_preference_penalty", 1), null));
+    }
+
+    @Test
     void unselectedOptionalTaskHasNoPenaltyButSelectedOneOffResourceDoes() {
         PlanningProblem p = scenario();
         FakeIndex index = new FakeIndex(p, new int[][]{{0, 1}, {0, 1}, {0, 1}});
@@ -66,5 +81,17 @@ class MinimizePreferencePenaltyObjectiveTest {
         family.validate(v, new Objective("obj", "minimize_preference_penalty", 1), null);
         assertTrue(v.errors.contains("UNKNOWN_REFERENCE@tasks[0].preferences[0].resourceId"), v.errors.toString());
         assertTrue(v.errors.contains("OBJECTIVE_PARAMS_INVALID@tasks[0].preferences[0].penalty"), v.errors.toString());
+    }
+
+    @Test
+    void validateChecksAvoidedResourceReferences() {
+        PlanningProblem p = problem(List.of(task("t")
+                        .preference(new Preference(Preference.Kind.AVOID_RESOURCE, "ghost", null, 2)).build()),
+                List.of(resource("alice")));
+        RecordingValidation v = new RecordingValidation(p);
+
+        family.validate(v, new Objective("obj", "minimize_preference_penalty", 1), null);
+
+        assertTrue(v.errors.contains("UNKNOWN_REFERENCE@tasks[0].preferences[0].resourceId"), v.errors.toString());
     }
 }

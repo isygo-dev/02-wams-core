@@ -31,6 +31,6 @@ public class MaxLoadPerPeriodContributor implements CpSatConstraintContributor {
     @Override
     public void apply(CpModelContext ctx, CompiledConstraint constraint, Enforcer enforcer) {
         MaxLoadPerPeriodParams p = (MaxLoadPerPeriodParams) constraint.params();
-        PeriodLoadEmitter.emit(ctx, constraint, enforcer, p.period(), p.metric(), p.max(), p.min());
+        PeriodLoadEmitter.emit(ctx, constraint, enforcer, p.period(), p.metric(), p.max(), p.min(), p.taskScope());
     }
 }

@@ -66,7 +66,7 @@ abstract class AbstractPasswordConfigFormDialog extends KmsActionDialog {
 
         VerticalLayout root = DialogLayout.stack();
         root.add(buildIdentitySection(), buildPolicySection());
-        add(root);
+        addContent(root);
     }
 
     private VerticalLayout buildIdentitySection() {

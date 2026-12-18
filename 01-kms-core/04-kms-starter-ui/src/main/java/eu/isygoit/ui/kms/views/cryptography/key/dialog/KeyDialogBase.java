@@ -98,7 +98,7 @@ public abstract class KeyDialogBase extends KmsActionDialog {
     protected final void addSections(Component... sections) {
         VerticalLayout root = DialogLayout.stack();
         root.add(sections);
-        add(root);
+        addContent(root);
     }
 
     /**
