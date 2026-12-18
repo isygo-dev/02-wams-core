@@ -89,4 +89,20 @@ class MinWeeklyRestFamilyTest {
         }
         return view;
     }
+
+    @Test
+    void validatesParamsWithTheLightIndexUsedBeforeTheCandidateIndexExists() {
+        Constraint constraint = constraint(24);
+        PlanningProblem problem = problem(constraint);
+        eu.isygoit.solver.spi.ValidationContext ctx = org.mockito.Mockito.mock(eu.isygoit.solver.spi.ValidationContext.class);
+        org.mockito.Mockito.when(ctx.problem()).thenReturn(problem);
+        org.mockito.Mockito.when(ctx.index()).thenReturn(
+                new eu.isygoit.solver.index.LightIndexView(problem, new eu.isygoit.config.PlanLimitsProperties()));
+
+        assertDoesNotThrow(() -> family.validate(ctx, constraint, FamilyKit.bind(family, constraint)));
+
+        org.mockito.Mockito.verify(ctx, org.mockito.Mockito.never())
+                .error(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+    }
 }

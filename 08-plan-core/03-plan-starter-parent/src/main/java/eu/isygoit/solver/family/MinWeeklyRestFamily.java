@@ -64,17 +64,22 @@ public class MinWeeklyRestFamily implements ConstraintFamily {
             ctx.error("PARAMS_INVALID", FamilySupport.path(ctx, constraint, "params.minRestTicks"),
                     "params.minRestTicks must be positive and shorter than one week");
         }
-        int[][] byResource = FamilySupport.candidatesByResource(ctx.index());
-        for (int r : ctx.index().resolveResources(constraint.scope())) {
-            for (int c : byResource[r]) {
-                int task = ctx.index().candidateTask(c);
-                if (ctx.index().estStart(task) != ctx.index().lstStart(task)) {
-                    ctx.error("MIN_WEEKLY_REST_REQUIRES_FIXED_TASKS",
-                            FamilySupport.path(ctx, constraint, "scope"),
-                            "task '" + ctx.index().taskId(task) + "' has a variable start");
-                    return;
+        try {
+            int[][] byResource = FamilySupport.candidatesByResource(ctx.index());
+            for (int r : ctx.index().resolveResources(constraint.scope())) {
+                for (int c : byResource[r]) {
+                    int task = ctx.index().candidateTask(c);
+                    if (ctx.index().estStart(task) != ctx.index().lstStart(task)) {
+                        ctx.error("MIN_WEEKLY_REST_REQUIRES_FIXED_TASKS",
+                                FamilySupport.path(ctx, constraint, "scope"),
+                                "task '" + ctx.index().taskId(task) + "' has a variable start");
+                        return;
+                    }
                 }
             }
+        } catch (UnsupportedOperationException lightView) {
+            // Validation may run on the LIGHT index (no candidates yet): the fixed-start requirement is then
+            // enforced when the CP-SAT model is built (MinWeeklyRestContributor) against the real index.
         }
     }
 
