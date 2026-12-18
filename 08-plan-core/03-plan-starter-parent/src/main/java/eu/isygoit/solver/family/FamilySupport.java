@@ -285,6 +285,29 @@ public final class FamilySupport {
     }
 
     /**
+     * Adds to {@code reach} the buckets overlapped by the FIXED-start candidates of the scoped resources, so that a task
+     * split between periods (NET_TICKS_SPLIT) is also constrained in the periods it ends in, not only where it starts.
+     */
+    public static void extendReachForFixedTasks(CandidateIndexView index, int[] resources, int[] lo, int[] hi,
+                                                ConstraintScope taskScope, Map<Integer, BitSet> reach) {
+        boolean[] inScope = flags(index.resourceCount(), resources);
+        boolean[] inTaskScope = taskScope == null ? null : flags(index.taskCount(), index.resolveTasks(taskScope));
+        int total = index.candidateCount();
+        for (int c = 0; c < total; c++) {
+            int r = index.candidateResource(c);
+            int t = index.candidateTask(c);
+            if (!inScope[r] || (inTaskScope != null && !inTaskScope[t]) || index.estStart(t) != index.lstStart(t)) {
+                continue;
+            }
+            int start = index.estStart(t);
+            int[] range = PeriodBuckets.bucketRange(lo, hi, start, Math.max(start, start + index.candidateDuration(c) - 1));
+            if (range != null) {
+                reach.computeIfAbsent(r, k -> new BitSet()).set(range[0], range[1] + 1);
+            }
+        }
+    }
+
+    /**
      * Size of the windowed model of a family, for {@code estimate}: how many (candidate, bucket) product literals and how many
      * applicable (resource, bucket) pairs the contributor creates.
      *

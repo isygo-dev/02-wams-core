@@ -46,7 +46,7 @@ public class MinimizeNormalizedMaxLoadObjective extends AbstractObjectiveFamily 
             if (!has[resourceIndex]) {
                 continue;
             }
-            long load = ObjectiveMath.load(ctx.solution(), resourceIndex, metric);
+            long load = ObjectiveMath.load(ctx.index(), ctx.solution(), resourceIndex, metric);
             int fteMilli = ObjectiveMath.fteMilli(ctx.problem().resources().get(resourceIndex));
             long normalizedLoad = (Math.multiplyExact(load, DEFAULT_FTE_MILLI) + fteMilli - 1L) / fteMilli;
             max = Math.max(max, normalizedLoad);

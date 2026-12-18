@@ -496,16 +496,17 @@ public final class CpModelContext {
      */
     public LinearExpr load(int r, LoadMetric metric) {
         if (loads == null) {
-            loads = new LinearExpr[index.resourceCount()][2];
+            loads = new LinearExpr[index.resourceCount()][LoadMetric.values().length];
         }
-        int slot = metric == LoadMetric.COUNT ? 1 : 0;
+        int slot = metric.ordinal();
         LinearExpr cached = loads[r][slot];
         if (cached != null) {
             return cached;
         }
         LinearExprBuilder builder = LinearExpr.newBuilder();
         for (int c : candidatesOfResource(r)) {
-            builder.addTerm(cand[c], metric == LoadMetric.COUNT ? 1L : index.candidateDuration(c));
+            builder.addTerm(cand[c], eu.isygoit.solver.objective.NetLoad.taskLoad(index, index.candidateTask(c),
+                    index.candidateDuration(c), metric));
         }
         LinearExpr result = builder.build();
         loads[r][slot] = result;

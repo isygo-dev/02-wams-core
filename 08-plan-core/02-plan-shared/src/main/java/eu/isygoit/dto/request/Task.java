@@ -43,6 +43,8 @@ import java.util.Set;
  * @param tags              free grouping labels ("class-7A", "order-17") used by scopes, no_overlap, same_resource
  * @param preferences       soft preferences read by minimize_preference_penalty
  * @param attributes        opaque extension map, NEVER read by the engine
+ * @param breaks            optional non-working intervals inside the task (see {@link TaskBreak}); empty by default,
+ *                          only read by the net load metrics, so requests without breaks behave exactly as before
  */
 public record Task(
         String id,
@@ -64,7 +66,8 @@ public record Task(
         String setupClass,
         Set<String> tags,
         List<Preference> preferences,
-        Map<String, Object> attributes) {
+        Map<String, Object> attributes,
+        List<TaskBreak> breaks) {
 
     /**
      * Maximum length of a task id.
@@ -82,6 +85,30 @@ public record Task(
         tags = CollectionCopies.orderedSet(tags);
         preferences = CollectionCopies.list(preferences);
         attributes = ImmutableJsonMap.copyOf(attributes);
+        breaks = CollectionCopies.list(breaks);
+    }
+
+    /**
+     * Task without breaks (the original 20-component form; kept so existing callers keep compiling).
+     */
+    public Task(String id, String typeId, String name, Integer duration, Map<String, Integer> resourceDurations,
+                Integer demand, Integer priority, Boolean required, Long prize, List<ResourceRequirement> requirements,
+                Instant release, Instant deadline, Instant dueDate, List<String> startSlots, Pin pin,
+                List<PrecedenceRef> predecessors, String setupClass, Set<String> tags, List<Preference> preferences,
+                Map<String, Object> attributes) {
+        this(id, typeId, name, duration, resourceDurations, demand, priority, required, prize, requirements, release,
+                deadline, dueDate, startSlots, pin, predecessors, setupClass, tags, preferences, attributes, List.of());
+    }
+
+    /**
+     * Total ticks of the breaks (0 when none).
+     */
+    public int totalBreakTicks() {
+        int total = 0;
+        for (TaskBreak value : breaks) {
+            total += value.lengthTicks();
+        }
+        return total;
     }
 
     /**

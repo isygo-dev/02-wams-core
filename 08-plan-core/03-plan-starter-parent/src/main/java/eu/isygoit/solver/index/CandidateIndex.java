@@ -42,6 +42,7 @@ public final class CandidateIndex implements CandidateIndexView {
     public final String[] setupClassNames;
     // ---- tasks
     public final int[] duration, demand, priority;
+    private final int[][] breaks;
     public final boolean[] required;
     public final long[] prize;
     public final int[] release, latestEnd, due;
@@ -127,6 +128,7 @@ public final class CandidateIndex implements CandidateIndexView {
         roles = d.roles;
         setupClassNames = d.setupClassNames;
         duration = d.duration;
+        breaks = d.breaks;
         demand = d.demand;
         priority = d.priority;
         required = d.required;
@@ -272,6 +274,11 @@ public final class CandidateIndex implements CandidateIndexView {
     @Override
     public int duration(int task) {
         return duration[task];
+    }
+
+    @Override
+    public int[] taskBreaks(int task) {
+        return breaks == null || breaks[task] == null ? new int[0] : breaks[task];
     }
 
     @Override

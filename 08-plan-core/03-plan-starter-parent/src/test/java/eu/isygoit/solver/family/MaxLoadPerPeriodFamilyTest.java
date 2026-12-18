@@ -146,4 +146,47 @@ class MaxLoadPerPeriodFamilyTest {
 
         assertEquals(0, FamilyKit.run(family, p, v, s, c).count());
     }
+
+    // ---------------------------------------------------------------- task breaks (net load metrics)
+
+    /** One 8-tick task fixed at [20, 28) with a 2-tick break at offset 2 (ticks 22-24): spans the day 0 / day 1 boundary. */
+    private Sink checkBreakTask(String metric, int max) {
+        Constraint c = constraint(metric, max, null);
+        eu.isygoit.dto.request.Task base = FamilyKit.task("n1", 8);
+        eu.isygoit.dto.request.Task withBreak = new eu.isygoit.dto.request.Task(base.id(), base.typeId(), base.name(),
+                base.duration(), base.resourceDurations(), base.demand(), base.priority(), base.required(),
+                base.prize(), base.requirements(), base.release(), base.deadline(), base.dueDate(), base.startSlots(),
+                base.pin(), base.predecessors(), base.setupClass(), base.tags(), base.preferences(),
+                base.attributes(), List.of(new eu.isygoit.dto.request.TaskBreak(2, 2)));
+        PlanningProblem p = FamilyKit.problem(FamilyKit.horizon(72, 3600), "UTC",
+                List.of(FamilyKit.resource("ana", 1)), List.of(withBreak), List.of(c));
+        View v = View.of(p).allCandidates();
+        v.pinned("n1", 20);
+        Solution s = new Solution(v).assign("n1", 20, 28, "ana");
+        return FamilyKit.run(family, p, v, s, c);
+    }
+
+    @Test
+    void grossTicksCountTheWholeTaskInItsStartDay() {
+        Sink sink = checkBreakTask("TICKS", 6);
+        assertEquals(1, sink.count());
+        assertEquals(2, sink.measure());   // day 0 holds all 8 ticks
+    }
+
+    @Test
+    void netTicksRemoveTheBreakButStillCountTheTaskInItsStartDay() {
+        Sink sink = checkBreakTask("NET_TICKS", 5);
+        assertEquals(1, sink.count());
+        assertEquals(1, sink.measure());   // day 0 holds 8 - 2 = 6 ticks
+        assertEquals(0, checkBreakTask("NET_TICKS", 6).count());
+    }
+
+    @Test
+    void netTicksSplitSharesTheWorkedTimeBetweenTheDaysTheTaskOverlaps() {
+        // day 0: ticks 20-24 minus the break 22-24 = 2 worked; day 1: ticks 24-28 = 4 worked.
+        Sink sink = checkBreakTask("NET_TICKS_SPLIT", 3);
+        assertEquals(1, sink.count());
+        assertEquals(1, sink.measure());   // only day 1 (4 > 3) exceeds
+        assertEquals(0, checkBreakTask("NET_TICKS_SPLIT", 4).count());
+    }
 }

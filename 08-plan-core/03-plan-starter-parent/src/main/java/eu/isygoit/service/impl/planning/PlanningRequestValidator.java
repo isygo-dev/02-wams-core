@@ -556,6 +556,40 @@ public class PlanningRequestValidator {
 
         // ---------------------------------------------------------------- tasks
 
+        /**
+         * Breaks must be positive, start inside the task, end before the task ends, not overlap and not cover the
+         * whole task (a task needs some worked time).
+         */
+        private void taskBreaks(String at, Task task, Integer duration) {
+            if (task.breaks().isEmpty()) {
+                return;
+            }
+            int previousEnd = 0;
+            long total = 0;
+            for (int b = 0; b < task.breaks().size(); b++) {
+                var value = task.breaks().get(b);
+                String path = at + ".breaks[" + b + "]";
+                if (value.offsetTicks() < 0 || value.lengthTicks() <= 0) {
+                    error("INVALID_DURATION", path, "a break needs offsetTicks >= 0 and lengthTicks > 0");
+                    return;
+                }
+                if (duration != null && (long) value.offsetTicks() + value.lengthTicks() > duration) {
+                    error("INVALID_DURATION", path, "a break must end inside the task duration (" + duration
+                            + " ticks)");
+                    return;
+                }
+                if (value.offsetTicks() < previousEnd) {
+                    error("INVALID_DURATION", path, "breaks must be ordered by offset and must not overlap");
+                    return;
+                }
+                previousEnd = value.offsetTicks() + value.lengthTicks();
+                total += value.lengthTicks();
+            }
+            if (duration != null && total >= duration) {
+                error("INVALID_DURATION", at + ".breaks", "the breaks must leave some worked time in the task");
+            }
+        }
+
         private void task(int i, Task task) {
             String at = "tasks[" + i + "]";
             typeRef(task.typeId(), taskTypes, at + ".typeId");
@@ -571,6 +605,7 @@ public class PlanningRequestValidator {
             } else {
                 minDuration = slotDefaultDuration(at, task);
             }
+            taskBreaks(at, task, minDuration);
             if (task.demand() != null && task.demand() < 1) {
                 error("INVALID_DEMAND", at + ".demand", "demand must be an integer >= 1", "demand", task.demand());
             }

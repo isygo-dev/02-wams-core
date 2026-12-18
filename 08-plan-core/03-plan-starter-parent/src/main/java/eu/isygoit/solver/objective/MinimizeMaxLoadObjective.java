@@ -42,7 +42,7 @@ public class MinimizeMaxLoadObjective extends AbstractObjectiveFamily {
         long max = 0;
         for (int r : ctx.index().resolveResources(objective.scope())) {
             if (has[r]) {
-                max = Math.max(max, ObjectiveMath.load(ctx.solution(), r, metric));
+                max = Math.max(max, ObjectiveMath.load(ctx.index(), ctx.solution(), r, metric));
             }
         }
         return max;

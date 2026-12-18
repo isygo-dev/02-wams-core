@@ -408,6 +408,17 @@ public final class FamilyKit {
         }
 
         @Override
+        public int[] taskBreaks(int task) {
+            var breaks = problem.tasks().get(task).breaks();
+            int[] flat = new int[breaks.size() * 2];
+            for (int i = 0; i < breaks.size(); i++) {
+                flat[2 * i] = breaks.get(i).offsetTicks();
+                flat[2 * i + 1] = breaks.get(i).lengthTicks();
+            }
+            return flat;
+        }
+
+        @Override
         public int demand(int task) {
             return 1;
         }

@@ -107,6 +107,14 @@ public interface CandidateIndexView {
     }
 
     /**
+     * @return the breaks of the task flattened as {@code {offset0, length0, offset1, length1, ...}} in ticks from the
+     * task start; EMPTY by default (views and test doubles without break data keep the gross behaviour)
+     */
+    default int[] taskBreaks(int task) {
+        return new int[0];
+    }
+
+    /**
      * @return base duration of the task in ticks
      */
     default int duration(int task) {

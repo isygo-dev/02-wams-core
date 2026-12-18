@@ -35,7 +35,7 @@ public class MultiResourceRequirementFamily implements ConstraintFamily, TaskRew
     private static Task withRequirements(Task t, List<ResourceRequirement> requirements) {
         return new Task(t.id(), t.typeId(), t.name(), t.duration(), t.resourceDurations(), t.demand(), t.priority(),
                 t.required(), t.prize(), requirements, t.release(), t.deadline(), t.dueDate(), t.startSlots(), t.pin(),
-                t.predecessors(), t.setupClass(), t.tags(), t.preferences(), t.attributes());
+                t.predecessors(), t.setupClass(), t.tags(), t.preferences(), t.attributes(), t.breaks());
     }
 
     @Override

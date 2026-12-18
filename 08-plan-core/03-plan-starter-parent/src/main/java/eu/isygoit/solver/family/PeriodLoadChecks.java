@@ -3,6 +3,7 @@ package eu.isygoit.solver.family;
 import eu.isygoit.dto.request.params.LoadMetric;
 import eu.isygoit.dto.request.params.PeriodSpec;
 import eu.isygoit.dto.request.ConstraintScope;
+import eu.isygoit.solver.objective.NetLoad;
 import eu.isygoit.solver.spi.*;
 
 import java.util.BitSet;
@@ -59,6 +60,10 @@ public final class PeriodLoadChecks {
             hi = tiles[1];
         }
         Map<Integer, BitSet> reach = FamilySupport.reachableBuckets(index, resources, lo, hi, taskScope);
+        boolean split = metric == LoadMetric.NET_TICKS_SPLIT && !wholeHorizon;
+        if (split) {
+            FamilySupport.extendReachForFixedTasks(index, resources, lo, hi, taskScope, reach);
+        }
         boolean[] inTaskScope = taskScope == null ? null : FamilySupport.flags(index.taskCount(),
                 index.resolveTasks(taskScope));
         for (Map.Entry<Integer, BitSet> entry : reach.entrySet()) {
@@ -69,9 +74,18 @@ public final class PeriodLoadChecks {
                 if (inTaskScope != null && !inTaskScope[t]) {
                     continue;
                 }
+                long duration = (long) solution.end(t) - solution.start(t);
+                if (split && index.estStart(t) == index.lstStart(t)) {
+                    // Fixed start: the worked time is split between the periods the task overlaps.
+                    int start = solution.start(t);
+                    int[] overlap = PeriodBuckets.bucketRange(lo, hi, start, (int) Math.max(start, start + duration - 1));
+                    for (int k = overlap == null ? 0 : overlap[0]; overlap != null && k <= overlap[1]; k++) {
+                        loads.merge(k, NetLoad.workedTicksInWindow(index, t, start, duration, lo[k], hi[k]), Long::sum);
+                    }
+                    continue;
+                }
                 int k = wholeHorizon ? 0 : PeriodBuckets.bucketOf(lo, hi, solution.start(t));
-                long value = metric == LoadMetric.COUNT ? 1L : (long) solution.end(t) - solution.start(t);
-                loads.merge(k, value, Long::sum);
+                loads.merge(k, NetLoad.taskLoad(index, t, duration, metric), Long::sum);
             }
             for (int k = buckets.nextSetBit(0); k >= 0; k = buckets.nextSetBit(k + 1)) {
                 long load = loads.getOrDefault(k, 0L);

@@ -384,6 +384,7 @@ public final class CandidateIndexBuilder {
 
         private void buildTaskData() {
             d.duration = new int[taskCount];
+            d.breaks = new int[taskCount][];
             d.demand = new int[taskCount];
             d.priority = new int[taskCount];
             d.required = new boolean[taskCount];
@@ -404,7 +405,17 @@ public final class CandidateIndexBuilder {
                 d.due[t] = task.dueDate() == null ? Integer.MIN_VALUE : tickOf(task.dueDate());
                 d.pinStart[t] = task.pin() == null || task.pin().start() == null ? -1 : tickOf(task.pin().start());
                 d.duration[t] = task.duration() != null ? task.duration() : slotDefaultDuration(t);
+                d.breaks[t] = flattenBreaks(task);
             }
+        }
+
+        private static int[] flattenBreaks(Task task) {
+            int[] flat = new int[task.breaks().size() * 2];
+            for (int i = 0; i < task.breaks().size(); i++) {
+                flat[2 * i] = task.breaks().get(i).offsetTicks();
+                flat[2 * i + 1] = task.breaks().get(i).lengthTicks();
+            }
+            return flat;
         }
 
         private int slotDefaultDuration(int t) {

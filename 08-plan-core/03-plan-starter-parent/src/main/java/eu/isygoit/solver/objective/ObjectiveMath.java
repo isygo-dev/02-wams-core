@@ -134,10 +134,10 @@ public final class ObjectiveMath {
         for (int t = 0; t < index.taskCount(); t++) {
             for (int c = index.candidateBegin(t); c < index.candidateEnd(t); c++) {
                 int r = index.candidateResource(c);
-                bound[r] += metric == LoadMetric.TICKS ? index.candidateDuration(c) : 1L;
+                bound[r] += NetLoad.taskLoad(index, t, index.candidateDuration(c), metric);
             }
         }
-        if (metric == LoadMetric.TICKS) {
+        if (metric != LoadMetric.COUNT) {
             for (int r = 0; r < bound.length; r++) {
                 int cap = index.maxLoadTicks(r);
                 if (cap != Integer.MAX_VALUE) {
@@ -155,6 +155,17 @@ public final class ObjectiveMath {
         long load = 0;
         for (int t : solution.tasksOfResource(resource)) {
             load += metric == LoadMetric.TICKS ? (long) solution.end(t) - solution.start(t) : 1L;
+        }
+        return load;
+    }
+
+    /**
+     * Like {@link #load(SolutionView, int, LoadMetric)} but aware of the task breaks (net metrics) through the index.
+     */
+    public static long load(CandidateIndexView index, SolutionView solution, int resource, LoadMetric metric) {
+        long load = 0;
+        for (int t : solution.tasksOfResource(resource)) {
+            load += NetLoad.taskLoad(index, t, (long) solution.end(t) - solution.start(t), metric);
         }
         return load;
     }

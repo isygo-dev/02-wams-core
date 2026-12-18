@@ -13,6 +13,7 @@ import eu.isygoit.solver.cpsat.CpModelContext;
 import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.FamilySupport;
 import eu.isygoit.solver.index.CandidateIndex;
+import eu.isygoit.solver.objective.NetLoad;
 import eu.isygoit.solver.spi.PeriodBuckets;
 
 import java.util.*;
@@ -51,6 +52,10 @@ final class PeriodLoadEmitter {
         int[] hi = whole ? new int[]{index.horizonTicks()} : grid.hi();
         int[] resources = index.resolveResources(compiled.constraint().scope());
         Map<Integer, BitSet> reach = FamilySupport.reachableBuckets(index, resources, lo, hi, taskScope);
+        boolean split = metric == LoadMetric.NET_TICKS_SPLIT && !whole;
+        if (split) {
+            FamilySupport.extendReachForFixedTasks(index, resources, lo, hi, taskScope, reach);
+        }
         int[][] byResource = FamilySupport.candidatesByResource(index);
         boolean[] inTaskScope = taskScope == null ? null
                 : FamilySupport.flags(index.taskCount(), index.resolveTasks(taskScope));
@@ -68,11 +73,24 @@ final class PeriodLoadEmitter {
                 if (range == null) {
                     continue;
                 }
+                if (split && index.estStart(t) == index.lstStart(t)) {
+                    // Fixed start: the worked time is split exactly between the periods the task overlaps.
+                    int start = index.estStart(t);
+                    long duration = index.candidateDuration(c);
+                    int[] overlap = PeriodBuckets.bucketRange(lo, hi, start, (int) Math.max(start, start + duration - 1));
+                    for (int k = overlap == null ? 0 : overlap[0]; overlap != null && k <= overlap[1]; k++) {
+                        long worked = NetLoad.workedTicksInWindow(index, t, start, duration, lo[k], hi[k]);
+                        if (worked > 0) {
+                            perBucket.computeIfAbsent(k, x -> new ArrayList<>()).add(new Term(ctx.cand(c), worked));
+                        }
+                    }
+                    continue;
+                }
                 Literal[] startBucket = whole ? null : ctx.startBucket(t, grid);
                 if (!whole && startBucket == null) {
                     continue;
                 }
-                long value = metric == LoadMetric.COUNT ? 1L : index.candidateDuration(c);
+                long value = NetLoad.taskLoad(index, t, index.candidateDuration(c), metric);
                 for (int k = range[0]; k <= range[1]; k++) {
                     Literal literal;
                     if (whole) {

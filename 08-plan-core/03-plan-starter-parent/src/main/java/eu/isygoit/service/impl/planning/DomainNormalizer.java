@@ -251,6 +251,6 @@ public class DomainNormalizer {
         return new Task(task.id(), task.typeId(), task.name(), duration, task.resourceDurations(), demand,
                 task.priority(), task.required(), task.prize(), requirements, task.release(), task.deadline(), dueDate,
                 startSlots, task.pin(), task.predecessors(), task.setupClass(), task.tags(), task.preferences(),
-                task.attributes());
+                task.attributes(), task.breaks());
     }
 }

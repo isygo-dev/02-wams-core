@@ -43,7 +43,7 @@ public class BalanceLoadObjective extends AbstractObjectiveFamily {
         int count = 0;
         for (int r : ctx.index().resolveResources(objective.scope())) {
             if (has[r]) {
-                long load = ObjectiveMath.load(ctx.solution(), r, metric);
+                long load = ObjectiveMath.load(ctx.index(), ctx.solution(), r, metric);
                 max = Math.max(max, load);
                 min = Math.min(min, load);
                 count++;
