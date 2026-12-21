@@ -105,12 +105,21 @@ if ($Scenario -ne 'all') { $scenarios = @($scenarios | Where-Object { $_.Id -eq 
 
 Write-Host "Waiting for $BaseUrl/actuator/health ..."
 $deadline = (Get-Date).AddSeconds($HealthTimeoutSeconds)
+$lastProblem = $null
 while ($true) {
     try {
-        $health = Invoke-RestMethod -Uri "$BaseUrl/actuator/health" -TimeoutSec 5
+        # the bearer token (when given) is sent too: a service whose perimeter is strict answers 401/403 without it
+        $health = Invoke-RestMethod -Uri "$BaseUrl/actuator/health" -Headers $headers -TimeoutSec 5
         if ($health.status -eq 'UP') { Write-Host "Service is UP (engine under test: $Engine)"; break }
-    } catch { }
-    if ((Get-Date) -gt $deadline) { Write-Host "Service not healthy after $HealthTimeoutSeconds s"; exit 2 }
+        $lastProblem = "health status is '$($health.status)'"
+    } catch {
+        $problem = $_.Exception.Message
+        if ($problem -ne $lastProblem) { Write-Host "  not ready: $problem"; $lastProblem = $problem }
+    }
+    if ((Get-Date) -gt $deadline) {
+        Write-Host "Service not healthy after $HealthTimeoutSeconds s (last answer: $lastProblem). A 401/403 means the service needs a bearer token: pass -Token."
+        exit 2
+    }
     Start-Sleep -Seconds 3
 }
 
