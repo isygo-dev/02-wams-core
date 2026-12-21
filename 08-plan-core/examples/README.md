@@ -29,6 +29,8 @@ decimal objectives such as costs, `rawValue` for tick/count objectives). Default
 | G12 | `03-plan-starter-parent/src/test/resources/requests/school-timetable.json` | 4 lessons, 2 teachers, class no-overlap                                                                                                                    | cp_sat, timefold (see note)                            | `OPTIMAL` (timefold `FEASIBLE`)                       | 2 lessons Monday, 2 Tuesday; tier-0 value 200 (score 2.0)                                                                                                                                                 |
 | G13 | G8 with `deterministic=true`, run twice (also `numWorkers=4`)              | determinism                                                                                                                                                | cp_sat                                                 | `OPTIMAL`                                             | identical assignments (JSON equal ignoring `Metrics`)                                                                                                                                                     |
 | G14 | `g14-setup-times.json`                                                     | 3 tasks (classes A, A, B) on one unary machine, setup 5 between different classes, `minimize_makespan` (tier 0) + `minimize_setup` (tier 1)                | cp_sat                                                 | `OPTIMAL`                                             | makespan 35; setup tier value 5; the two A tasks adjacent                                                                                                                                                 |
+| G15 | `g15-line-runs.json` | Factory lines: 3 optional line runs per shift (A, B, C) each tied to one operator task by `same_presence` (tag prefix `run-`); C depends on A and B in the same shift (`START_START`, `IMPLIES`); 2 employees, a 3rd only in S2; prizes A=B=10, C=100 | cp_sat (timefold rejects `same_presence`, precedences, multi-role) | `OPTIMAL` | S1 and S3: A and B only (C would need a 3rd operator); S2: A, B and C; 7 runs + their 7 operators selected, no run without its operator and no operator without its run; total prize 160 (to be confirmed at the first execution, Lot 0) |
+| G16 | `g16-order-targets.json` | Two lines X and Y share one machine, blocked during S2 (only S1, S3, S4 usable); `cumulative_target` RELAXABLE targets of 300 units each (X priority 5, Y priority 0, 100 units per run, deadline = horizon end) and a hard `cap` of 200 on X | cp_sat | `OPTIMAL` | X runs twice (cap), Y once; relaxations `target-X` (measure 100) and `target-Y` (measure 200), `target-Y` relaxed first; no run beyond the cap (to be confirmed at the first execution, Lot 0) |
 
 Notes:
 
@@ -55,7 +57,7 @@ Notes:
 ## Run
 
 ```powershell
-./smoke-test.ps1                                  # G1, G2, G3, G8, G9, G10, G11 on cp_sat
+./smoke-test.ps1                                  # G1, G2, G3, G8-G11, G15, G16 on cp_sat
 ./smoke-test.ps1 -Scenario g8 -Token $env:TOKEN   # one scenario, with bearer token
 ./smoke-test.ps1 -Engine timefold                 # G1, G2, G3 on Timefold + rejection checks for G8-G11
 ```

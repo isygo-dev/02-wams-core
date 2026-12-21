@@ -16,7 +16,7 @@
 param(
     [string]$BaseUrl = $(if ($env:BASE_URL) { $env:BASE_URL } else { 'http://localhost:40417' }),
     [string]$Token = $env:TOKEN,                       # optional bearer token (JWT) for /api/v1/private/**
-    [ValidateSet('all', 'g1', 'g2', 'g3', 'g8', 'g9', 'g10', 'g11')][string]$Scenario = 'all',
+    [ValidateSet('all', 'g1', 'g2', 'g3', 'g8', 'g9', 'g10', 'g11', 'g15', 'g16')][string]$Scenario = 'all',
     [ValidateSet('cp_sat', 'timefold')][string]$Engine = 'cp_sat',
     [int]$HealthTimeoutSeconds = 180,
     [int]$JobTimeoutSeconds = 120
@@ -75,13 +75,27 @@ $cpSat = @(
        Check = { param($r)
            (Sorted-Ids $r.solution.assignments) -eq 'P1,P2,P5' -and (Sorted-Ids $r.solution.unassignedTasks) -eq 'P3,P4' -and
                (@($r.solution.unassignedTasks | Where-Object { ($_.taskId -eq 'P3' -and $_.forgonePrize -eq 90) -or ($_.taskId -eq 'P4' -and $_.forgonePrize -eq 30) }).Count -eq 2) -and
-               (Has-Score $r -1 'score' 190) } }
+               (Has-Score $r -1 'score' 190) } },
+    @{ Id = 'g15'; File = 'g15-line-runs.json'; ExpectedJob = 'SUCCEEDED'; ExpectedSolver = 'OPTIMAL'
+       Desc = '7 runs (A, B in every shift, C in S2) and their 7 operators, no orphan'
+       Check = { param($r)
+           $runs = @($r.solution.assignments | Where-Object { $_.taskId -like 'run-*' })
+           $ops = @($r.solution.assignments | Where-Object { $_.taskId -like 'op-*' })
+           (Sorted-Ids $runs) -eq 'run-A-S1,run-A-S2,run-A-S3,run-B-S1,run-B-S2,run-B-S3,run-C-S2' -and $ops.Count -eq 7 -and
+               (Sorted-Ids $ops) -eq 'op-A-S1-1,op-A-S2-1,op-A-S3-1,op-B-S1-1,op-B-S2-1,op-B-S3-1,op-C-S2-1' } },
+    @{ Id = 'g16'; File = 'g16-order-targets.json'; ExpectedJob = 'SUCCEEDED'; ExpectedSolver = 'OPTIMAL'
+       Desc = 'X runs twice (cap 200), Y once; no run in the blocked S2'
+       Check = { param($r)
+           @($r.solution.assignments | Where-Object { $_.taskId -like 'run-X-*' }).Count -eq 2 -and
+               @($r.solution.assignments | Where-Object { $_.taskId -like 'run-Y-*' }).Count -eq 1 -and
+               @($r.solution.assignments | Where-Object { $_.taskId -like '*-S2' }).Count -eq 0 } }
 )
 if ($Engine -eq 'timefold') {
     # Timefold never reports OPTIMAL (FEASIBLE at best); G2 is INFEASIBLE through the pre-solve analyzer.
     $scenarios = @($cpSat | Where-Object { @('g1', 'g2', 'g3') -contains $_.Id })
     foreach ($s in $scenarios) { if ($s.ExpectedSolver -eq 'OPTIMAL') { $s.ExpectedSolver = 'FEASIBLE' } }
-    $rejected = @('g8-jobshop.json', 'g9-roster.json', 'g10-project.json', 'g11-prize-collecting.json')
+    $rejected = @('g8-jobshop.json', 'g9-roster.json', 'g10-project.json', 'g11-prize-collecting.json',
+        'g15-line-runs.json', 'g16-order-targets.json')
 } else {
     $scenarios = $cpSat
     $rejected = @()

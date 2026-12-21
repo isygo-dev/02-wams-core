@@ -1,0 +1,559 @@
+{
+  "meta": {
+    "clientRef": "golden-g15",
+    "version": "2.0",
+    "domainName": "factory",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "horizon": {
+    "start": "2026-09-07T06:00:00Z",
+    "end": "2026-09-08T06:00:00Z",
+    "tickSeconds": 3600
+  },
+  "resources": [
+    {
+      "id": "M-A",
+      "typeId": "machine",
+      "name": "Machine A",
+      "capacity": 1
+    },
+    {
+      "id": "M-B",
+      "typeId": "machine",
+      "name": "Machine B",
+      "capacity": 1
+    },
+    {
+      "id": "M-C",
+      "typeId": "machine",
+      "name": "Machine C",
+      "capacity": 1
+    },
+    {
+      "id": "e1",
+      "typeId": "employee",
+      "name": "Employee 1",
+      "capacity": 1
+    },
+    {
+      "id": "e2",
+      "typeId": "employee",
+      "name": "Employee 2",
+      "capacity": 1
+    },
+    {
+      "id": "e3",
+      "typeId": "employee",
+      "name": "Employee 3",
+      "capacity": 1,
+      "unavailable": [
+        {
+          "start": "2026-09-07T06:00:00Z",
+          "end": "2026-09-07T14:00:00Z"
+        },
+        {
+          "start": "2026-09-07T22:00:00Z",
+          "end": "2026-09-08T06:00:00Z"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "run-A-S1",
+      "name": "Run A S1",
+      "duration": 8,
+      "required": false,
+      "prize": 10,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-A"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-A",
+        "project-P1",
+        "run-A-S1"
+      ]
+    },
+    {
+      "id": "op-A-S1-1",
+      "name": "Operator A S1",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-A-S1"
+      ]
+    },
+    {
+      "id": "run-B-S1",
+      "name": "Run B S1",
+      "duration": 8,
+      "required": false,
+      "prize": 10,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-B"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-B",
+        "project-P1",
+        "run-B-S1"
+      ]
+    },
+    {
+      "id": "op-B-S1-1",
+      "name": "Operator B S1",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-B-S1"
+      ]
+    },
+    {
+      "id": "run-C-S1",
+      "name": "Run C S1",
+      "duration": 8,
+      "required": false,
+      "prize": 100,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-C"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-C",
+        "project-P1",
+        "run-C-S1"
+      ],
+      "predecessors": [
+        {
+          "taskId": "run-A-S1",
+          "type": "START_START",
+          "minLag": 0,
+          "presence": "IMPLIES"
+        },
+        {
+          "taskId": "run-B-S1",
+          "type": "START_START",
+          "minLag": 0,
+          "presence": "IMPLIES"
+        }
+      ]
+    },
+    {
+      "id": "op-C-S1-1",
+      "name": "Operator C S1",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-C-S1"
+      ]
+    },
+    {
+      "id": "run-A-S2",
+      "name": "Run A S2",
+      "duration": 8,
+      "required": false,
+      "prize": 10,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-A"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-A",
+        "project-P1",
+        "run-A-S2"
+      ]
+    },
+    {
+      "id": "op-A-S2-1",
+      "name": "Operator A S2",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-A-S2"
+      ]
+    },
+    {
+      "id": "run-B-S2",
+      "name": "Run B S2",
+      "duration": 8,
+      "required": false,
+      "prize": 10,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-B"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-B",
+        "project-P1",
+        "run-B-S2"
+      ]
+    },
+    {
+      "id": "op-B-S2-1",
+      "name": "Operator B S2",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-B-S2"
+      ]
+    },
+    {
+      "id": "run-C-S2",
+      "name": "Run C S2",
+      "duration": 8,
+      "required": false,
+      "prize": 100,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-C"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-C",
+        "project-P1",
+        "run-C-S2"
+      ],
+      "predecessors": [
+        {
+          "taskId": "run-A-S2",
+          "type": "START_START",
+          "minLag": 0,
+          "presence": "IMPLIES"
+        },
+        {
+          "taskId": "run-B-S2",
+          "type": "START_START",
+          "minLag": 0,
+          "presence": "IMPLIES"
+        }
+      ]
+    },
+    {
+      "id": "op-C-S2-1",
+      "name": "Operator C S2",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-C-S2"
+      ]
+    },
+    {
+      "id": "run-A-S3",
+      "name": "Run A S3",
+      "duration": 8,
+      "required": false,
+      "prize": 10,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-A"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-A",
+        "project-P1",
+        "run-A-S3"
+      ]
+    },
+    {
+      "id": "op-A-S3-1",
+      "name": "Operator A S3",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-A-S3"
+      ]
+    },
+    {
+      "id": "run-B-S3",
+      "name": "Run B S3",
+      "duration": 8,
+      "required": false,
+      "prize": 10,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-B"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-B",
+        "project-P1",
+        "run-B-S3"
+      ]
+    },
+    {
+      "id": "op-B-S3-1",
+      "name": "Operator B S3",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-B-S3"
+      ]
+    },
+    {
+      "id": "run-C-S3",
+      "name": "Run C S3",
+      "duration": 8,
+      "required": false,
+      "prize": 100,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M-C"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-C",
+        "project-P1",
+        "run-C-S3"
+      ],
+      "predecessors": [
+        {
+          "taskId": "run-A-S3",
+          "type": "START_START",
+          "minLag": 0,
+          "presence": "IMPLIES"
+        },
+        {
+          "taskId": "run-B-S3",
+          "type": "START_START",
+          "minLag": 0,
+          "presence": "IMPLIES"
+        }
+      ]
+    },
+    {
+      "id": "op-C-S3-1",
+      "name": "Operator C S3",
+      "duration": 8,
+      "required": false,
+      "prize": 0,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "employee",
+          "selector": {
+            "resourceTypeIds": [
+              "employee"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "run-C-S3"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "run-all-or-nothing",
+      "type": "same_presence",
+      "enforcement": "STRICTLY_REQUIRED",
+      "scope": {
+        "kind": "all"
+      },
+      "params": {
+        "groupByTagPrefix": "run-"
+      }
+    }
+  ],
+  "objectives": [],
+  "solverOptions": {
+    "engine": "cp_sat",
+    "maxTimeSeconds": 20,
+    "numWorkers": 2,
+    "seed": 0,
+    "deterministic": true
+  }
+}

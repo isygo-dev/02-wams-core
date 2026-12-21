@@ -1,0 +1,275 @@
+{
+  "meta": {
+    "clientRef": "golden-g16",
+    "version": "2.0",
+    "domainName": "factory",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "horizon": {
+    "start": "2026-09-07T06:00:00Z",
+    "end": "2026-09-08T14:00:00Z",
+    "tickSeconds": 3600
+  },
+  "resources": [
+    {
+      "id": "M",
+      "typeId": "machine",
+      "name": "Shared machine",
+      "capacity": 1,
+      "unavailable": [
+        {
+          "start": "2026-09-07T14:00:00Z",
+          "end": "2026-09-07T22:00:00Z"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "run-X-S1",
+      "name": "Run X S1",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-X"
+      ]
+    },
+    {
+      "id": "run-Y-S1",
+      "name": "Run Y S1",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-07T06:00:00Z",
+      "deadline": "2026-09-07T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-Y"
+      ]
+    },
+    {
+      "id": "run-X-S2",
+      "name": "Run X S2",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-X"
+      ]
+    },
+    {
+      "id": "run-Y-S2",
+      "name": "Run Y S2",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-07T14:00:00Z",
+      "deadline": "2026-09-07T22:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-Y"
+      ]
+    },
+    {
+      "id": "run-X-S3",
+      "name": "Run X S3",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-X"
+      ]
+    },
+    {
+      "id": "run-Y-S3",
+      "name": "Run Y S3",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-07T22:00:00Z",
+      "deadline": "2026-09-08T06:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-Y"
+      ]
+    },
+    {
+      "id": "run-X-S4",
+      "name": "Run X S4",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-08T06:00:00Z",
+      "deadline": "2026-09-08T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-X"
+      ]
+    },
+    {
+      "id": "run-Y-S4",
+      "name": "Run Y S4",
+      "duration": 8,
+      "required": false,
+      "prize": 1,
+      "release": "2026-09-08T06:00:00Z",
+      "deadline": "2026-09-08T14:00:00Z",
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": [
+              "M"
+            ]
+          },
+          "count": 1
+        }
+      ],
+      "tags": [
+        "line-Y"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "target-X",
+      "type": "cumulative_target",
+      "enforcement": "RELAXABLE_WITH_AUTHORIZATION",
+      "scope": {
+        "kind": "tag",
+        "value": "line-X"
+      },
+      "params": {
+        "quantityPerTask": 100,
+        "target": 300,
+        "deadline": "2026-09-08T14:00:00Z"
+      },
+      "relaxation": {
+        "authorized": true,
+        "priority": 5,
+        "maxRelaxation": 1
+      }
+    },
+    {
+      "id": "target-Y",
+      "type": "cumulative_target",
+      "enforcement": "RELAXABLE_WITH_AUTHORIZATION",
+      "scope": {
+        "kind": "tag",
+        "value": "line-Y"
+      },
+      "params": {
+        "quantityPerTask": 100,
+        "target": 300,
+        "deadline": "2026-09-08T14:00:00Z"
+      },
+      "relaxation": {
+        "authorized": true,
+        "priority": 0,
+        "maxRelaxation": 1
+      }
+    },
+    {
+      "id": "cap-X",
+      "type": "cumulative_target",
+      "enforcement": "STRICTLY_REQUIRED",
+      "scope": {
+        "kind": "tag",
+        "value": "line-X"
+      },
+      "params": {
+        "quantityPerTask": 100,
+        "cap": 200
+      }
+    }
+  ],
+  "objectives": [],
+  "solverOptions": {
+    "engine": "cp_sat",
+    "maxTimeSeconds": 20,
+    "numWorkers": 2,
+    "seed": 0,
+    "deterministic": true
+  }
+}

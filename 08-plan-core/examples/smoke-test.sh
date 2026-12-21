@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test for the plan-service REST API (bash equivalent of smoke-test.ps1), Engine v2 golden scenarios.
-# Usage: BASE_URL=http://localhost:40417 TOKEN=<jwt> [ENGINE=cp_sat|timefold] ./smoke-test.sh [g1|g2|g3|g8|g9|g10|g11|all]
+# Usage: BASE_URL=http://localhost:40417 TOKEN=<jwt> [ENGINE=cp_sat|timefold] ./smoke-test.sh [g1|g2|g3|g8|g9|g10|g11|g15|g16|all]
 #   ENGINE=timefold runs only the Timefold-compatible subset (G1, G2, G3: solver status FEASIBLE, G2 INFEASIBLE) and
 #   asserts via POST /validate?engine=timefold that G8, G9, G10, G11 are rejected (engineCompatible.timefold=false).
 # Requires: curl, jq. Exit code 0 = all steps passed.
@@ -64,6 +64,14 @@ spec() {
       FILE="g11-prize-collecting.json"; EXP_JOB="SUCCEEDED"; EXP_SOLVER="OPTIMAL"
       CHECK_DESC="P1,P2,P5 selected, P3/P4 unassigned (forgone 90/30), tier -1 score 190"
       CHECK_JQ='([.solution.assignments[]|.taskId]|sort)==["P1","P2","P5"] and ([.solution.unassignedTasks[]|[.taskId,.forgonePrize]]|sort)==[["P3",90],["P4",30]] and any(.solution.qualityDetails[]; .tier==-1 and .score==190)' ;;
+    g15:cp_sat)
+      FILE="g15-line-runs.json"; EXP_JOB="SUCCEEDED"; EXP_SOLVER="OPTIMAL"
+      CHECK_DESC="7 runs (A, B in every shift, C in S2) and their 7 operators, no orphan"
+      CHECK_JQ='([.solution.assignments[]|.taskId|select(startswith("run-"))]|sort)==["run-A-S1","run-A-S2","run-A-S3","run-B-S1","run-B-S2","run-B-S3","run-C-S2"] and ([.solution.assignments[]|.taskId|select(startswith("op-"))]|sort)==["op-A-S1-1","op-A-S2-1","op-A-S3-1","op-B-S1-1","op-B-S2-1","op-B-S3-1","op-C-S2-1"]' ;;
+    g16:cp_sat)
+      FILE="g16-order-targets.json"; EXP_JOB="SUCCEEDED"; EXP_SOLVER="OPTIMAL"
+      CHECK_DESC="X runs twice (cap 200), Y once; no run in the blocked S2"
+      CHECK_JQ='([.solution.assignments[]|.taskId|select(startswith("run-X-"))]|length)==2 and ([.solution.assignments[]|.taskId|select(startswith("run-Y-"))]|length)==1 and ([.solution.assignments[]|.taskId|select(endswith("-S2"))]|length)==0' ;;
     *) return 1 ;;
   esac
   return 0
@@ -71,9 +79,9 @@ spec() {
 
 if [ "$ENGINE" = "timefold" ]; then
   IDS=(g1 g2 g3)
-  REJECTED=(g8-jobshop.json g9-roster.json g10-project.json g11-prize-collecting.json)
+  REJECTED=(g8-jobshop.json g9-roster.json g10-project.json g11-prize-collecting.json g15-line-runs.json g16-order-targets.json)
 else
-  IDS=(g1 g2 g3 g8 g9 g10 g11)
+  IDS=(g1 g2 g3 g8 g9 g10 g11 g15 g16)
   REJECTED=()
 fi
 

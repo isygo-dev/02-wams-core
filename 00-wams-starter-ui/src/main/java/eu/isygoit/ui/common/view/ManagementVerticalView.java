@@ -47,7 +47,7 @@ public class ManagementVerticalView extends VerticalLayout implements BeforeEnte
     }
 
     @Override
-    public final void beforeEnter(BeforeEnterEvent event) {
+    public void beforeEnter(BeforeEnterEvent event) {
         String currentPath = event.getLocation().getPathWithQueryParameters(); // Better: includes query params if any
         if (!SecurityUtils.isUserLoggedIn()) {
             UI.getCurrent().getPage().setLocation("login?redirect=" + java.net.URLEncoder.encode(currentPath, java.nio.charset.StandardCharsets.UTF_8));
