@@ -418,8 +418,8 @@ class KeyCard extends BaseCodeAssignableCard<KeyManagementView, KmsApiService, S
                 && metadata.getKeySpec() != eu.isygoit.enums.IEnumKeySpec.Types.SYMMETRIC_DEFAULT) {
             // AWS KMS rule: only symmetric encryption keys rotate automatically (the server refuses the others)
             com.vaadin.flow.component.notification.Notification.show(I18n.tWithDefault("kms.key.rotation.symmetric.only",
-                            "Automatic rotation is only available for symmetric encryption keys."), 5000,
-                    com.vaadin.flow.component.notification.Notification.Position.BOTTOM_END)
+                                    "Automatic rotation is only available for symmetric encryption keys."), 5000,
+                            com.vaadin.flow.component.notification.Notification.Position.BOTTOM_END)
                     .addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_WARNING);
             return;
         }

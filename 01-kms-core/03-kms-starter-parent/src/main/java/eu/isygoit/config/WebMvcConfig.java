@@ -9,13 +9,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final StringToMapConverter stringToMapConverter;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantRateLimitInterceptor rateLimitInterceptor;
 
     public WebMvcConfig(StringToMapConverter stringToMapConverter) {
         this.stringToMapConverter = stringToMapConverter;
     }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private TenantRateLimitInterceptor rateLimitInterceptor;
 
     @Override
     public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {

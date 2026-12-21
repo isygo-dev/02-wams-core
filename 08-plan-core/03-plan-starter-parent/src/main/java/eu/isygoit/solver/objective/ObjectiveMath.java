@@ -1,10 +1,6 @@
 package eu.isygoit.solver.objective;
 
-import eu.isygoit.dto.request.Objective;
-import eu.isygoit.dto.request.PlanningProblem;
-import eu.isygoit.dto.request.Resource;
-import eu.isygoit.dto.request.SetupEntry;
-import eu.isygoit.dto.request.SetupMatrix;
+import eu.isygoit.dto.request.*;
 import eu.isygoit.dto.request.params.LoadMetric;
 import eu.isygoit.dto.request.params.LoadObjectiveParams;
 import eu.isygoit.solver.spi.CandidateIndexView;

@@ -1,8 +1,8 @@
 package eu.isygoit.quartz.service;
 
 import eu.isygoit.enums.IEnumKeyExpirationModel;
-import eu.isygoit.enums.IKmsActionType;
 import eu.isygoit.enums.IEnumKeyStatus;
+import eu.isygoit.enums.IKmsActionType;
 import eu.isygoit.model.KmsKey;
 import eu.isygoit.model.Tenant;
 import eu.isygoit.repository.KmsKeyRepository;
@@ -27,18 +27,15 @@ import java.util.stream.Collectors;
 @Service
 public class KeyExpiryNotificationService extends AbstractJobService {
 
+    private static final String EMAIL_SUBJECT = "KMS key expiring soon";
     @Autowired
     private KmsKeyRepository kmsKeyRepository;
-
     @Autowired
     private TenantRepository tenantRepository;
-
     @Autowired
     private IAuditService auditService;
-
     @Value("${kms.key.expiry.warning.days:7}") // configurable warning period, default 7 days
     private int warningDays;
-
     /**
      * E-mail recipients of the expiry warnings (comma separated), for every tenant without its own list. Empty (default)
      * = no e-mail, the warning is only logged and audited. A tenant can have its own list in
@@ -46,13 +43,10 @@ public class KeyExpiryNotificationService extends AbstractJobService {
      */
     @Value("${app.kms.key-expiry.notification.recipients:}")
     private String defaultRecipients = "";
-
     @Autowired
     private org.springframework.core.env.Environment environment;
-
     @Autowired
     private eu.isygoit.service.IMsgService msgService;
-
     @Autowired
     private eu.isygoit.config.AppProperties appProperties;
 
@@ -134,8 +128,6 @@ public class KeyExpiryNotificationService extends AbstractJobService {
         }
         return new NotificationResult(notifiedCount, errorCount);
     }
-
-    private static final String EMAIL_SUBJECT = "KMS key expiring soon";
 
     /**
      * Recipients of the tenant: its own list, otherwise the default one.

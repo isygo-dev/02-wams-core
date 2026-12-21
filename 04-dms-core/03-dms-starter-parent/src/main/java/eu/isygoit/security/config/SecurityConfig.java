@@ -38,7 +38,9 @@ public class SecurityConfig {
     /**
      * Same pattern as the one the JWT filter skips (see AbstractJwtAuthFilter).
      */
-    /** Any request path containing a "public" segment (former Ant pattern /public/*, not expressible as a PathPattern). */
+    /**
+     * Any request path containing a "public" segment (former Ant pattern /public/*, not expressible as a PathPattern).
+     */
     private static final String PUBLIC_SEGMENT = "public";
 
     private static final String[] AUTH_URIS = {"/api/v1/auth/**"};
@@ -55,13 +57,52 @@ public class SecurityConfig {
             "/webjars/**",
             "/swagger-ui.html"
     };
-
+    /**
+     * Minimum length expected for the JWT signing secret.
+     */
+    private static final int MIN_JWT_SECRET_LENGTH = 32;
     private final JwtKmsClientAuthFilter jwtAuthFilter;
     private final AppProperties appProperties;
-
-    /** Optional (not part of the constructor) so that the configuration can be built without a Spring context. */
+    /**
+     * Optional (not part of the constructor) so that the configuration can be built without a Spring context.
+     */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.core.env.Environment environment;
+
+    private static boolean hasPublicSegment(jakarta.servlet.http.HttpServletRequest request) {
+        String path = request.getRequestURI();
+        if (path == null) {
+            return false;
+        }
+        for (String segment : path.split("/")) {
+            if (PUBLIC_SEGMENT.equals(segment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static RequestMatcher[] toMatchers(String[] patterns) {
+        RequestMatcher[] matchers = new RequestMatcher[patterns.length];
+        for (int i = 0; i < patterns.length; i++) {
+            matchers[i] = PathPatternRequestMatcher.withDefaults().matcher(patterns[i]);
+        }
+        return matchers;
+    }
+
+    private static String[] concat(String[] first, String[] second) {
+        String[] result = new String[first.length + second.length];
+        System.arraycopy(first, 0, result, 0, first.length);
+        System.arraycopy(second, 0, result, first.length, second.length);
+        return result;
+    }
+
+    private static String[] split(String value) {
+        if (!StringUtils.hasText(value)) {
+            return new String[0];
+        }
+        return StringUtils.tokenizeToStringArray(value, ",");
+    }
 
     /**
      * Security filter chain security filter chain.
@@ -132,44 +173,6 @@ public class SecurityConfig {
         return StringUtils.hasText(signature) && StringUtils.hasText(message)
                 && HmacHelper.validateHmac(message, signature, appProperties.getShouldNotFilterKey());
     }
-
-    private static boolean hasPublicSegment(jakarta.servlet.http.HttpServletRequest request) {
-        String path = request.getRequestURI();
-        if (path == null) {
-            return false;
-        }
-        for (String segment : path.split("/")) {
-            if (PUBLIC_SEGMENT.equals(segment)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static RequestMatcher[] toMatchers(String[] patterns) {
-        RequestMatcher[] matchers = new RequestMatcher[patterns.length];
-        for (int i = 0; i < patterns.length; i++) {
-            matchers[i] = PathPatternRequestMatcher.withDefaults().matcher(patterns[i]);
-        }
-        return matchers;
-    }
-
-    private static String[] concat(String[] first, String[] second) {
-        String[] result = new String[first.length + second.length];
-        System.arraycopy(first, 0, result, 0, first.length);
-        System.arraycopy(second, 0, result, first.length, second.length);
-        return result;
-    }
-
-    private static String[] split(String value) {
-        if (!StringUtils.hasText(value)) {
-            return new String[0];
-        }
-        return StringUtils.tokenizeToStringArray(value, ",");
-    }
-
-    /** Minimum length expected for the JWT signing secret. */
-    private static final int MIN_JWT_SECRET_LENGTH = 32;
 
     /**
      * Fails the startup (when app.security.fail-fast=true) if a security-critical secret is missing or weak.

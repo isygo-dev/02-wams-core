@@ -21,23 +21,13 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.plan.PlanFeignService;
 import eu.isygoit.ui.common.filters.FilterBar;
 import eu.isygoit.ui.common.view.AbstractPaginatedView;
-import eu.isygoit.ui.plan.common.PlanEnumTag;
-import eu.isygoit.ui.plan.common.PlanErrors;
-import eu.isygoit.ui.plan.common.PlanFormats;
-import eu.isygoit.ui.plan.common.PlanJobStatusRules;
-import eu.isygoit.ui.plan.common.PlanPush;
+import eu.isygoit.ui.plan.common.*;
 import eu.isygoit.ui.plan.layout.PlanMainLayout;
 import jakarta.annotation.security.PermitAll;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * Planning jobs list (route {@code plan/jobs}), aligned on the EDYRA pilot {@code StudentView}: server-side
@@ -57,11 +47,12 @@ import java.util.Objects;
 @PermitAll
 public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
 
+    /**
+     * Status refresh period while at least one job of the page is being computed.
+     */
+    private static final int STATUS_POLL_MILLIS = 15_000;
     private final PlanFeignService service;
     private final PlanJobActions actions;
-
-    /** Status refresh period while at least one job of the page is being computed. */
-    private static final int STATUS_POLL_MILLIS = 15_000;
     private Registration pollRegistration;
     private volatile boolean pollInFlight;
 
@@ -77,6 +68,27 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
     // ══════════════════════════════════════════════════════════════
     //  Live status refresh (every 15 s, asynchronous)
     // ══════════════════════════════════════════════════════════════
+
+    private static boolean statusChanged(List<PlanJobMinDto> current, List<PlanJobMinDto> fresh) {
+        if (current.size() != fresh.size()) {
+            return true;
+        }
+        for (int i = 0; i < current.size(); i++) {
+            PlanJobMinDto a = current.get(i);
+            PlanJobMinDto b = fresh.get(i);
+            if (!Objects.equals(a.getId(), b.getId())
+                    || a.getStatus() != b.getStatus()
+                    || !Objects.equals(a.getCompletedAt(), b.getCompletedAt())
+                    || !Objects.equals(a.getMessage(), b.getMessage())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Comparator<PlanJobMinDto> byInstant(java.util.function.Function<PlanJobMinDto, java.time.Instant> instant) {
+        return Comparator.comparing(instant, Comparator.nullsLast(Comparator.naturalOrder()));
+    }
 
     @Override
     protected void onAttach(AttachEvent event) {
@@ -96,6 +108,10 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
         event.getUI().setPollInterval(-1);
         super.onDetach(event);
     }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Contract: fetch / render / filter / create
+    // ══════════════════════════════════════════════════════════════
 
     /**
      * Runs on the UI thread at each poll: when the page holds a job being computed, re-fetches the page off the
@@ -135,31 +151,6 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
                 }
             });
         });
-    }
-
-    private static boolean statusChanged(List<PlanJobMinDto> current, List<PlanJobMinDto> fresh) {
-        if (current.size() != fresh.size()) {
-            return true;
-        }
-        for (int i = 0; i < current.size(); i++) {
-            PlanJobMinDto a = current.get(i);
-            PlanJobMinDto b = fresh.get(i);
-            if (!Objects.equals(a.getId(), b.getId())
-                    || a.getStatus() != b.getStatus()
-                    || !Objects.equals(a.getCompletedAt(), b.getCompletedAt())
-                    || !Objects.equals(a.getMessage(), b.getMessage())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // ══════════════════════════════════════════════════════════════
-    //  Contract: fetch / render / filter / create
-    // ══════════════════════════════════════════════════════════════
-
-    private static Comparator<PlanJobMinDto> byInstant(java.util.function.Function<PlanJobMinDto, java.time.Instant> instant) {
-        return Comparator.comparing(instant, Comparator.nullsLast(Comparator.naturalOrder()));
     }
 
     @Override

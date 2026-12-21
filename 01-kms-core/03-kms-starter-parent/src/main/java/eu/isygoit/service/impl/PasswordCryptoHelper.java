@@ -1,23 +1,16 @@
 package eu.isygoit.service.impl;
 
-import eu.isygoit.constants.TenantConstants;
-import eu.isygoit.dto.data.KeyPairMaterial;
-import eu.isygoit.enums.IEnumKeySpec;
-import eu.isygoit.enums.IEnumSignatureAlgorithm;
-import eu.isygoit.enums.IKmsActionType;
-import eu.isygoit.exception.*;
-import eu.isygoit.model.DigestConfig;
-import eu.isygoit.model.KmsAuditLog;
-import eu.isygoit.model.PEBConfig;
-import eu.isygoit.repository.DigesterConfigRepository;
-import eu.isygoit.repository.KmsAuditLogRepository;
-import eu.isygoit.repository.PEBConfigRepository;
-import eu.isygoit.service.ICryptoService;
-import eu.isygoit.utils.AadEncoder;
-import jakarta.validation.constraints.NotNull;
-import lombok.extern.slf4j.Slf4j;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import eu.isygoit.constants.TenantConstants;
+import eu.isygoit.exception.DigestConfigCompositionException;
+import eu.isygoit.exception.ImportKeyMaterialException;
+import eu.isygoit.model.DigestConfig;
+import eu.isygoit.model.PEBConfig;
+import eu.isygoit.repository.DigesterConfigRepository;
+import eu.isygoit.repository.PEBConfigRepository;
+import jakarta.validation.constraints.NotNull;
+import lombok.extern.slf4j.Slf4j;
 import org.jasypt.digest.PooledStringDigester;
 import org.jasypt.digest.StringDigester;
 import org.jasypt.digest.config.SimpleStringDigesterConfig;
@@ -29,27 +22,12 @@ import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
 import org.jasypt.util.password.ConfigurablePasswordEncryptor;
 import org.jasypt.util.password.PasswordEncryptor;
 import org.jasypt.util.password.StrongPasswordEncryptor;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.security.spec.ECGenParameterSpec;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
-import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Jasypt based helpers (US-KMS-030): the PBE string encryptor, the string digester and the password encryptor of a
@@ -62,7 +40,9 @@ public class PasswordCryptoHelper {
     private final PEBConfigRepository pebConfigRepository;
     private final DigesterConfigRepository digesterConfigRepository;
 
-    /** Jasypt encryptors are expensive to build: cached by the content of their configuration (never stale). */
+    /**
+     * Jasypt encryptors are expensive to build: cached by the content of their configuration (never stale).
+     */
     private final Cache<List<Object>, Object> encryptorCache = Caffeine.newBuilder()
             .maximumSize(200)
             .expireAfterAccess(1, TimeUnit.HOURS)
@@ -73,12 +53,19 @@ public class PasswordCryptoHelper {
         this.digesterConfigRepository = digesterConfigRepository;
     }
 
+    private static Object[] digestFields(String kind, DigestConfig c) {
+        return new Object[]{kind, c.getAlgorithm(), c.getIterations(), c.getSaltSizeBytes(), c.getSaltGenerator(),
+                c.getProviderName(), c.getProviderClassName(), c.getInvertPositionOfSaltInMessageBeforeDigesting(),
+                c.getInvertPositionOfPlainSaltInEncryptionResults(), c.getUseLenientSaltSizeCheck(), c.getPoolSize(),
+                c.getStringOutputType()};
+    }
+
+    // ====================== Jasypt Helpers ======================
+
     @SuppressWarnings("unchecked")
     private <T> T cachedEncryptor(java.util.function.Supplier<T> factory, Object... configFields) {
         return (T) encryptorCache.get(Arrays.asList(configFields), k -> factory.get());
     }
-
-    // ====================== Jasypt Helpers ======================
 
     private StringEncryptor pebStringEncryptor(PEBConfig pebConfig) {
         PooledPBEStringEncryptor encryptor = new PooledPBEStringEncryptor();
@@ -158,21 +145,14 @@ public class PasswordCryptoHelper {
         return encryptor;
     }
 
-    private static Object[] digestFields(String kind, DigestConfig c) {
-        return new Object[]{kind, c.getAlgorithm(), c.getIterations(), c.getSaltSizeBytes(), c.getSaltGenerator(),
-                c.getProviderName(), c.getProviderClassName(), c.getInvertPositionOfSaltInMessageBeforeDigesting(),
-                c.getInvertPositionOfPlainSaltInEncryptionResults(), c.getUseLenientSaltSizeCheck(), c.getPoolSize(),
-                c.getStringOutputType()};
-    }
-
     public StringEncryptor getPebEncryptor(String tenant) {
         Optional<PEBConfig> optional = pebConfigRepository.findFirstByTenantIgnoreCase(tenant);
         if (optional.isEmpty()) {
             optional = pebConfigRepository.findFirstByTenantIgnoreCase(TenantConstants.DEFAULT_TENANT_NAME);
         }
         return optional.map(c -> this.<StringEncryptor>cachedEncryptor(() -> pebStringEncryptor(c),
-                "peb", c.getPassword(), c.getAlgorithm(), c.getKeyObtentionIterations(), c.getPoolSize(),
-                c.getProviderName(), c.getProviderClassName(), c.getSaltGenerator(), c.getStringOutputType()))
+                        "peb", c.getPassword(), c.getAlgorithm(), c.getKeyObtentionIterations(), c.getPoolSize(),
+                        c.getProviderName(), c.getProviderClassName(), c.getSaltGenerator(), c.getStringOutputType()))
                 .orElseGet(this::stringEncryptorDefault);
     }
 

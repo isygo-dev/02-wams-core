@@ -35,8 +35,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class KmsAuditAspect {
 
+    /**
+     * Request attribute holding the encryption context of the call (read by the audit service).
+     */
+    public static final String ENCRYPTION_CONTEXT_ATTRIBUTE = "kms.audit.encryptionContext";
     private static final String STATUS_FAILURE = "FAILURE";
-
     /**
      * Controller methods whose name does not map directly to an action name.
      */
@@ -45,17 +48,11 @@ public class KmsAuditAspect {
             "listRetirableGrants", "LIST_RETIRED_GRANTS",
             "listCustomKeyStores", "LIST_CUSTOM_KEY_STORE"
     );
-
     private static final String[] KEY_ID_GETTERS = {"getKeyId", "getSourceKeyId", "getTargetKeyId", "getDestinationKeyId"};
-
     private final Map<String, Optional<IKmsActionType.Types>> actionCache = new ConcurrentHashMap<>();
-
     private final IAuditService auditService;
     private final RequestContextService requestContextService;
     private final eu.isygoit.repository.KmsKeyRepository kmsKeyRepository;
-
-    /** Request attribute holding the encryption context of the call (read by the audit service). */
-    public static final String ENCRYPTION_CONTEXT_ATTRIBUTE = "kms.audit.encryptionContext";
 
     /**
      * Audits the failed calls of the KMS controller.

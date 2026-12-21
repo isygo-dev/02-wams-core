@@ -41,7 +41,9 @@ public class KeyPolicyService implements IKeyPolicyService {
     private final KmsKeyGrantRepository kmsKeyGrantRepository;
     private final ObjectMapper objectMapper;
 
-    /** Maximum number of active grants per key (US-KMS-050); 0 or less = unlimited. */
+    /**
+     * Maximum number of active grants per key (US-KMS-050); 0 or less = unlimited.
+     */
     @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-grants-per-key:0}")
     private int maxGrantsPerKey = 0;
 

@@ -8,12 +8,7 @@ import eu.isygoit.model.schema.SchemaConstantSize;
 import eu.isygoit.model.schema.SchemaIndexConstantName;
 import eu.isygoit.model.schema.SchemaTableConstantName;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.Setter;
-import lombok.ToString;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 
@@ -82,15 +77,21 @@ public class KmsAuditLog extends AuditableEntity<Long> implements ITenantAssigna
     @Column(name = SchemaColumnConstantName.C_EXECUTION_TIME_MS)
     private Long executionTimeMs; // Time taken in milliseconds
 
-    /** Correlation id of the HTTP request (also the X-Request-Id response header); null for system events. */
+    /**
+     * Correlation id of the HTTP request (also the X-Request-Id response header); null for system events.
+     */
     @Column(name = SchemaColumnConstantName.C_REQUEST_ID, length = 64)
     private String requestId;
 
-    /** USER (API caller) or SYSTEM (scheduled job). */
+    /**
+     * USER (API caller) or SYSTEM (scheduled job).
+     */
     @Column(name = SchemaColumnConstantName.C_CALLER_TYPE, length = 20)
     private String callerType;
 
-    /** Key version concerned by the event (system events such as automatic rotation). */
+    /**
+     * Key version concerned by the event (system events such as automatic rotation).
+     */
     @Column(name = SchemaColumnConstantName.C_KEY_VERSION_ID, length = 64)
     private String keyVersionId;
 

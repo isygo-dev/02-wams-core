@@ -10,7 +10,9 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.progressbar.ProgressBar;
-import eu.isygoit.dto.KmsDtos.*;
+import eu.isygoit.dto.KmsDtos.ListAliasesResponse;
+import eu.isygoit.dto.KmsDtos.ListCustomKeyStoresResponse;
+import eu.isygoit.dto.KmsDtos.ListKeysResponse;
 import eu.isygoit.dto.common.NextCodeDto;
 import eu.isygoit.dto.common.PaginatedResponseDto;
 import eu.isygoit.dto.common.RandomKeyDto;
@@ -44,9 +46,9 @@ public class KeyStatisticsPanel extends VerticalLayout {
     // Type group
     private StatCard symmetricCard;
     private StatCard asymmetricCard;
-    private StatCard rotationEnabledCard;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::loadStatistics);
+    private StatCard rotationEnabledCard;
     // Usage group
-    private StatCard encryptDecryptCard;
+    private StatCard encryptDecryptCard;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::loadStatistics);
     private StatCard signVerifyCard;
     private StatCard macCard;
     // Resources group

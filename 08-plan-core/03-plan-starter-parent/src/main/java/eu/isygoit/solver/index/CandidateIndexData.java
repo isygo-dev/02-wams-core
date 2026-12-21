@@ -31,7 +31,9 @@ final class CandidateIndexData {
     String[] setupClassNames;
 
     int[] duration;
-    /** Per task: flattened {offset0, length0, offset1, length1, ...} of the task breaks (empty when none). */
+    /**
+     * Per task: flattened {offset0, length0, offset1, length1, ...} of the task breaks (empty when none).
+     */
     int[][] breaks;
     int[] demand;
     int[] priority;

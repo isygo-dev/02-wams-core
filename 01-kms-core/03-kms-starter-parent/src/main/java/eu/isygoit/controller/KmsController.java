@@ -59,40 +59,41 @@ import java.util.stream.Collectors;
 @Tag(name = "KMS Keys", description = "Key Management Service - All cryptographic operations and key management endpoints")
 public class KmsController extends ControllerUtils implements KmsServiceApi {
 
-    @Autowired
-    private IKeyManagementService keyManagementService;
-
-    @Autowired
-    private IEncryptionService encryptionService;
-
-    @Autowired
-    private ISigningService signingService;
-
-    @Autowired
-    private IKeyPolicyService keyPolicyService;
-
-    @Autowired
-    private IKeyVersionService keyVersionService;
-
-    @Autowired
-    private IDataKeyService dataKeyService;
-
-    @Autowired
-    private IAuditService auditService;
-
-
-    @Autowired
-    private IMultiRegionService multiRegionService;
-
-    @Autowired
-    private ICustomKeyStoreService customKeyStoreService;
-
-    private ObjectMapper objectMapper = new ObjectMapper();
-
     /**
      * Request attribute holding the exception class name of the error response (read by the audit aspect).
      */
     public static final String AUDIT_ERROR_CODE_ATTRIBUTE = "kms.audit.errorCode";
+    @Autowired
+    private IKeyManagementService keyManagementService;
+    @Autowired
+    private IEncryptionService encryptionService;
+    @Autowired
+    private ISigningService signingService;
+    @Autowired
+    private IKeyPolicyService keyPolicyService;
+    @Autowired
+    private IKeyVersionService keyVersionService;
+    @Autowired
+    private IDataKeyService dataKeyService;
+    @Autowired
+    private IAuditService auditService;
+    @Autowired
+    private IMultiRegionService multiRegionService;
+    @Autowired
+    private ICustomKeyStoreService customKeyStoreService;
+    private ObjectMapper objectMapper = new ObjectMapper();
+    /**
+     * When true the error responses of the KMS API have the body {code, message, requestId} (default false: the body
+     * of the shared exception handler is kept).
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.error-body.enabled:false}")
+    private boolean errorBodyEnabled = false;
+    /**
+     * Development aid: the error body also carries the root cause and the first stack frames (default false, never
+     * enable it in production).
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.error-body.include-details:false}")
+    private boolean errorBodyDetails = false;
 
     @Override
     public ResponseEntity getBackExceptionResponse(Throwable e) {
@@ -135,20 +136,6 @@ public class KmsController extends ControllerUtils implements KmsServiceApi {
         }
         return ResponseEntity.status(status).body(body);
     }
-
-    /**
-     * When true the error responses of the KMS API have the body {code, message, requestId} (default false: the body
-     * of the shared exception handler is kept).
-     */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.error-body.enabled:false}")
-    private boolean errorBodyEnabled = false;
-
-    /**
-     * Development aid: the error body also carries the root cause and the first stack frames (default false, never
-     * enable it in production).
-     */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.error-body.include-details:false}")
-    private boolean errorBodyDetails = false;
 
     // ============================================================================
     // Shared helpers: one place for the context, the audit and the error mapping

@@ -782,12 +782,14 @@ public final class KmsDtos {
     @Schema(description = "Encrypt request")
     public static class EncryptRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Plaintext as base64‑encoded string", required = true)
         @lombok.ToString.Exclude
-        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
+        @NotNull
+        @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String plaintext;
 
         @Schema(description = "Encryption context (key‑value pairs)")
@@ -827,7 +829,8 @@ public final class KmsDtos {
     @Schema(description = "Decrypt request")
     public static class DecryptRequest {
         @Schema(description = "Ciphertext as base64‑encoded string", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_CIPHERTEXT_BASE64_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_CIPHERTEXT_BASE64_LENGTH)
         private String ciphertextBlob;
 
         @Schema(description = "Encryption context (key‑value pairs)")
@@ -876,11 +879,13 @@ public final class KmsDtos {
         private String sourceKeyId;
 
         @Schema(description = "Destination key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String destinationKeyId;
 
         @Schema(description = "Ciphertext to re‑encrypt", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_CIPHERTEXT_BASE64_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_CIPHERTEXT_BASE64_LENGTH)
         private String ciphertextBlob;
 
         @Schema(description = "Source encryption context")
@@ -930,7 +935,8 @@ public final class KmsDtos {
     @Schema(description = "Generate data key request")
     public static class GenerateDataKeyRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key size in bits (e.g., 256)")
@@ -985,7 +991,8 @@ public final class KmsDtos {
     @Schema(description = "Generate data key without plaintext request")
     public static class GenerateDataKeyWithoutPlaintextRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key specification")
@@ -1083,7 +1090,8 @@ public final class KmsDtos {
     @Schema(description = "Generate data key pair without plaintext request")
     public static class GenerateDataKeyPairWithoutPlaintextRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key pair specification", required = true)
@@ -1132,11 +1140,13 @@ public final class KmsDtos {
     @Schema(description = "Sign request")
     public static class SignRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Message (base64‑encoded)", required = true)
-        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
+        @NotNull
+        @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "Message type (RAW or DIGEST)")
@@ -1175,21 +1185,24 @@ public final class KmsDtos {
     @Schema(description = "Verify signature request")
     public static class VerifyRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key version to verify with (optional; when absent every enabled version is tried, current first)")
         private String keyVersionId;
 
         @Schema(description = "Original message (base64‑encoded)", required = true)
-        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
+        @NotNull
+        @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "Message type")
         private String messageType;
 
         @Schema(description = "Signature to verify (base64‑encoded)", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_SIGNATURE_BASE64_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_SIGNATURE_BASE64_LENGTH)
         private String signature;
 
         @Schema(description = "Signing algorithm", required = true)
@@ -1228,11 +1241,13 @@ public final class KmsDtos {
     @Schema(description = "Generate MAC request")
     public static class GenerateMacRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Message (base64‑encoded)", required = true)
-        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
+        @NotNull
+        @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "MAC algorithm (e.g., HMAC_SHA_256)", required = true)
@@ -1268,18 +1283,21 @@ public final class KmsDtos {
     @Schema(description = "Verify MAC request")
     public static class VerifyMacRequest {
         @Schema(description = "Key ID", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_KEY_ID_LENGTH)
         private String keyId;
 
         @Schema(description = "Key version to verify with (optional; when absent every enabled version is tried, current first)")
         private String keyVersionId;
 
         @Schema(description = "Original message (base64‑encoded)", required = true)
-        @NotNull @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
+        @NotNull
+        @Size(max = KmsLimits.MAX_INPUT_BASE64_LENGTH)
         private String message;
 
         @Schema(description = "MAC to verify (base64‑encoded)", required = true)
-        @NotBlank @Size(max = KmsLimits.MAX_MAC_BASE64_LENGTH)
+        @NotBlank
+        @Size(max = KmsLimits.MAX_MAC_BASE64_LENGTH)
         private String mac;
 
         @Schema(description = "MAC algorithm", required = true)
@@ -1343,7 +1361,9 @@ public final class KmsDtos {
     @Schema(description = "Generate random bytes request")
     public static class GenerateRandomRequest {
         @Schema(description = "Number of random bytes (1‑1024)", required = true)
-        @NotNull @Min(0) @Max(KmsLimits.MAX_RANDOM_BYTES)
+        @NotNull
+        @Min(0)
+        @Max(KmsLimits.MAX_RANDOM_BYTES)
         private Integer numberOfBytes;
     }
 

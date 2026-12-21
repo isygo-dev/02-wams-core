@@ -20,7 +20,9 @@ import java.util.List;
 @Service
 public class KmsAuditPurgeService extends AbstractJobService {
 
-    /** Safety bound on the number of batches of one run (the remainder is purged by the next run). */
+    /**
+     * Safety bound on the number of batches of one run (the remainder is purged by the next run).
+     */
     private static final int MAX_BATCHES_PER_RUN = 1000;
 
     @Autowired

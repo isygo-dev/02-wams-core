@@ -15,12 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 /**
  * Evaluates key policies (AWS-like JSON: Statement[{Effect, Principal, Action, Resource}]) and grants.
@@ -33,11 +28,6 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class KeyAuthorizationService implements IKeyAuthorizationService {
 
-    private final KmsKeyPolicyRepository kmsKeyPolicyRepository;
-    private final KmsKeyGrantRepository kmsKeyGrantRepository;
-    private final ObjectMapper objectMapper;
-    private final eu.isygoit.repository.KmsKeyRepository kmsKeyRepository;
-
     private static final String SERVICE_ALIAS_PREFIX = "alias/wams/";
     private static final java.util.Set<IKmsActionType.Types> CRYPTO_ACTIONS = java.util.EnumSet.of(
             IKmsActionType.Types.ENCRYPT, IKmsActionType.Types.DECRYPT, IKmsActionType.Types.RE_ENCRYPT,
@@ -45,12 +35,19 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
             IKmsActionType.Types.VERIFY_MAC, IKmsActionType.Types.GENERATE_DATA_KEY,
             IKmsActionType.Types.GENERATE_DATA_KEY_WITHOUT_PLAINTEXT, IKmsActionType.Types.GENERATE_DATA_KEY_PAIR,
             IKmsActionType.Types.GENERATE_DATA_KEY_PAIR_WITHOUT_PLAINTEXT);
-
-    /** off | permissive (default: log and audit only) | enforce */
+    private final KmsKeyPolicyRepository kmsKeyPolicyRepository;
+    private final KmsKeyGrantRepository kmsKeyGrantRepository;
+    private final ObjectMapper objectMapper;
+    private final eu.isygoit.repository.KmsKeyRepository kmsKeyRepository;
+    /**
+     * off | permissive (default: log and audit only) | enforce
+     */
     @Value("${app.kms.authz.mode:permissive}")
     private String modeValue = "permissive";
 
-    /** Keys without a key policy keep the legacy behavior (allowed) unless this is false. */
+    /**
+     * Keys without a key policy keep the legacy behavior (allowed) unless this is false.
+     */
     @Value("${app.kms.authz.allow-keys-without-policy:true}")
     private boolean allowKeysWithoutPolicy = true;
 
@@ -138,7 +135,7 @@ public class KeyAuthorizationService implements IKeyAuthorizationService {
      * @return [explicitDeny, allow]
      */
     private boolean[] evaluateStatements(JsonNode statements, List<String> principals, IKmsActionType.Types action,
-                                          Map<String, String> encryptionContext, String callerTenant, String keyId) {
+                                         Map<String, String> encryptionContext, String callerTenant, String keyId) {
         boolean deny = false;
         boolean allow = false;
         if (statements == null) {

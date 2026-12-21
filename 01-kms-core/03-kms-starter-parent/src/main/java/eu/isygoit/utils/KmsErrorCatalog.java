@@ -10,9 +10,6 @@ import java.util.Map;
  */
 public final class KmsErrorCatalog {
 
-    public record Entry(String code, int httpStatus, String meaning, String hint) {
-    }
-
     private static final Map<String, Entry> ENTRIES = new LinkedHashMap<>();
 
     static {
@@ -63,5 +60,8 @@ public final class KmsErrorCatalog {
     public static String hintOf(String code) {
         Entry entry = ENTRIES.get(code);
         return entry == null ? null : entry.hint();
+    }
+
+    public record Entry(String code, int httpStatus, String meaning, String hint) {
     }
 }

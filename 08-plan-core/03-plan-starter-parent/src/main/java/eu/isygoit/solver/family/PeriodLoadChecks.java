@@ -1,8 +1,8 @@
 package eu.isygoit.solver.family;
 
+import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.dto.request.params.LoadMetric;
 import eu.isygoit.dto.request.params.PeriodSpec;
-import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.solver.objective.NetLoad;
 import eu.isygoit.solver.spi.*;
 

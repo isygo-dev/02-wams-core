@@ -11,7 +11,10 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Requires each scoped resource to have at least one continuous rest window per complete Monday-to-Monday week.
@@ -23,6 +26,30 @@ public class MinWeeklyRestFamily implements ConstraintFamily {
     public static final String TYPE = "min_weekly_rest";
     public static final String CODE = "MIN_WEEKLY_REST_NOT_REACHED";
     private static final PeriodSpec WEEK = new PeriodSpec(PeriodSpec.Unit.WEEK, null);
+
+    static int longestRest(int weekStart, int weekEnd, List<int[]> assignments) {
+        List<int[]> ordered = assignments.stream()
+                .map(interval -> new int[]{Math.max(weekStart, interval[0]), Math.min(weekEnd, interval[1])})
+                .filter(interval -> interval[0] < interval[1])
+                .sorted(Comparator.comparingInt(interval -> interval[0]))
+                .toList();
+        int cursor = weekStart;
+        int longest = 0;
+        for (int[] interval : ordered) {
+            longest = Math.max(longest, interval[0] - cursor);
+            cursor = Math.max(cursor, interval[1]);
+        }
+        return Math.max(longest, weekEnd - cursor);
+    }
+
+    public static boolean isCompleteWeek(CandidateIndexView index, int lo, int hi, ZoneId zone) {
+        Instant start = index.horizon().toInstant(lo);
+        Instant end = index.horizon().toInstant(hi);
+        LocalDateTime localStart = LocalDateTime.ofInstant(start, zone);
+        LocalDateTime localEnd = LocalDateTime.ofInstant(end, zone);
+        return localStart.getDayOfWeek() == DayOfWeek.MONDAY && localStart.toLocalTime().toSecondOfDay() == 0
+                && localEnd.getDayOfWeek() == DayOfWeek.MONDAY && localEnd.toLocalTime().toSecondOfDay() == 0;
+    }
 
     @Override
     public String type() {
@@ -136,30 +163,6 @@ public class MinWeeklyRestFamily implements ConstraintFamily {
                 }
             }
         };
-    }
-
-    static int longestRest(int weekStart, int weekEnd, List<int[]> assignments) {
-        List<int[]> ordered = assignments.stream()
-                .map(interval -> new int[]{Math.max(weekStart, interval[0]), Math.min(weekEnd, interval[1])})
-                .filter(interval -> interval[0] < interval[1])
-                .sorted(Comparator.comparingInt(interval -> interval[0]))
-                .toList();
-        int cursor = weekStart;
-        int longest = 0;
-        for (int[] interval : ordered) {
-            longest = Math.max(longest, interval[0] - cursor);
-            cursor = Math.max(cursor, interval[1]);
-        }
-        return Math.max(longest, weekEnd - cursor);
-    }
-
-    public static boolean isCompleteWeek(CandidateIndexView index, int lo, int hi, ZoneId zone) {
-        Instant start = index.horizon().toInstant(lo);
-        Instant end = index.horizon().toInstant(hi);
-        LocalDateTime localStart = LocalDateTime.ofInstant(start, zone);
-        LocalDateTime localEnd = LocalDateTime.ofInstant(end, zone);
-        return localStart.getDayOfWeek() == DayOfWeek.MONDAY && localStart.toLocalTime().toSecondOfDay() == 0
-                && localEnd.getDayOfWeek() == DayOfWeek.MONDAY && localEnd.toLocalTime().toSecondOfDay() == 0;
     }
 
 }

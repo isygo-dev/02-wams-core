@@ -6,7 +6,6 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.html.Div;
-import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
@@ -76,8 +75,8 @@ public class CmsCalendarView extends ManagementVerticalView implements AfterNavi
     private final ProgressBar loadingBar = new ProgressBar();
     private final Tabs viewTabs = new Tabs();
     private final Div viewContainer = new Div();
-    private final MonthlyCalendarView monthlyView;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::refresh);
-    private final WeeklyCalendarView weeklyView;
+    private final MonthlyCalendarView monthlyView;
+    private final WeeklyCalendarView weeklyView;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::refresh);
     private final DailyCalendarView dailyView;
     private LocalDate currentDate = LocalDate.now();
     private CalendarMode currentMode = CalendarMode.MONTH;
@@ -111,7 +110,7 @@ public class CmsCalendarView extends ManagementVerticalView implements AfterNavi
 
         configureControls();
         add(new eu.isygoit.ui.common.component.PageHeader("cms.calendar.view.schedule.title",
-                        "cms.calendar.view.schedule.subtitle").withAction(calendarSelector), buildNavigationBar(), viewTabs, viewContainer, loadingBar, feedback, eventCount, refreshFab);
+                "cms.calendar.view.schedule.subtitle").withAction(calendarSelector), buildNavigationBar(), viewTabs, viewContainer, loadingBar, feedback, eventCount, refreshFab);
 
         datePicker.setValue(currentDate);
         updateVisibleView();

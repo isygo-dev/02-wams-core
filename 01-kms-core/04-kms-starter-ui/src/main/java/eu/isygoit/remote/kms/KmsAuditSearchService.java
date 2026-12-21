@@ -15,10 +15,10 @@ public interface KmsAuditSearchService {
 
     @GetMapping
     ResponseEntity<KmsDtos.AuditPageResponse> search(@RequestParam(value = "keyId", required = false) String keyId,
-                                                      @RequestParam(value = "action", required = false) String action,
-                                                      @RequestParam(value = "principal", required = false) String principal,
-                                                      @RequestParam(value = "from", required = false) String from,
-                                                      @RequestParam(value = "to", required = false) String to,
-                                                      @RequestParam(value = "page", defaultValue = "0") int page,
-                                                      @RequestParam(value = "size", defaultValue = "100") int size);
+                                                     @RequestParam(value = "action", required = false) String action,
+                                                     @RequestParam(value = "principal", required = false) String principal,
+                                                     @RequestParam(value = "from", required = false) String from,
+                                                     @RequestParam(value = "to", required = false) String to,
+                                                     @RequestParam(value = "page", defaultValue = "0") int page,
+                                                     @RequestParam(value = "size", defaultValue = "100") int size);
 }

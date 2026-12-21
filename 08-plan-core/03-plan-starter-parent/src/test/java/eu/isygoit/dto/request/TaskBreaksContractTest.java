@@ -37,7 +37,7 @@ class TaskBreaksContractTest {
     @Test
     void jsonWithBreaksKeepsThemAndTotalsTheirLength() throws Exception {
         Task task = mapper.readValue("{\"id\":\"t1\",\"duration\":480,"
-                + "\"breaks\":[{\"offsetTicks\":120,\"lengthTicks\":30},{\"offsetTicks\":300,\"lengthTicks\":15}]}",
+                        + "\"breaks\":[{\"offsetTicks\":120,\"lengthTicks\":30},{\"offsetTicks\":300,\"lengthTicks\":15}]}",
                 Task.class);
 
         assertEquals(2, task.breaks().size());

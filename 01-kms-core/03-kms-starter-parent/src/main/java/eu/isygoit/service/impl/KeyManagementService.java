@@ -40,7 +40,11 @@ public class KeyManagementService implements IKeyManagementService {
     private static final int DEFAULT_PAGE_SIZE = 100;
     private static final int MIN_DELETION_WINDOW_DAYS = 7;
     private static final int MAX_DELETION_WINDOW_DAYS = 30;
-
+    private static final java.util.regex.Pattern ALIAS_NAME_PATTERN = java.util.regex.Pattern.compile("^[a-zA-Z0-9:/_-]{1,255}$");
+    /**
+     * Prefix reserved for the keys managed by WAMS services (US-KMS-049).
+     */
+    private static final String RESERVED_ALIAS_PREFIX = "alias/wams/";
     /**
      * Pending window used when the request gives none. Default 30 (as AWS KMS; it was 7 before), configurable with
      * app.kms.deletion.default-window-days; it applies to new schedules only, keys already pending keep their date.
@@ -48,25 +52,25 @@ public class KeyManagementService implements IKeyManagementService {
      */
     @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.default-window-days:30}")
     private int defaultDeletionWindowDays = MAX_DELETION_WINDOW_DAYS;
-
-    /** When true a pending key can only be deleted once its deletion date is reached (decision D-14). */
+    /**
+     * When true a pending key can only be deleted once its deletion date is reached (decision D-14).
+     */
     @org.springframework.beans.factory.annotation.Value("${app.kms.deletion.enforce-waiting-period:false}")
     private boolean enforceDeletionWaitingPeriod = false;
-
-    /** Resource quotas per tenant (US-KMS-050); 0 or less = unlimited. */
+    /**
+     * Resource quotas per tenant (US-KMS-050); 0 or less = unlimited.
+     */
     @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-keys:0}")
     private int quotaMaxKeys = 0;
-
     @org.springframework.beans.factory.annotation.Value("${app.kms.quota.max-aliases:0}")
     private int quotaMaxAliases = 0;
-
     @Autowired(required = false)
     private TenantQuotaService tenantQuotaService;
-
-    /** AWS style: listKeys entries carry only the key id and WRN (details through describeKey). Off by default. */
+    /**
+     * AWS style: listKeys entries carry only the key id and WRN (details through describeKey). Off by default.
+     */
     @org.springframework.beans.factory.annotation.Value("${app.kms.list-keys.reduced:false}")
     private boolean listKeysReduced = false;
-
     /**
      * While true (default) the key row keeps a copy of the current key material (readers fall back to it); the
      * material of reference is the one of the key version (US-KMS-032). Set to false once every key has a version
@@ -74,6 +78,65 @@ public class KeyManagementService implements IKeyManagementService {
      */
     @org.springframework.beans.factory.annotation.Value("${app.kms.key-material.legacy-column-write:true}")
     private boolean legacyColumnWrite = true;
+    @Autowired(required = false)
+    private KmsKeyUsageRepository kmsKeyUsageRepository;
+
+    @Autowired(required = false)
+    private KeyUsageCounterService keyUsageCounterService;
+    /**
+     * Maximum number of tags per key (AWS KMS: 50); 0 or less disables the limit.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.limits.max-tags-per-key:50}")
+    private int maxTagsPerKey = eu.isygoit.dto.KmsLimits.MAX_TAGS_PER_KEY;
+    /**
+     * Bounds of the automatic rotation period (US-KMS-042); AWS KMS uses 90-2560 days.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.min-period-days:90}")
+    private int rotationMinPeriodDays = 90;
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.max-period-days:2560}")
+    private int rotationMaxPeriodDays = 2560;
+    /**
+     * WAMS extension: allow automatic rotation of asymmetric and HMAC keys (off by default, as AWS KMS).
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.allow-asymmetric:false}")
+    private boolean rotationAllowAsymmetric = false;
+    /**
+     * Maximum number of on-demand rotations per key (AWS KMS: 10); 0 or less disables the limit.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.on-demand-limit:10}")
+    private int onDemandRotationLimit = 10;
+    /**
+     * When true listKeyRotations returns rotation events only (the initial version is not a rotation).
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.list-only-rotation-events:true}")
+    private boolean listOnlyRotationEvents = true;
+    @Autowired
+    private CustomKeyStoreRepository customKeyStoreRepository;
+    @Autowired
+    private TokenConfigRepository tokenConfigRepository;
+    @Autowired
+    private KmsKeyRepository kmsKeyRepository;
+    @Autowired
+    private KmsAuditLogRepository kmsAuditLogRepository;
+    @Autowired
+    private KmsKeyGrantRepository kmsKeyGrantRepository;
+    @Autowired
+    private KmsKeyVersionRepository kmsKeyVersionRepository;
+    @Autowired
+    private ICryptoService cryptoService;
+    @Autowired
+    private KmsAliasRepository kmsAliasRepository;
+    @Autowired
+    private KmsTagRepository kmsTagRepository;
+    @Autowired
+    private KmsKeyPolicyRepository kmsKeyPolicyRepository;
+    @Autowired
+    private KeyPolicyValidator keyPolicyValidator;
+    /**
+     * AWS style: when true every new alias must be named alias/<name> (off by default: existing clients use free names).
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.alias.require-prefix:false}")
+    private boolean aliasRequirePrefix = false;
 
     private byte[] legacyColumn(byte[] value) {
         return legacyColumnWrite ? value : null;
@@ -93,65 +156,9 @@ public class KeyManagementService implements IKeyManagementService {
         return key.getKeyMaterial();
     }
 
-    @Autowired(required = false)
-    private KmsKeyUsageRepository kmsKeyUsageRepository;
-
-    @Autowired(required = false)
-    private KeyUsageCounterService keyUsageCounterService;
-
     private int quota(String tenant, String name, int globalValue) {
         return tenantQuotaService != null ? tenantQuotaService.limit(tenant, name, globalValue) : globalValue;
     }
-
-    /** Maximum number of tags per key (AWS KMS: 50); 0 or less disables the limit. */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.limits.max-tags-per-key:50}")
-    private int maxTagsPerKey = eu.isygoit.dto.KmsLimits.MAX_TAGS_PER_KEY;
-
-    /** Bounds of the automatic rotation period (US-KMS-042); AWS KMS uses 90-2560 days. */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.min-period-days:90}")
-    private int rotationMinPeriodDays = 90;
-
-    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.max-period-days:2560}")
-    private int rotationMaxPeriodDays = 2560;
-
-    /** WAMS extension: allow automatic rotation of asymmetric and HMAC keys (off by default, as AWS KMS). */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.allow-asymmetric:false}")
-    private boolean rotationAllowAsymmetric = false;
-
-    /** Maximum number of on-demand rotations per key (AWS KMS: 10); 0 or less disables the limit. */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.on-demand-limit:10}")
-    private int onDemandRotationLimit = 10;
-
-    /** When true listKeyRotations returns rotation events only (the initial version is not a rotation). */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.rotation.list-only-rotation-events:true}")
-    private boolean listOnlyRotationEvents = true;
-
-    @Autowired
-    private CustomKeyStoreRepository customKeyStoreRepository;
-    @Autowired
-    private TokenConfigRepository tokenConfigRepository;
-    @Autowired
-    private KmsKeyRepository kmsKeyRepository;
-    @Autowired
-    private KmsAuditLogRepository kmsAuditLogRepository;
-    @Autowired
-    private KmsKeyGrantRepository kmsKeyGrantRepository;
-    @Autowired
-    private KmsKeyVersionRepository kmsKeyVersionRepository;
-    @Autowired
-    private ICryptoService cryptoService;
-
-    @Autowired
-    private KmsAliasRepository kmsAliasRepository;
-
-    @Autowired
-    private KmsTagRepository kmsTagRepository;
-
-    @Autowired
-    private KmsKeyPolicyRepository kmsKeyPolicyRepository;
-
-    @Autowired
-    private KeyPolicyValidator keyPolicyValidator;
 
     @Override
     public CreateKeyResponse createKey(String tenant, CreateKeyRequest request) {
@@ -706,9 +713,12 @@ public class KeyManagementService implements IKeyManagementService {
             return names;
         }
         switch (usage) {
-            case ENCRYPT_DECRYPT -> AlgorithmMapper.keySpecToEncryptionAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
-            case SIGN_VERIFY -> AlgorithmMapper.keySpecToSigningAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
-            case GENERATE_VERIFY_MAC -> AlgorithmMapper.keySpecToMacAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
+            case ENCRYPT_DECRYPT ->
+                    AlgorithmMapper.keySpecToEncryptionAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
+            case SIGN_VERIFY ->
+                    AlgorithmMapper.keySpecToSigningAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
+            case GENERATE_VERIFY_MAC ->
+                    AlgorithmMapper.keySpecToMacAlgo(key.getKeySpec()).forEach(a -> names.add(a.name()));
             default -> {
             }
         }
@@ -1188,15 +1198,6 @@ public class KeyManagementService implements IKeyManagementService {
             releasePrimaryAlias(tenant, alias.getTargetKeyId(), alias);
         }
     }
-
-    private static final java.util.regex.Pattern ALIAS_NAME_PATTERN = java.util.regex.Pattern.compile("^[a-zA-Z0-9:/_-]{1,255}$");
-
-    /** Prefix reserved for the keys managed by WAMS services (US-KMS-049). */
-    private static final String RESERVED_ALIAS_PREFIX = "alias/wams/";
-
-    /** AWS style: when true every new alias must be named alias/<name> (off by default: existing clients use free names). */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.alias.require-prefix:false}")
-    private boolean aliasRequirePrefix = false;
 
     private void validateAliasName(String aliasName) {
         if (aliasName == null || !ALIAS_NAME_PATTERN.matcher(aliasName).matches()) {

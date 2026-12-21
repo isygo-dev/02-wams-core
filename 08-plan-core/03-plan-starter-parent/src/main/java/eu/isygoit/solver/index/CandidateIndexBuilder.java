@@ -301,6 +301,15 @@ public final class CandidateIndexBuilder {
             return false;
         }
 
+        private static int[] flattenBreaks(Task task) {
+            int[] flat = new int[task.breaks().size() * 2];
+            for (int i = 0; i < task.breaks().size(); i++) {
+                flat[2 * i] = task.breaks().get(i).offsetTicks();
+                flat[2 * i + 1] = task.breaks().get(i).lengthTicks();
+            }
+            return flat;
+        }
+
         CandidateIndex run() {
             check();
             if (h > limits.getMaxHorizonTicks()) {
@@ -333,11 +342,11 @@ public final class CandidateIndexBuilder {
             return new CandidateIndex(d);
         }
 
+        // ------------------------------------------------------------------ 1. ids, slots, tasks
+
         private void check() {
             SolveCancelledException.check(token, startNanos, budgetSeconds);
         }
-
-        // ------------------------------------------------------------------ 1. ids, slots, tasks
 
         private void tick() {
             if ((++counter & 1023) == 0) {
@@ -407,15 +416,6 @@ public final class CandidateIndexBuilder {
                 d.duration[t] = task.duration() != null ? task.duration() : slotDefaultDuration(t);
                 d.breaks[t] = flattenBreaks(task);
             }
-        }
-
-        private static int[] flattenBreaks(Task task) {
-            int[] flat = new int[task.breaks().size() * 2];
-            for (int i = 0; i < task.breaks().size(); i++) {
-                flat[2 * i] = task.breaks().get(i).offsetTicks();
-                flat[2 * i + 1] = task.breaks().get(i).lengthTicks();
-            }
-            return flat;
         }
 
         private int slotDefaultDuration(int t) {

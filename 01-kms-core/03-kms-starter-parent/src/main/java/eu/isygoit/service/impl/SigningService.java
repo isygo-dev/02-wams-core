@@ -44,17 +44,6 @@ public class SigningService implements ISigningService {
     private final KmsKeyVersionRepository kmsKeyVersionRepository;
     private final ICryptoService cryptoService;
 
-    /**
-     * Key material of one key version (the private/secret part and the X.509 public key).
-     */
-    private record KeyMaterialRef(String versionId, byte[] keyMaterial, byte[] publicKey) {
-
-        @Override
-        public String toString() {
-            return "KeyMaterialRef[versionId=" + versionId + "]";
-        }
-    }
-
     @Override
     public SignResponse sign(String tenant, SignRequest request) {
 
@@ -250,10 +239,6 @@ public class SigningService implements ISigningService {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Key version resolution
-    // ---------------------------------------------------------------------
-
     /**
      * Rejects a signing algorithm that the key spec cannot use (e.g. ECDSA with an RSA key).
      */
@@ -263,6 +248,10 @@ public class SigningService implements ISigningService {
                     "Signing algorithm " + algorithm + " is not supported by key spec " + kmsKey.getKeySpec());
         }
     }
+
+    // ---------------------------------------------------------------------
+    // Key version resolution
+    // ---------------------------------------------------------------------
 
     /**
      * Material used by write operations: the current version when enabled, otherwise the most recent enabled one.
@@ -339,5 +328,16 @@ public class SigningService implements ISigningService {
 
     private KeyMaterialRef legacyRef(KmsKey kmsKey) {
         return new KeyMaterialRef(kmsKey.getCurrentVersionId(), kmsKey.getKeyMaterial(), kmsKey.getPublicKey());
+    }
+
+    /**
+     * Key material of one key version (the private/secret part and the X.509 public key).
+     */
+    private record KeyMaterialRef(String versionId, byte[] keyMaterial, byte[] publicKey) {
+
+        @Override
+        public String toString() {
+            return "KeyMaterialRef[versionId=" + versionId + "]";
+        }
     }
 }

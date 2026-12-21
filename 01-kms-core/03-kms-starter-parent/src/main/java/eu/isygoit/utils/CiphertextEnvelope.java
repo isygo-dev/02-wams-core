@@ -5,6 +5,13 @@ import java.util.Arrays;
 
 // CiphertextEnvelope.java (new class)
 public class CiphertextEnvelope {
+    private static final byte[] MAGIC = {0x4B, 0x4D, 0x53};
+    private static final byte FORMAT_V2 = 0x02;
+
+    // ---------------------------------------------------------------------
+    //  Format v2: 0x4B 0x4D 0x53 | 0x02 | keyIdLen(2) | keyId | versionIdLen(2) | versionId | payload
+    // ---------------------------------------------------------------------
+
     public static byte[] wrap(String versionId, byte[] ciphertext) {
         byte[] versionBytes = versionId.getBytes(StandardCharsets.UTF_8);
         byte[] result = new byte[versionBytes.length + 1 + ciphertext.length];
@@ -22,19 +29,6 @@ public class CiphertextEnvelope {
             }
         }
         return null; // no version -> legacy
-    }
-
-    // ---------------------------------------------------------------------
-    //  Format v2: 0x4B 0x4D 0x53 | 0x02 | keyIdLen(2) | keyId | versionIdLen(2) | versionId | payload
-    // ---------------------------------------------------------------------
-
-    private static final byte[] MAGIC = {0x4B, 0x4D, 0x53};
-    private static final byte FORMAT_V2 = 0x02;
-
-    /**
-     * Parsed v2 envelope.
-     */
-    public record Parsed(String keyId, String versionId, byte[] payload) {
     }
 
     public static byte[] wrapV2(String keyId, String versionId, byte[] payload) {
@@ -95,5 +89,11 @@ public class CiphertextEnvelope {
             }
         }
         return wrapped; // legacy
+    }
+
+    /**
+     * Parsed v2 envelope.
+     */
+    public record Parsed(String keyId, String versionId, byte[] payload) {
     }
 }

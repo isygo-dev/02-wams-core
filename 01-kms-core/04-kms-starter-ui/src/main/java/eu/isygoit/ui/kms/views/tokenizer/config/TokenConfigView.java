@@ -1,6 +1,5 @@
 package eu.isygoit.ui.kms.views.tokenizer.config;
 
-import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.grid.Grid;
@@ -15,6 +14,7 @@ import eu.isygoit.remote.kms.KmsApiService;
 import eu.isygoit.remote.kms.KmsTokenConfigService;
 import eu.isygoit.ui.common.view.AbstractPaginatedView;
 import eu.isygoit.ui.kms.layout.KmsMainLayout;
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import eu.isygoit.ui.kms.views.tokenizer.config.dialog.CreateTokenConfigDialog;
 import feign.FeignException;
 import jakarta.annotation.security.PermitAll;

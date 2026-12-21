@@ -1,8 +1,8 @@
 package eu.isygoit.config;
 
-import eu.isygoit.model.converter.KeyMaterialProtector;
 import eu.isygoit.model.KmsKey;
 import eu.isygoit.model.KmsKeyVersion;
+import eu.isygoit.model.converter.KeyMaterialProtector;
 import eu.isygoit.repository.KmsKeyRepository;
 import eu.isygoit.repository.KmsKeyVersionRepository;
 import lombok.extern.slf4j.Slf4j;

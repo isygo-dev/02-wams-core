@@ -17,14 +17,6 @@ import java.util.Optional;
 public interface KmsAuditLogRepository extends JpaRepository<KmsAuditLog, Long>,
         org.springframework.data.jpa.repository.JpaSpecificationExecutor<KmsAuditLog> {
 
-    interface UsageStatsProjection {
-        Long getEncryptCount();
-
-        Long getDecryptCount();
-
-        LocalDateTime getLastUsedDate();
-    }
-
     // Basic filter: only keyId
     Page<KmsAuditLog> findByTenantAndKeyId(String tenant, String keyId, Pageable pageable);
 
@@ -44,7 +36,9 @@ public interface KmsAuditLogRepository extends JpaRepository<KmsAuditLog, Long>,
     // Optional: count by action (unused in service but kept)
     long countByTenantAndActionAndKeyId(String tenant, IKmsActionType.Types action, String keyId);
 
-    /** Ids of the audit rows older than the given date (one bounded batch, used by the retention purge). */
+    /**
+     * Ids of the audit rows older than the given date (one bounded batch, used by the retention purge).
+     */
     @Query("select audit.id from KmsAuditLog audit where audit.timestamp < :before order by audit.id")
     List<Long> findIdsOlderThan(@Param("before") LocalDateTime before, Pageable pageable);
 
@@ -60,4 +54,12 @@ public interface KmsAuditLogRepository extends JpaRepository<KmsAuditLog, Long>,
             @Param("keyId") String keyId,
             @Param("encryptAction") IKmsActionType.Types encryptAction,
             @Param("decryptAction") IKmsActionType.Types decryptAction);
+
+    interface UsageStatsProjection {
+        Long getEncryptCount();
+
+        Long getDecryptCount();
+
+        LocalDateTime getLastUsedDate();
+    }
 }

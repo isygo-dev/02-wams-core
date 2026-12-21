@@ -1,6 +1,5 @@
 package eu.isygoit.ui.kms.views.cryptography.keyGrants.dialog;
 
-import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.checkbox.CheckboxGroup;
@@ -12,6 +11,7 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.KmsApiService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.kms.views.common.KmsActionDialog;
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import feign.FeignException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -30,6 +30,17 @@ public class CreateGrantDialog extends KmsActionDialog {
     private TextField granteeField;
     private TextField retiringField;
     private CheckboxGroup<String> operationsGroup;
+    private TextArea constraintsArea;
+    private TextField nameField;
+    public CreateGrantDialog(String keyId, KmsApiService kmsApiService, ObjectMapper objectMapper, Runnable onSuccess) {
+        super(I18n.t("kms.grant.dialog.create.title"), onSuccess);
+        this.keyId = keyId;
+        this.kmsApiService = kmsApiService;
+        this.objectMapper = objectMapper;
+        setOkButtonText(I18n.t("kms.grant.dialog.create.button"));
+        DialogLayout.size(this, DialogLayout.WIDTH_M);
+        buildForm();
+    }
 
     private static String operationLabel(String code) {
         String key = switch (code) {
@@ -48,18 +59,6 @@ public class CreateGrantDialog extends KmsActionDialog {
             default -> "retire.grant";
         };
         return I18n.tWithDefault("kms.grant.dialog.operation." + key, code);
-    }
-    private TextArea constraintsArea;
-    private TextField nameField;
-
-    public CreateGrantDialog(String keyId, KmsApiService kmsApiService, ObjectMapper objectMapper, Runnable onSuccess) {
-        super(I18n.t("kms.grant.dialog.create.title"), onSuccess);
-        this.keyId = keyId;
-        this.kmsApiService = kmsApiService;
-        this.objectMapper = objectMapper;
-        setOkButtonText(I18n.t("kms.grant.dialog.create.button"));
-        DialogLayout.size(this, DialogLayout.WIDTH_M);
-        buildForm();
     }
 
     private void buildForm() {

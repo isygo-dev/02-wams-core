@@ -7,31 +7,6 @@ import eu.isygoit.enums.IKmsActionType;
  */
 public interface IKeyAuthorizationService {
 
-    /**
-     * Operating mode (app.kms.authz.mode).
-     */
-    enum Mode {
-        /** No authorization check. */
-        OFF,
-        /** The decision is computed and logged/audited but never blocks the request. */
-        PERMISSIVE,
-        /** A denied request is refused with HTTP 403. */
-        ENFORCE
-    }
-
-    /**
-     * Outcome of an authorization decision.
-     */
-    record Decision(boolean allowed, String reason) {
-        public static Decision allow(String reason) {
-            return new Decision(true, reason);
-        }
-
-        public static Decision deny(String reason) {
-            return new Decision(false, reason);
-        }
-    }
-
     Mode mode();
 
     /**
@@ -54,5 +29,36 @@ public interface IKeyAuthorizationService {
     default Decision evaluate(String tenant, String keyId, IKmsActionType.Types action, String principal,
                               boolean tenantAdmin, java.util.Map<String, String> encryptionContext) {
         return evaluate(tenant, keyId, action, principal, tenantAdmin);
+    }
+
+    /**
+     * Operating mode (app.kms.authz.mode).
+     */
+    enum Mode {
+        /**
+         * No authorization check.
+         */
+        OFF,
+        /**
+         * The decision is computed and logged/audited but never blocks the request.
+         */
+        PERMISSIVE,
+        /**
+         * A denied request is refused with HTTP 403.
+         */
+        ENFORCE
+    }
+
+    /**
+     * Outcome of an authorization decision.
+     */
+    record Decision(boolean allowed, String reason) {
+        public static Decision allow(String reason) {
+            return new Decision(true, reason);
+        }
+
+        public static Decision deny(String reason) {
+            return new Decision(false, reason);
+        }
     }
 }

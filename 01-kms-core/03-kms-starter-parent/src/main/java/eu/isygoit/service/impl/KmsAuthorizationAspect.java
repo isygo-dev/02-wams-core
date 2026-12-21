@@ -40,7 +40,9 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class KmsAuthorizationAspect {
 
-    /** Request attribute read by {@link KmsAuditAspect} to name the failure. */
+    /**
+     * Request attribute read by {@link KmsAuditAspect} to name the failure.
+     */
     public static final String ACCESS_DENIED_CODE = "AccessDenied";
 
     private static final Map<String, String> ACTION_OVERRIDES = Map.of(

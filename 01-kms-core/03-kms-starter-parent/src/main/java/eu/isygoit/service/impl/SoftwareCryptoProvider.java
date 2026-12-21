@@ -1,55 +1,24 @@
 package eu.isygoit.service.impl;
 
-import eu.isygoit.constants.TenantConstants;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import eu.isygoit.dto.data.KeyPairMaterial;
 import eu.isygoit.enums.IEnumKeySpec;
 import eu.isygoit.enums.IEnumSignatureAlgorithm;
-import eu.isygoit.enums.IKmsActionType;
 import eu.isygoit.exception.*;
-import eu.isygoit.model.DigestConfig;
-import eu.isygoit.model.KmsAuditLog;
-import eu.isygoit.model.PEBConfig;
-import eu.isygoit.repository.DigesterConfigRepository;
-import eu.isygoit.repository.KmsAuditLogRepository;
-import eu.isygoit.repository.PEBConfigRepository;
-import eu.isygoit.service.ICryptoService;
 import eu.isygoit.utils.AadEncoder;
-import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import org.jasypt.digest.PooledStringDigester;
-import org.jasypt.digest.StringDigester;
-import org.jasypt.digest.config.SimpleStringDigesterConfig;
-import org.jasypt.encryption.ByteEncryptor;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.encryption.pbe.PooledPBEByteEncryptor;
-import org.jasypt.encryption.pbe.PooledPBEStringEncryptor;
-import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
-import org.jasypt.util.password.ConfigurablePasswordEncryptor;
-import org.jasypt.util.password.PasswordEncryptor;
-import org.jasypt.util.password.StrongPasswordEncryptor;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
-import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * Software (JCA) implementation of the cryptographic primitives: key generation, symmetric/asymmetric/hybrid
@@ -59,19 +28,23 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SoftwareCryptoProvider implements eu.isygoit.service.CryptoProvider {
 
-    /** RSAES-PKCS1-v1_5 is refused for new encryptions unless enabled. */
+    /**
+     * One thread-safe SecureRandom shared by all crypto code (no per-call seeding cost).
+     */
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    /**
+     * RSAES-PKCS1-v1_5 is refused for new encryptions unless enabled.
+     */
     private final boolean allowRsaPkcs1;
-
-    /** RSAES-OAEP with SHA-1 is only accepted for new encryptions when enabled. */
+    /**
+     * RSAES-OAEP with SHA-1 is only accepted for new encryptions when enabled.
+     */
     private final boolean allowRsaOaepSha1;
-
-    /** Time to live of the parsed-key cache in seconds; 0 disables it. */
+    /**
+     * Time to live of the parsed-key cache in seconds; 0 disables it.
+     */
     private final long keyCacheTtlSeconds;
-
-    @Override
-    public String id() {
-        return "software";
-    }
+    private volatile Cache<String, Key> parsedKeyCache;
 
     public SoftwareCryptoProvider(boolean allowRsaPkcs1, boolean allowRsaOaepSha1, long keyCacheTtlSeconds) {
         this.allowRsaPkcs1 = allowRsaPkcs1;
@@ -79,10 +52,10 @@ public class SoftwareCryptoProvider implements eu.isygoit.service.CryptoProvider
         this.keyCacheTtlSeconds = keyCacheTtlSeconds;
     }
 
-    /** One thread-safe SecureRandom shared by all crypto code (no per-call seeding cost). */
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-
-    private volatile Cache<String, Key> parsedKeyCache;
+    @Override
+    public String id() {
+        return "software";
+    }
 
     private Cache<String, Key> parsedKeyCache() {
         Cache<String, Key> c = parsedKeyCache;

@@ -10,7 +10,9 @@ import static org.mockito.Mockito.when;
 
 class NetLoadTest {
 
-    /** A task 0 with two breaks: 30 ticks at offset 120 and 15 ticks at offset 300 (45 ticks in total). */
+    /**
+     * A task 0 with two breaks: 30 ticks at offset 120 and 15 ticks at offset 300 (45 ticks in total).
+     */
     private CandidateIndexView indexWithBreaks() {
         CandidateIndexView index = mock(CandidateIndexView.class);
         when(index.taskBreaks(0)).thenReturn(new int[]{120, 30, 300, 15});

@@ -116,12 +116,12 @@ public abstract class AbstractStatisticsPanel extends VerticalLayout {
     /**
      * Effectue le chargement effectif des données.
      */
-    protected abstract void doLoadStatistics();    protected final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::onRefreshRequested);
+    protected abstract void doLoadStatistics();
 
     /**
      * Construit les sections de statistiques (à appeler dans le constructeur).
      */
-    protected abstract void buildSections();
+    protected abstract void buildSections();    protected final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::onRefreshRequested);
 
     /**
      * Retourne la clé de traduction du titre du panneau.

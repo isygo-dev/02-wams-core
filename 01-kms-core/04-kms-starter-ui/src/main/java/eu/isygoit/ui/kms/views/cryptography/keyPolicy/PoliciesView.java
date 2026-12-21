@@ -1,6 +1,5 @@
 package eu.isygoit.ui.kms.views.cryptography.keyPolicy;
 
-import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -27,6 +26,7 @@ import eu.isygoit.ui.common.component.PageHeader;
 import eu.isygoit.ui.common.view.ManagementVerticalView;
 import eu.isygoit.ui.kms.layout.KmsMainLayout;
 import eu.isygoit.ui.kms.views.common.KmsConfirmationDialog;
+import eu.isygoit.ui.kms.views.common.KmsErrorMessages;
 import eu.isygoit.ui.kms.views.cryptography.keyPolicy.dialog.PolicyBuilderDialog;
 import eu.isygoit.ui.kms.views.cryptography.keyPolicy.dialog.PolicyEvaluationDialog;
 import feign.FeignException;

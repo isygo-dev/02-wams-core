@@ -45,6 +45,9 @@ import java.util.stream.Collectors;
 public class CustomKeyStoreService implements ICustomKeyStoreService {
 
     // In-memory connection & store simulations
+    private final ConcurrentHashMap<Long, CustomKeyStoreConnection> activeConnections = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, SoftwareHsmInstance> hsmInstances = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, ExternalKeyProxyInstance> externalProxies = new ConcurrentHashMap<>();
     /**
      * The HSM / external key manager of the custom key stores are in-memory simulations (US-KMS-030, decision D-10).
      * Default true keeps the current behavior; set app.kms.custom-key-store.simulation.enabled=false outside demo/dev
@@ -52,6 +55,18 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
      */
     @org.springframework.beans.factory.annotation.Value("${app.kms.custom-key-store.simulation.enabled:true}")
     private boolean simulationEnabled = true;
+    @Autowired
+    private CustomKeyStoreRepository customKeyStoreRepository;
+    @Autowired
+    private IKeyManagementService keyManagementService;   // main KMS service that uses custom stores
+    @Value("${kms.custom-key-store.max-stores-per-tenant:10}")
+    private int maxStoresPerTenant;
+    @Value("${kms.custom-key-store.connection-heartbeat-seconds:60}")
+    private int connectionHeartbeatSeconds;
+    @Value("${kms.custom-key-store.health-check-interval-seconds:300}")
+    private int healthCheckIntervalSeconds;
+    @Value("${kms.custom-key-store.max-keys-default:1000}")
+    private int defaultMaxKeys;
 
     private void assertSimulationEnabled() {
         if (!simulationEnabled) {
@@ -59,28 +74,6 @@ public class CustomKeyStoreService implements ICustomKeyStoreService {
                     + "(app.kms.custom-key-store.simulation.enabled=false)");
         }
     }
-
-    private final ConcurrentHashMap<Long, CustomKeyStoreConnection> activeConnections = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Long, SoftwareHsmInstance> hsmInstances = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Long, ExternalKeyProxyInstance> externalProxies = new ConcurrentHashMap<>();
-
-    @Autowired
-    private CustomKeyStoreRepository customKeyStoreRepository;
-
-    @Autowired
-    private IKeyManagementService keyManagementService;   // main KMS service that uses custom stores
-
-    @Value("${kms.custom-key-store.max-stores-per-tenant:10}")
-    private int maxStoresPerTenant;
-
-    @Value("${kms.custom-key-store.connection-heartbeat-seconds:60}")
-    private int connectionHeartbeatSeconds;
-
-    @Value("${kms.custom-key-store.health-check-interval-seconds:300}")
-    private int healthCheckIntervalSeconds;
-
-    @Value("${kms.custom-key-store.max-keys-default:1000}")
-    private int defaultMaxKeys;
 
     // =========================================================================
     // Custom Key Store Lifecycle Management (CRUD + Connect/Disconnect)

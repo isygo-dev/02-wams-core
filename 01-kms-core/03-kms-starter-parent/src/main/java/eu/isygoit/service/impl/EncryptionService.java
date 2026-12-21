@@ -30,7 +30,9 @@ public class EncryptionService implements IEncryptionService {
     private final KmsKeyVersionRepository kmsKeyVersionRepository; // new
     private final ICryptoService cryptoService;
 
-    /** Produce self-describing v2 envelopes (key id + version id) for new ciphertexts. Off by default for rolling upgrades. */
+    /**
+     * Produce self-describing v2 envelopes (key id + version id) for new ciphertexts. Off by default for rolling upgrades.
+     */
     @Value("${app.kms.crypto.envelope-v2:false}")
     private boolean envelopeV2 = false;
 

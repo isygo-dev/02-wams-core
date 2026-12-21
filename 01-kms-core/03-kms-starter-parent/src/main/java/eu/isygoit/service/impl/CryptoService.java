@@ -1,55 +1,25 @@
 package eu.isygoit.service.impl;
 
-import eu.isygoit.constants.TenantConstants;
 import eu.isygoit.dto.data.KeyPairMaterial;
 import eu.isygoit.enums.IEnumKeySpec;
 import eu.isygoit.enums.IEnumSignatureAlgorithm;
 import eu.isygoit.enums.IKmsActionType;
-import eu.isygoit.exception.*;
-import eu.isygoit.model.DigestConfig;
 import eu.isygoit.model.KmsAuditLog;
-import eu.isygoit.model.PEBConfig;
 import eu.isygoit.repository.DigesterConfigRepository;
 import eu.isygoit.repository.KmsAuditLogRepository;
 import eu.isygoit.repository.PEBConfigRepository;
 import eu.isygoit.service.ICryptoService;
-import eu.isygoit.utils.AadEncoder;
 import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import org.jasypt.digest.PooledStringDigester;
 import org.jasypt.digest.StringDigester;
-import org.jasypt.digest.config.SimpleStringDigesterConfig;
-import org.jasypt.encryption.ByteEncryptor;
 import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.encryption.pbe.PooledPBEByteEncryptor;
-import org.jasypt.encryption.pbe.PooledPBEStringEncryptor;
-import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
-import org.jasypt.util.password.ConfigurablePasswordEncryptor;
 import org.jasypt.util.password.PasswordEncryptor;
-import org.jasypt.util.password.StrongPasswordEncryptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.security.spec.ECGenParameterSpec;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
 import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -64,15 +34,21 @@ public class CryptoService implements ICryptoService {
     @Autowired
     private KmsAuditLogRepository kmsAuditLogRepository;
 
-    /** RSAES-PKCS1-v1_5 is vulnerable to padding-oracle attacks: refused for new encryptions unless explicitly enabled. */
+    /**
+     * RSAES-PKCS1-v1_5 is vulnerable to padding-oracle attacks: refused for new encryptions unless explicitly enabled.
+     */
     @Value("${app.kms.crypto.allow-rsa-pkcs1:false}")
     private boolean allowRsaPkcs1 = false;
 
-    /** RSAES-OAEP with SHA-1 is only accepted for new encryptions when explicitly enabled. */
+    /**
+     * RSAES-OAEP with SHA-1 is only accepted for new encryptions when explicitly enabled.
+     */
     @Value("${app.kms.crypto.allow-rsa-oaep-sha1:false}")
     private boolean allowRsaOaepSha1 = false;
 
-    /** Time to live of the parsed-key cache in seconds; 0 disables it. */
+    /**
+     * Time to live of the parsed-key cache in seconds; 0 disables it.
+     */
     @Value("${app.kms.cache.key-ttl-seconds:60}")
     private long keyCacheTtlSeconds = 60;
 

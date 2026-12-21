@@ -28,33 +28,8 @@ import eu.isygoit.i18n.I18n;
 @CssImport("./styles/scss/common.scss")
 public class StateView extends Div {
 
-    /**
-     * Situation shown; drives the icon, the colour and the ARIA role.
-     */
-    public enum Kind {
-        EMPTY(VaadinIcon.INBOX, "status"),
-        INFO(VaadinIcon.INFO_CIRCLE_O, "status"),
-        WARNING(VaadinIcon.WARNING, "alert"),
-        ERROR(VaadinIcon.EXCLAMATION_CIRCLE_O, "alert");
-
-        private final VaadinIcon icon;
-        private final String role;
-
-        Kind(VaadinIcon icon, String role) {
-            this.icon = icon;
-            this.role = role;
-        }
-    }
-
     public StateView(Kind kind, String titleKey, String messageKey) {
         this(kind, I18n.t(titleKey), messageKey == null || messageKey.isBlank() ? null : I18n.t(messageKey), true);
-    }
-
-    /**
-     * For text that is already resolved (it carries data, e.g. a date); prefer the key-based constructor otherwise.
-     */
-    public static StateView resolved(Kind kind, String title, String message) {
-        return new StateView(kind, title, message, true);
     }
 
     private StateView(Kind kind, String title, String message, boolean resolved) {
@@ -74,6 +49,13 @@ public class StateView extends Div {
             messageComponent.addClassName("wams-state-view__message");
             add(messageComponent);
         }
+    }
+
+    /**
+     * For text that is already resolved (it carries data, e.g. a date); prefer the key-based constructor otherwise.
+     */
+    public static StateView resolved(Kind kind, String title, String message) {
+        return new StateView(kind, title, message, true);
     }
 
     /**
@@ -106,5 +88,23 @@ public class StateView extends Div {
      */
     public StateView withRetry(Runnable retry) {
         return withAction("common.state.retry", retry);
+    }
+
+    /**
+     * Situation shown; drives the icon, the colour and the ARIA role.
+     */
+    public enum Kind {
+        EMPTY(VaadinIcon.INBOX, "status"),
+        INFO(VaadinIcon.INFO_CIRCLE_O, "status"),
+        WARNING(VaadinIcon.WARNING, "alert"),
+        ERROR(VaadinIcon.EXCLAMATION_CIRCLE_O, "alert");
+
+        private final VaadinIcon icon;
+        private final String role;
+
+        Kind(VaadinIcon icon, String role) {
+            this.icon = icon;
+            this.role = role;
+        }
     }
 }

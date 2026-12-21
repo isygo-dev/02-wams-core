@@ -13,7 +13,6 @@ import eu.isygoit.solver.cpsat.Enforcer;
 import eu.isygoit.solver.family.FamilySupport;
 import eu.isygoit.solver.family.MinWeeklyRestFamily;
 import eu.isygoit.solver.index.CandidateIndex;
-import eu.isygoit.solver.spi.PeriodBuckets;
 import org.springframework.stereotype.Component;
 
 import java.time.ZoneId;

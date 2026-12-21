@@ -1,11 +1,6 @@
 package eu.isygoit.solver.cpsat.contrib;
 
-import com.google.ortools.sat.BoolVar;
-import com.google.ortools.sat.CpModel;
-import com.google.ortools.sat.IntVar;
-import com.google.ortools.sat.LinearExpr;
-import com.google.ortools.sat.LinearExprBuilder;
-import com.google.ortools.sat.Literal;
+import com.google.ortools.sat.*;
 import eu.isygoit.dto.request.params.CumulativeTargetParams;
 import eu.isygoit.solver.CompiledConstraint;
 import eu.isygoit.solver.EnforcementSupport;
@@ -32,59 +27,6 @@ import java.util.List;
 public class CumulativeTargetContributor implements CpSatConstraintContributor {
 
     private static final int CHECKPOINT_EVERY = 1024;
-
-    @Override
-    public String type() {
-        return CumulativeTargetFamily.TYPE;
-    }
-
-    @Override
-    public EnforcementSupport support() {
-        return EnforcementSupport.ALL;
-    }
-
-    @Override
-    public void apply(CpModelContext ctx, CompiledConstraint constraint, Enforcer enforcer) {
-        CumulativeTargetParams p = (CumulativeTargetParams) constraint.params();
-        CandidateIndex index = ctx.index();
-        int[] bounds = CumulativeTargetFamily.bounds(index.horizon(), p);
-        int windowStart = bounds[0];
-        int deadline = bounds[1];
-        long quantity = p.quantityPerTask();
-
-        List<Literal> counted = new ArrayList<>();
-        int iterations = 0;
-        for (int t : index.resolveTasks(constraint.constraint().scope())) {
-            if (++iterations % CHECKPOINT_EVERY == 0) {
-                ctx.checkpoint();
-            }
-            long minEnd = (long) index.estStart(t) + minDuration(index, t);
-            long maxEnd = (long) index.lstStart(t) + NoOverlapFamily.maxDuration(index, t);
-            boolean startNever = windowStart != CumulativeTargetFamily.NONE && index.lstStart(t) < windowStart;
-            boolean endNever = deadline != CumulativeTargetFamily.NONE && minEnd > deadline;
-            if (startNever || endNever) {
-                continue;
-            }
-            boolean startSure = windowStart == CumulativeTargetFamily.NONE || index.estStart(t) >= windowStart;
-            boolean endSure = deadline == CumulativeTargetFamily.NONE || maxEnd <= deadline;
-            Literal inside = ctx.trueLit();
-            if (!startSure) {
-                inside = ctx.and(inside, startsAtOrAfter(ctx, t, windowStart));
-            }
-            if (!endSure) {
-                inside = ctx.and(inside, endsAtOrBefore(ctx, t, deadline));
-            }
-            counted.add(ctx.and(ctx.presence(t), inside));
-        }
-
-        long total = quantity * counted.size();
-        if (p.target() != null && p.target() > 0) {
-            emitTarget(ctx, enforcer, counted, quantity, p.target());
-        }
-        if (p.cap() != null && total > p.cap()) {
-            emitCap(ctx, enforcer, counted, quantity, p.cap(), total);
-        }
-    }
 
     private static int minDuration(CandidateIndex index, int task) {
         int min = Integer.MAX_VALUE;
@@ -163,5 +105,58 @@ public class CumulativeTargetContributor implements CpSatConstraintContributor {
             builder.addTerm(literal, quantity);
         }
         return builder.build();
+    }
+
+    @Override
+    public String type() {
+        return CumulativeTargetFamily.TYPE;
+    }
+
+    @Override
+    public EnforcementSupport support() {
+        return EnforcementSupport.ALL;
+    }
+
+    @Override
+    public void apply(CpModelContext ctx, CompiledConstraint constraint, Enforcer enforcer) {
+        CumulativeTargetParams p = (CumulativeTargetParams) constraint.params();
+        CandidateIndex index = ctx.index();
+        int[] bounds = CumulativeTargetFamily.bounds(index.horizon(), p);
+        int windowStart = bounds[0];
+        int deadline = bounds[1];
+        long quantity = p.quantityPerTask();
+
+        List<Literal> counted = new ArrayList<>();
+        int iterations = 0;
+        for (int t : index.resolveTasks(constraint.constraint().scope())) {
+            if (++iterations % CHECKPOINT_EVERY == 0) {
+                ctx.checkpoint();
+            }
+            long minEnd = (long) index.estStart(t) + minDuration(index, t);
+            long maxEnd = (long) index.lstStart(t) + NoOverlapFamily.maxDuration(index, t);
+            boolean startNever = windowStart != CumulativeTargetFamily.NONE && index.lstStart(t) < windowStart;
+            boolean endNever = deadline != CumulativeTargetFamily.NONE && minEnd > deadline;
+            if (startNever || endNever) {
+                continue;
+            }
+            boolean startSure = windowStart == CumulativeTargetFamily.NONE || index.estStart(t) >= windowStart;
+            boolean endSure = deadline == CumulativeTargetFamily.NONE || maxEnd <= deadline;
+            Literal inside = ctx.trueLit();
+            if (!startSure) {
+                inside = ctx.and(inside, startsAtOrAfter(ctx, t, windowStart));
+            }
+            if (!endSure) {
+                inside = ctx.and(inside, endsAtOrBefore(ctx, t, deadline));
+            }
+            counted.add(ctx.and(ctx.presence(t), inside));
+        }
+
+        long total = quantity * counted.size();
+        if (p.target() != null && p.target() > 0) {
+            emitTarget(ctx, enforcer, counted, quantity, p.target());
+        }
+        if (p.cap() != null && total > p.cap()) {
+            emitCap(ctx, enforcer, counted, quantity, p.cap(), total);
+        }
     }
 }

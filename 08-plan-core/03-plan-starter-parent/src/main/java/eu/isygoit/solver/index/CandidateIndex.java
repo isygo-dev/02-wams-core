@@ -42,7 +42,6 @@ public final class CandidateIndex implements CandidateIndexView {
     public final String[] setupClassNames;
     // ---- tasks
     public final int[] duration, demand, priority;
-    private final int[][] breaks;
     public final boolean[] required;
     public final long[] prize;
     public final int[] release, latestEnd, due;
@@ -95,11 +94,11 @@ public final class CandidateIndex implements CandidateIndexView {
     public final int[] taskSlotStart, taskSlots;
     // ---- symmetry
     public final int[] taskSymmetryClass, resourceSymmetryClass;
-    // ---- diagnostics
     /**
      * Candidates removed during the build (bounded to 10 000 records) with the reason, for the infeasibility core.
      */
     public final List<CandidateIndexBuilder.PrunedCandidate> prunedCandidates;
+    // ---- diagnostics
     /**
      * Total number of removed candidates (can exceed the size of {@link #prunedCandidates}).
      */
@@ -108,7 +107,7 @@ public final class CandidateIndex implements CandidateIndexView {
      * Calendar warnings produced while expanding availability.
      */
     public final List<DiagnosticIssue> warnings;
-
+    private final int[][] breaks;
     private final ScopeResolver scopes;
 
     CandidateIndex(CandidateIndexData d) {

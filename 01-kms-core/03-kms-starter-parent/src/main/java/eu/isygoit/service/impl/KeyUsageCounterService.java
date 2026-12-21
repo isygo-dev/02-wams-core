@@ -29,31 +29,15 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 public class KeyUsageCounterService {
 
+    private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     @Value("${app.kms.usage-counters.enabled:false}")
     private boolean enabled = false;
-
     @Value("${app.kms.usage-counters.flush-seconds:10}")
     private int flushSeconds = 10;
-
     @Autowired
     private KmsKeyUsageRepository usageRepository;
-
     @Autowired
     private KmsAuditLogRepository auditLogRepository;
-
-    private static final class Pending {
-        final String tenant;
-        final String keyId;
-        final AtomicLong encrypt = new AtomicLong();
-        final AtomicLong decrypt = new AtomicLong();
-
-        Pending(String tenant, String keyId) {
-            this.tenant = tenant;
-            this.keyId = keyId;
-        }
-    }
-
-    private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private ScheduledExecutorService executor;
 
     public boolean isEnabled() {
@@ -121,6 +105,18 @@ public class KeyUsageCounterService {
             } catch (Exception e) {
                 log.warn("Usage counters of key {} not written: {}", p.keyId, e.getMessage());
             }
+        }
+    }
+
+    private static final class Pending {
+        final String tenant;
+        final String keyId;
+        final AtomicLong encrypt = new AtomicLong();
+        final AtomicLong decrypt = new AtomicLong();
+
+        Pending(String tenant, String keyId) {
+            this.tenant = tenant;
+            this.keyId = keyId;
         }
     }
 }

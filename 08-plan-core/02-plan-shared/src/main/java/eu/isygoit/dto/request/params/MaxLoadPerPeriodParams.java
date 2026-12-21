@@ -10,9 +10,9 @@ import eu.isygoit.dto.request.ConstraintScope;
  * { "period": { "unit": "DAY" }, "metric": "TICKS", "max": 8 }
  * }</pre>
  *
- * @param period bucket definition
- * @param metric what is counted, default TICKS
- * @param max    upper bound, null = none
+ * @param period    bucket definition
+ * @param metric    what is counted, default TICKS
+ * @param max       upper bound, null = none
  * @param min       lower bound, null = none
  * @param taskScope optional task scope filter; null means all tasks
  */

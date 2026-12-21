@@ -4,7 +4,6 @@ import eu.isygoit.dto.KmsDtos.*;
 import eu.isygoit.enums.IEnumKeySpec;
 import eu.isygoit.enums.IEnumKeyUsage;
 import eu.isygoit.exception.*;
-import eu.isygoit.model.KmsAlias;
 import eu.isygoit.model.KmsKey;
 import eu.isygoit.repository.KmsAliasRepository;
 import eu.isygoit.repository.KmsKeyRepository;
@@ -26,15 +25,17 @@ import java.util.Base64;
 @RequiredArgsConstructor
 public class DataKeyService implements IDataKeyService {
 
-    /** Same switch as EncryptionService: self-describing v2 envelope (key id + version id) for symmetric data keys. */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.crypto.envelope-v2:false}")
-    private boolean envelopeV2 = false;
-
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-
     private final KmsAliasRepository kmsAliasRepository;
     private final KmsKeyRepository kmsKeyRepository;
     private final ICryptoService cryptoService;
+    /**
+     * Same switch as EncryptionService: self-describing v2 envelope (key id + version id) for symmetric data keys.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.kms.crypto.envelope-v2:false}")
+    private boolean envelopeV2 = false;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private eu.isygoit.repository.KmsKeyVersionRepository kmsKeyVersionRepository;
 
     @Override
     public GenerateDataKeyResponse generateDataKey(String tenant, GenerateDataKeyRequest request) {
@@ -90,9 +91,6 @@ public class DataKeyService implements IDataKeyService {
                 .keyVersionId(kmsKey.getCurrentVersionId())
                 .build();
     }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private eu.isygoit.repository.KmsKeyVersionRepository kmsKeyVersionRepository;
 
     /**
      * Key encryption key of the data keys: the material of the current key version (public key for an asymmetric

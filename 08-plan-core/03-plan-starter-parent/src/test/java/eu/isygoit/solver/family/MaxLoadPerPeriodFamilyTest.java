@@ -1,7 +1,6 @@
 package eu.isygoit.solver.family;
 
 import eu.isygoit.dto.request.Constraint;
-import eu.isygoit.dto.request.ConstraintScope;
 import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.solver.family.FamilyKit.Sink;
 import eu.isygoit.solver.family.FamilyKit.Solution;
@@ -149,7 +148,9 @@ class MaxLoadPerPeriodFamilyTest {
 
     // ---------------------------------------------------------------- task breaks (net load metrics)
 
-    /** One 8-tick task fixed at [20, 28) with a 2-tick break at offset 2 (ticks 22-24): spans the day 0 / day 1 boundary. */
+    /**
+     * One 8-tick task fixed at [20, 28) with a 2-tick break at offset 2 (ticks 22-24): spans the day 0 / day 1 boundary.
+     */
     private Sink checkBreakTask(String metric, int max) {
         Constraint c = constraint(metric, max, null);
         eu.isygoit.dto.request.Task base = FamilyKit.task("n1", 8);

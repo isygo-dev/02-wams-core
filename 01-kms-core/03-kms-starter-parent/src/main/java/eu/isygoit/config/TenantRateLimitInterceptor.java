@@ -25,23 +25,18 @@ import java.util.regex.Pattern;
 public class TenantRateLimitInterceptor implements HandlerInterceptor {
 
     private static final Pattern CRYPTO_PATH = Pattern.compile("(?i).*/(encrypt|decrypt|re-?encrypt|sign|verify|generate[a-z-]*|mac|random)(/.*)?$");
-
-    @Value("${app.kms.quota.requests-per-second:0}")
-    private int requestsPerSecond = 0;
-
-    @Value("${app.kms.quota.crypto-requests-per-second:0}")
-    private int cryptoRequestsPerSecond = 0;
-
-    @Autowired(required = false)
-    private RequestContextService requestContextService;
-
-    @Autowired(required = false)
-    private eu.isygoit.service.impl.TenantQuotaService tenantQuotaService;
-
     private final Cache<String, AtomicInteger> windows = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(1))
             .maximumSize(50_000)
             .build();
+    @Value("${app.kms.quota.requests-per-second:0}")
+    private int requestsPerSecond = 0;
+    @Value("${app.kms.quota.crypto-requests-per-second:0}")
+    private int cryptoRequestsPerSecond = 0;
+    @Autowired(required = false)
+    private RequestContextService requestContextService;
+    @Autowired(required = false)
+    private eu.isygoit.service.impl.TenantQuotaService tenantQuotaService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {

@@ -37,9 +37,9 @@ public class TenantQuotaService {
     }
 
     /**
-     * @param tenant       the tenant
-     * @param name         quota name (for example max-keys)
-     * @param globalValue  value used when the tenant has no override
+     * @param tenant      the tenant
+     * @param name        quota name (for example max-keys)
+     * @param globalValue value used when the tenant has no override
      */
     public int limit(String tenant, String name, int globalValue) {
         if (tenant == null) {
