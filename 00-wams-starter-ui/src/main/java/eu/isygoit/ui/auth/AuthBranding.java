@@ -64,6 +64,21 @@ final class AuthBranding {
         return "edyra".equals(variant()) ? "edyra" : "plan";
     }
 
+    /**
+     * Main colour of the brand ({@code auth.brand.<variant>.color}, a CSS colour), {@code null} when it has none; the
+     * themes use it for accents (headline, underline stroke).
+     */
+    static String color() {
+        String key = "auth.brand." + variant() + ".color";
+        if (I18n.hasKey(key)) {
+            String value = I18n.t(key);
+            if (value != null && value.matches("#[0-9a-fA-F]{3,8}")) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     static boolean isBranded() {
         return !DEFAULT.equals(variant());
     }

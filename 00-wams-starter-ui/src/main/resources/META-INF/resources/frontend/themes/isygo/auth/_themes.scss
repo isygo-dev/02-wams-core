@@ -1,0 +1,51 @@
+// Design tokens of the branded authentication pages. The structure, dimensions, typography and responsive behaviour
+// are common (see _common.scss and _controls.scss); a theme only gives its palette and its display font.
+//
+// A brand picks its theme with `auth.brand.<variant>.theme` (see AuthBranding): "plan" is the default, "edyra" keeps the
+// warm ivory / serif look. `--auth-brand-color` (auth.brand.<variant>.color) tints the headline accent of the brand.
+
+auth-layout[data-theme] {
+  // surfaces
+  --auth-page: #f8fbfc;
+  --auth-surface: #ffffff;
+  --auth-input-bg: #ffffff;
+  // text
+  --auth-navy: #0f2a44;
+  --auth-slate: #4a5d70;
+  --auth-display-font: var(--lumo-font-family);
+  // brand accent (headline), main action (primary button), links
+  --auth-accent: #0e7c7b;
+  --auth-action: #2f3ee0;
+  --auth-action-hover: #2430c4;
+  --auth-link: #0a6a69;
+  --auth-link-hover: #0a6665;
+  // decoration and states
+  --auth-mint: #cfe9e3;
+  --auth-line: #dde5ec;
+  --auth-field-border: #c4d0db;
+  --auth-focus: #1b2596;
+  --auth-error: #b91c1c;
+}
+
+auth-layout[data-theme="edyra"] {
+  --auth-page: #fbf6ea;
+  --auth-display-font: "Source Serif 4", ui-serif, Georgia, "Noto Serif", "Noto Naskh Arabic", "Times New Roman", serif;
+  --auth-action: #0e7c7b;
+  --auth-action-hover: #0a6665;
+  --auth-line: #ddd5c2;
+  --auth-field-border: #cfc7b2;
+  --auth-focus: #0b3a5c;
+}
+
+html[theme~="dark"] auth-layout[data-theme] {
+  --auth-page: #0b1c2c;
+  --auth-surface: #10243a;
+  --auth-input-bg: #0b1c2c;
+  --auth-navy: #eef3f6;
+  --auth-slate: #a9bac8;
+  --auth-link: #6fd3cd;
+  --auth-link-hover: #9be5e0;
+  --auth-mint: rgba(111, 211, 205, 0.22);
+  --auth-line: rgba(238, 243, 246, 0.16);
+  --auth-field-border: rgba(238, 243, 246, 0.24);
+}

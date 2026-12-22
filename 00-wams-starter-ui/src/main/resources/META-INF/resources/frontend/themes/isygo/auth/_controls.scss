@@ -1,0 +1,132 @@
+// Common styling of the controls of the authentication card (fields, buttons, links), the same for every brand.
+// Colours come from the theme tokens (see _themes.scss); heights, radii and font sizes come from _variables.scss.
+
+@use "./variables" as v;
+
+$auth-control-font-size: 0.9375rem;
+$auth-label-font-size: 0.875rem;
+$auth-helper-font-size: 0.8125rem;
+
+auth-layout[data-theme] auth-card {
+  /* ── Fields ─────────────────────────────────────────────────────────── */
+
+  vaadin-text-field,
+  vaadin-password-field,
+  vaadin-email-field {
+    &::part(input-field) {
+      box-sizing: border-box;
+      min-height: v.$auth-touch-target;
+      border-radius: v.$auth-radius-md;
+      background: var(--auth-brand-input, none) center / 100% 100% no-repeat, var(--auth-input-bg);
+      box-shadow: inset 0 0 0 1px var(--auth-field-border);
+      font-size: $auth-control-font-size;
+      transition: box-shadow 120ms ease;
+    }
+
+    &:hover::part(input-field) {
+      box-shadow: inset 0 0 0 1px var(--auth-slate);
+    }
+
+    &::part(label) {
+      margin-bottom: 0.25rem;
+      color: var(--auth-navy);
+      font-size: $auth-label-font-size;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    &::part(helper-text) {
+      color: var(--auth-slate);
+      font-size: $auth-helper-font-size;
+      line-height: 1.4;
+    }
+
+    &::part(error-message) {
+      color: var(--auth-error);
+      font-size: $auth-helper-font-size;
+      line-height: 1.4;
+    }
+
+    &[invalid]::part(input-field) {
+      box-shadow: inset 0 0 0 1px var(--auth-error);
+    }
+
+    &:focus-within::part(input-field) {
+      box-shadow: inset 0 0 0 1px var(--auth-action);
+      outline: 3px solid color-mix(in srgb, var(--auth-action) 30%, transparent);
+      outline-offset: 1px;
+    }
+  }
+
+  /* ── Buttons ────────────────────────────────────────────────────────── */
+
+  vaadin-button {
+    border-radius: v.$auth-radius-md;
+    font-size: $auth-control-font-size;
+    font-weight: 600;
+
+    &::part(button) {
+      min-height: v.$auth-touch-target;
+    }
+
+    &[theme~="primary"] {
+      background-color: var(--auth-action);
+      color: #ffffff;
+    }
+
+    &[theme~="primary"]:hover:not([disabled]),
+    &[theme~="primary"]:active:not([disabled]) {
+      background-color: var(--auth-action-hover);
+    }
+
+    &:not([theme~="primary"]) {
+      border: 1px solid var(--auth-action);
+      background-color: var(--auth-surface);
+      color: var(--auth-action);
+    }
+
+    &:not([theme~="primary"]):hover:not([disabled]) {
+      background-color: color-mix(in srgb, var(--auth-action) 8%, transparent);
+    }
+
+    &[disabled] {
+      opacity: 0.55;
+    }
+  }
+
+  /* ── Links ──────────────────────────────────────────────────────────── */
+
+  a {
+    color: var(--auth-link);
+    font-size: $auth-control-font-size;
+    font-weight: 500;
+
+    &:hover {
+      color: var(--auth-link-hover);
+    }
+  }
+
+  /* ── Focus (keyboard) ───────────────────────────────────────────────── */
+
+  vaadin-button:focus-visible::part(button),
+  a:focus-visible,
+  vaadin-password-field::part(reveal-button):focus-visible {
+    outline: 3px solid var(--auth-focus);
+    outline-offset: 2px;
+  }
+
+  // the icon in front of a field, a button or a link stays small and plain
+  .auth-icon {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 0.25rem 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  a .auth-icon {
+    margin-inline-end: 0.4rem;
+  }
+}

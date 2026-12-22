@@ -13,6 +13,10 @@ public class AuthLayout extends Component {
         getElement().setAttribute("data-variant", AuthBranding.variant());
         if (AuthBranding.isBranded()) {
             getElement().setAttribute("data-theme", AuthBranding.theme());
+            String color = AuthBranding.color();
+            if (color != null) {
+                getElement().getStyle().set("--auth-brand-color", color);
+            }
             // images of the brand reach the stylesheet as custom properties: the theme names no module's file
             String background = AuthBranding.asset("background.svg");
             if (background != null) {
