@@ -307,6 +307,19 @@ auth-layout[data-theme] {
     color: var(--auth-navy);
   }
 
+  // visually hidden, still read by assistive technology (and focusable by script)
+  .auth-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   auth-footer {
     margin-top: 0;
     padding-top: 0.875rem;
