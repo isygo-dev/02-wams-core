@@ -12,19 +12,29 @@ public class AuthLayout extends Component {
         getElement().setAttribute("role", "main");
         getElement().setAttribute("data-variant", AuthBranding.variant());
         if (AuthBranding.isBranded()) {
+            getElement().setAttribute("data-theme", AuthBranding.theme());
             // images of the brand reach the stylesheet as custom properties: the theme names no module's file
             String background = AuthBranding.asset("background.svg");
             if (background != null) {
-                getElement().getStyle().set("--auth-brand-background", "url(\"" + background + "\")");
+                getElement().getStyle().set("--auth-brand-background", cssUrl(background));
             }
             String input = AuthBranding.asset("input-field.svg");
             if (input != null) {
-                getElement().getStyle().set("--auth-brand-input", "url(\"" + input + "\")");
+                getElement().getStyle().set("--auth-brand-input", cssUrl(input));
             }
             getElement().appendChild(new AuthHero().getElement());
         }
         getElement().appendChild(new AuthToolbar().getElement());
         getElement().appendChild(card.getElement());
+    }
+
+    /**
+     * CSS url() of a brand asset. It is resolved against the stylesheet that reads the custom property, not against
+     * the page, so it must be absolute from the root (unlike the src of an image).
+     */
+    private static String cssUrl(String asset) {
+        String path = asset.startsWith("/") || asset.contains("://") ? asset : "/" + asset;
+        return "url(\"" + path + "\")";
     }
 
     public void addToCard(Component... components) {

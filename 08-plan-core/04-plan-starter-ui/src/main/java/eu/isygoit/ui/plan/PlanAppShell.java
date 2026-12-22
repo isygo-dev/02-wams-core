@@ -7,7 +7,7 @@ package eu.isygoit.ui.plan;
         description = "Plan management system",
         themeColor = "#1676f3",
         backgroundColor = "#ffffff",
-        iconPath = "icons/icon-512.png",
+        iconPath = "VAADIN/static/plancore/icons/icon-512.png",
         offlinePath = "offline.html"
 )
 @Viewport("width=device-width, initial-scale=1.0")

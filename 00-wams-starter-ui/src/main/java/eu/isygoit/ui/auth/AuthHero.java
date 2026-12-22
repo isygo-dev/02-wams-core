@@ -33,9 +33,9 @@ class AuthHero extends Component implements HasComponents {
         subtitle.addClassName("auth-hero__subtitle");
 
         UnorderedList benefits = new UnorderedList(
-                benefit("icon-school.svg", "benefit.operations"),
-                benefit("icon-progress.svg", "benefit.progress"),
-                benefit("icon-families.svg", "benefit.families"));
+                benefit("icon-benefit-1.svg", "benefit.1"),
+                benefit("icon-benefit-2.svg", "benefit.2"),
+                benefit("icon-benefit-3.svg", "benefit.3"));
         benefits.addClassName("auth-hero__benefits");
 
         add(brand, headline, subtitle, benefits);

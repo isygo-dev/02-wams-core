@@ -64,12 +64,12 @@ public class LandingView extends BaseLandingView {
                  * new ModuleInfo(
                  *     "EDYRA Pilot",
                  *     "edyra-pilot",
-                 *     createModuleImage("icons/edyra-pilot.svg", "EDYRA Pilot")
+                 *     createModuleImage("VAADIN/static/pilot/icons/icon.svg", "EDYRA Pilot")
                  * ),
                  * new ModuleInfo(
                  *     "Custom PNG",
                  *     "custom",
-                 *     createModuleImage("icons/custom.png", "Custom module")
+                 *     createModuleImage("VAADIN/static/my-module/icons/custom.png", "Custom module")
                  * )
                  */
         );

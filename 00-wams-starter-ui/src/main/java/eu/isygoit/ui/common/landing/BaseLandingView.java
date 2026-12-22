@@ -73,8 +73,8 @@ public abstract class BaseLandingView extends BaseMainLayout implements HasDynam
      * Creates a new image component for a module icon.
      *
      * <p>For example, a file located at
-     * {@code META-INF/resources/icons/edyra-pilot.svg} is served at
-     * {@code /icons/edyra-pilot.svg}.</p>
+     * {@code META-INF/resources/VAADIN/static/pilot/icons/icon.svg} is served at
+     * {@code /VAADIN/static/pilot/icons/icon.svg}.</p>
      *
      * @param path image URL relative to the application context
      * @param alt  alternative text

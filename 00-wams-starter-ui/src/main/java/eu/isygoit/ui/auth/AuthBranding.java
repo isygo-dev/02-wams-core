@@ -13,15 +13,25 @@ import eu.isygoit.i18n.I18n;
  *   <li>texts: {@code auth.brand.<variant>.*} and {@code auth.hero.<variant>.*} (a missing key falls back to the
  *       shared one);</li>
  *   <li>images: {@code auth.brand.<variant>.assets} is the folder (under {@code META-INF/resources}) of the module's
- *       SVG files. The files are looked up by name: {@code logo.svg}, {@code background.svg},
- *       {@code illustration.svg}, {@code input-field.svg} and the {@code icon-*.svg} icons. None of them carries text,
- *       every word shown comes from the message bundles.</li>
+ *       SVG files, for example {@code VAADIN/static/<module>/auth}: {@code logo.svg}, {@code background.svg},
+ *       {@code illustration.svg} and {@code icon-benefit-1..3.svg}. The generic form icons ({@code icon-lock.svg},
+ *       {@code input-field.svg}...) are shared and live in {@code VAADIN/static/common/auth}. None of them carries
+ *       text, every word shown comes from the message bundles.</li>
  * </ul>
  */
 final class AuthBranding {
 
     static final String DEFAULT = "default";
     private static final String VARIANT_KEY = "auth.brand.variant";
+
+    /**
+     * Folder (under {@code META-INF/resources}) of the generic form icons shared by every module. The files of
+     * {@code COMMON_ASSETS} are read from there, everything else from the brand's own folder.
+     */
+    static final String COMMON_ASSETS_FOLDER = "VAADIN/static/common/auth";
+    private static final java.util.Set<String> COMMON_ASSETS = java.util.Set.of(
+            "icon-lock.svg", "icon-user.svg", "icon-user-plus.svg", "icon-arrow-right.svg", "icon-school.svg",
+            "input-field.svg");
 
     private AuthBranding() {
     }
@@ -37,6 +47,21 @@ final class AuthBranding {
             }
         }
         return DEFAULT;
+    }
+
+    /**
+     * Visual theme of the brand: {@code auth.brand.<variant>.theme} ({@code plan} or {@code edyra}); the {@code edyra}
+     * brand keeps its own theme, every other brand uses {@code plan}.
+     */
+    static String theme() {
+        String key = "auth.brand." + variant() + ".theme";
+        if (I18n.hasKey(key)) {
+            String value = I18n.t(key);
+            if (value != null && !value.isBlank()) {
+                return value.trim().toLowerCase(java.util.Locale.ROOT);
+            }
+        }
+        return "edyra".equals(variant()) ? "edyra" : "plan";
     }
 
     static boolean isBranded() {
@@ -79,7 +104,8 @@ final class AuthBranding {
     }
 
     /**
-     * URL of one of the brand's SVG files, {@code null} when the brand has none.
+     * URL of one of the brand's SVG files, {@code null} when the brand has none. The generic form icons come from
+     * {@link #COMMON_ASSETS_FOLDER}, the other files from the module's own folder.
      */
     static String asset(String file) {
         String key = "auth.brand." + variant() + ".assets";
@@ -87,7 +113,10 @@ final class AuthBranding {
             return null;
         }
         String base = I18n.t(key).trim();
-        return base.isEmpty() ? null : base + "/" + file;
+        if (base.isEmpty()) {
+            return null;
+        }
+        return (COMMON_ASSETS.contains(file) ? COMMON_ASSETS_FOLDER : base) + "/" + file;
     }
 
     /**

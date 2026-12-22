@@ -1,6 +1,6 @@
 @use "./variables" as v;
 
-auth-layout[data-variant="plan"] {
+auth-layout[data-theme="plan"] {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(26rem, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -12,9 +12,10 @@ auth-layout[data-variant="plan"] {
   justify-content: stretch;
   padding: 0;
   overflow: hidden;
+  background: var(--auth-brand-background, none) center / cover no-repeat, #fbf6ea;
 }
 
-auth-layout[data-variant="plan"] auth-hero {
+auth-layout[data-theme="plan"] auth-hero {
   grid-column: 1;
   grid-row: 1;
   display: flex;
@@ -27,7 +28,7 @@ auth-layout[data-variant="plan"] auth-hero {
   padding: clamp(1rem, 3vh, 2.25rem) clamp(1.5rem, 4vw, 4.25rem) 0;
 }
 
-auth-layout[data-variant="plan"] auth-card {
+auth-layout[data-theme="plan"] auth-card {
   grid-column: 2;
   grid-row: 1;
   place-self: center;
@@ -116,11 +117,11 @@ auth-layout[data-variant="plan"] auth-card {
 }
 
 @media (max-width: 1180px) and (min-width: 861px) {
-  auth-layout[data-variant="plan"] {
+  auth-layout[data-theme="plan"] {
     grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem);
   }
 
-  auth-layout[data-variant="plan"] auth-hero {
+  auth-layout[data-theme="plan"] auth-hero {
     padding-inline: clamp(1.25rem, 3vw, 2.5rem);
   }
 
@@ -130,7 +131,7 @@ auth-layout[data-variant="plan"] auth-card {
 }
 
 @media (max-height: 860px) and (min-width: 861px) {
-  auth-layout[data-variant="plan"] auth-hero {
+  auth-layout[data-theme="plan"] auth-hero {
     gap: 0.4rem;
     padding-block-start: 0.75rem;
   }
@@ -154,7 +155,7 @@ auth-layout[data-variant="plan"] auth-card {
 }
 
 @media (max-width: 860px), (max-height: 560px) {
-  auth-layout[data-variant="plan"] {
+  auth-layout[data-theme="plan"] {
     display: flex;
     flex-direction: column;
     height: auto;
@@ -165,11 +166,11 @@ auth-layout[data-variant="plan"] auth-card {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
-  auth-layout[data-variant="plan"] auth-hero {
+  auth-layout[data-theme="plan"] auth-hero {
     display: none;
   }
 
-  auth-layout[data-variant="plan"] auth-card {
+  auth-layout[data-theme="plan"] auth-card {
     width: min(calc(100% - 2rem), v.$auth-card-max-width);
     max-height: none;
     margin: clamp(1rem, 6vw, 2.5rem) auto;
@@ -178,7 +179,7 @@ auth-layout[data-variant="plan"] auth-card {
 }
 
 @media (max-width: 480px) {
-  auth-layout[data-variant="plan"] auth-card {
+  auth-layout[data-theme="plan"] auth-card {
     width: 100%;
     min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     margin: 0;
