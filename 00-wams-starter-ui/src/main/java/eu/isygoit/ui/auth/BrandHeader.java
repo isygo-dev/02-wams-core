@@ -30,13 +30,16 @@ public class BrandHeader extends Component implements HasComponents {
         }
         logo.getElement().setAttribute("aria-hidden", "true");
 
-        H1 heading = new H1(title);
-        heading.getElement().setAttribute("tabindex", "-1");
-        if (AuthBranding.isBranded() && title != null && title.equals(AuthBranding.loginHeading())) {
-            // "Sign in to <brand>" repeats the brand lockup right above it: kept for assistive technology only
-            heading.addClassName("auth-sr-only");
+        if (title == null || title.isBlank()) {
+            // no heading (the sign-in page: the brand lockup above already names the application)
+            getElement().setAttribute("role", "group");
+            getElement().setAttribute("aria-label", AuthBranding.title());
+            add(logo);
+        } else {
+            H1 heading = new H1(title);
+            heading.getElement().setAttribute("tabindex", "-1");
+            add(logo, heading);
         }
-        add(logo, heading);
 
         if (subtitle != null && !subtitle.isBlank()) {
             add(new Paragraph(subtitle));

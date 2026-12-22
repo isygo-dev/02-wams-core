@@ -66,7 +66,7 @@ public class LoginView extends BaseLoginView {
         if (arrow != null) {
             continueButton.setIcon(arrow);
         }
-        addToCard(new BrandHeader(AuthBranding.loginHeading(),
+        addToCard(new BrandHeader(AuthBranding.isBranded() ? null : AuthBranding.loginHeading(),
                         AuthBranding.subtitle()),
                 tenantField, usernameField, continueButton, errorBanner, registerLink, new AuthFooter());
     }
