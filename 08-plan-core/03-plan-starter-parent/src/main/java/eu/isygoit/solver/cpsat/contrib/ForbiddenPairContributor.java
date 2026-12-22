@@ -23,8 +23,9 @@ import java.util.TreeMap;
  * CP-SAT formulation of {@code forbidden_pair} (design 6.5.14). TASK_TASK / SAME_RESOURCE: one instance literal per pair
  * guards the clauses {@code (not a_on_r or not b_on_r)} of every common resource (soft unit = one pair). TASK_TASK /
  * TIME_OVERLAP: the order-literal clause of {@code no_overlap} with gap 0 for the explicit pair (the explicit pair list is
- * small, so the pairwise form is used for every enforcement mode). RESOURCE_RESOURCE: per task with candidates on both
- * resources, one instance literal and the clause {@code (not on_r1 or not on_r2)}. Stateless, thread-safe; ticks.
+ * small, so the pairwise form is used for every enforcement mode). RESOURCE_RESOURCE: either per task with candidates on
+ * both resources or, for OVERLAPPING_TASKS, clauses that prevent the resources from being assigned to overlapping tasks.
+ * Stateless, thread-safe; ticks.
  */
 @Component
 public class ForbiddenPairContributor implements CpSatConstraintContributor {
@@ -100,6 +101,78 @@ public class ForbiddenPairContributor implements CpSatConstraintContributor {
         }
     }
 
+    private static void overlappingResourcePairs(CpModelContext ctx, CandidateIndex index, Enforcer enforcer,
+                                                 ForbiddenPairParams p) {
+        int[][] byResource = FamilySupport.candidatesByResource(index);
+        for (ForbiddenPairParams.IdPair pair : p.pairs()) {
+            ctx.checkpoint();
+            int r1 = index.resourceIdx(pair.a());
+            int r2 = index.resourceIdx(pair.b());
+            if (r1 < 0 || r2 < 0 || r1 == r2) {
+                continue;
+            }
+            Map<Integer, List<Integer>> onFirst = new TreeMap<>();
+            for (int candidate : byResource[r1]) {
+                onFirst.computeIfAbsent(index.candidateTask(candidate), ignored -> new ArrayList<>()).add(candidate);
+            }
+            Map<Integer, List<Integer>> onSecond = new TreeMap<>();
+            for (int candidate : byResource[r2]) {
+                onSecond.computeIfAbsent(index.candidateTask(candidate), ignored -> new ArrayList<>()).add(candidate);
+            }
+            for (int firstTask = 0; firstTask < index.taskCount(); firstTask++) {
+                List<Integer> firstA = onFirst.getOrDefault(firstTask, List.of());
+                List<Integer> firstB = onSecond.getOrDefault(firstTask, List.of());
+                if (firstA.isEmpty() && firstB.isEmpty()) {
+                    continue;
+                }
+                Literal instance = enforcer.instance(firstTask, -1);
+                for (int secondTask = 0; secondTask < index.taskCount(); secondTask++) {
+                    List<Integer> secondA = onFirst.getOrDefault(secondTask, List.of());
+                    List<Integer> secondB = onSecond.getOrDefault(secondTask, List.of());
+                    if (firstTask == secondTask) {
+                        forbidSameTask(ctx, instance, firstA, firstB);
+                        continue;
+                    }
+                    forbidOverlap(ctx, instance, index, firstTask, secondTask, firstA, secondB);
+                    forbidOverlap(ctx, instance, index, firstTask, secondTask, firstB, secondA);
+                }
+            }
+        }
+    }
+
+    private static void forbidSameTask(CpModelContext ctx, Literal instance, List<Integer> first,
+                                       List<Integer> second) {
+        for (int a : first) {
+            for (int b : second) {
+                ContribSupport.enforce(ctx.model().addBoolOr(
+                        new Literal[]{ctx.cand(a).not(), ctx.cand(b).not()}), instance);
+                ContribSupport.count(ctx, 0, 0, 1, 0);
+            }
+        }
+    }
+
+    private static void forbidOverlap(CpModelContext ctx, Literal instance, CandidateIndex index,
+                                      int firstTask, int secondTask, List<Integer> first,
+                                      List<Integer> second) {
+        if (first.isEmpty() || second.isEmpty()) {
+            return;
+        }
+        for (int a : first) {
+            for (int b : second) {
+                BoolVar firstBeforeSecond = ctx.model().newBoolVar("");
+                BoolVar secondBeforeFirst = ctx.model().newBoolVar("");
+                ctx.model().addLessOrEqual(ctx.end(firstTask), ctx.start(secondTask))
+                        .onlyEnforceIf(firstBeforeSecond);
+                ctx.model().addLessOrEqual(ctx.end(secondTask), ctx.start(firstTask))
+                        .onlyEnforceIf(secondBeforeFirst);
+                ContribSupport.enforce(ctx.model().addBoolOr(new Literal[]{
+                        ctx.cand(a).not(), ctx.cand(b).not(), firstBeforeSecond, secondBeforeFirst
+                }), instance);
+                ContribSupport.count(ctx, 2, 0, 3, 0);
+            }
+        }
+    }
+
     @Override
     public String type() {
         return ForbiddenPairFamily.TYPE;
@@ -115,6 +188,10 @@ public class ForbiddenPairContributor implements CpSatConstraintContributor {
         ForbiddenPairParams p = (ForbiddenPairParams) constraint.params();
         CandidateIndex index = ctx.index();
         if (p.kind() == ForbiddenPairParams.Kind.RESOURCE_RESOURCE) {
+            if (p.relation() == ForbiddenPairParams.Relation.OVERLAPPING_TASKS) {
+                overlappingResourcePairs(ctx, index, enforcer, p);
+                return;
+            }
             resourcePairs(ctx, index, enforcer, p);
             return;
         }

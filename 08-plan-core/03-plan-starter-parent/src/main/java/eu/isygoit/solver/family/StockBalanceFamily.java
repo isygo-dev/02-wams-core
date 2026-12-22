@@ -23,6 +23,46 @@ public class StockBalanceFamily implements ConstraintFamily {
     public static final String CODE_REQUIRE_LEVEL = "STOCK_REQUIRE_LEVEL_NOT_MET";
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
+    private static void validateTaskScope(ValidationContext ctx, Constraint constraint, ConstraintScope scope, String path) {
+        String kind = scope.kind();
+        if (!ConstraintScope.ALL.equals(kind) && !"task".equals(kind) && !"taskType".equals(kind)
+                && !"tag".equals(kind)) {
+            ctx.error("PARAMS_INVALID", path + ".kind", "taskScope.kind must be all, task, taskType, or tag");
+            return;
+        }
+        if (("task".equals(kind) || "taskType".equals(kind) || "tag".equals(kind))
+                && (scope.value() == null || scope.value().isBlank())) {
+            ctx.error("PARAMS_INVALID", path + ".value", "taskScope.value is required for this kind");
+            return;
+        }
+        if (ctx.index().resolveTasks(scope).length == 0) {
+            ctx.error("PARAMS_INVALID", path, "taskScope must select at least one task");
+        }
+    }
+
+    private static long taskCount(ValidationContext ctx, StockBalanceParams.Movement movement) {
+        if (movement.taskScope() == null) {
+            return 0;
+        }
+        String kind = movement.taskScope().kind();
+        if (!ConstraintScope.ALL.equals(kind) && !"task".equals(kind) && !"taskType".equals(kind)
+                && !"tag".equals(kind)) {
+            return 0;
+        }
+        return ctx.index().resolveTasks(movement.taskScope()).length;
+    }
+
+    private static BigInteger nonNegative(Long value) {
+        return value == null || value < 0 ? BigInteger.ZERO : BigInteger.valueOf(value);
+    }
+
+    private static long multiply(long left, long right) {
+        if (left == 0 || right == 0) {
+            return 0;
+        }
+        return left > Long.MAX_VALUE / right ? Long.MAX_VALUE : left * right;
+    }
+
     @Override
     public String type() {
         return TYPE;
@@ -151,39 +191,6 @@ public class StockBalanceFamily implements ConstraintFamily {
         }
     }
 
-    private static void validateTaskScope(ValidationContext ctx, Constraint constraint, ConstraintScope scope, String path) {
-        String kind = scope.kind();
-        if (!ConstraintScope.ALL.equals(kind) && !"task".equals(kind) && !"taskType".equals(kind)
-                && !"tag".equals(kind)) {
-            ctx.error("PARAMS_INVALID", path + ".kind", "taskScope.kind must be all, task, taskType, or tag");
-            return;
-        }
-        if (("task".equals(kind) || "taskType".equals(kind) || "tag".equals(kind))
-                && (scope.value() == null || scope.value().isBlank())) {
-            ctx.error("PARAMS_INVALID", path + ".value", "taskScope.value is required for this kind");
-            return;
-        }
-        if (ctx.index().resolveTasks(scope).length == 0) {
-            ctx.error("PARAMS_INVALID", path, "taskScope must select at least one task");
-        }
-    }
-
-    private static long taskCount(ValidationContext ctx, StockBalanceParams.Movement movement) {
-        if (movement.taskScope() == null) {
-            return 0;
-        }
-        String kind = movement.taskScope().kind();
-        if (!ConstraintScope.ALL.equals(kind) && !"task".equals(kind) && !"taskType".equals(kind)
-                && !"tag".equals(kind)) {
-            return 0;
-        }
-        return ctx.index().resolveTasks(movement.taskScope()).length;
-    }
-
-    private static BigInteger nonNegative(Long value) {
-        return value == null || value < 0 ? BigInteger.ZERO : BigInteger.valueOf(value);
-    }
-
     @Override
     public ModelCost estimate(CandidateIndexView index, Constraint constraint, Object params) {
         if (!(params instanceof StockBalanceParams p)) {
@@ -201,19 +208,36 @@ public class StockBalanceFamily implements ConstraintFamily {
         return new ModelCost(boolVars, intVars, constraints, 0, 0, 0);
     }
 
-    private static long multiply(long left, long right) {
-        if (left == 0 || right == 0) {
-            return 0;
-        }
-        return left > Long.MAX_VALUE / right ? Long.MAX_VALUE : left * right;
-    }
-
     @Override
     public ConstraintChecker checker() {
         return new Checker();
     }
 
     static final class Checker implements ConstraintChecker {
+        private static int movementTick(CandidateIndexView index, SolutionView solution,
+                                        StockBalanceSupport.MovementTask movementTask) {
+            return movementTask.movement().timing() == StockBalanceParams.Timing.START
+                    ? solution.start(movementTask.task()) : solution.end(movementTask.task());
+        }
+
+        private static void checkBounds(StockBalanceParams params, int tick, long stock, ViolationSink sink) {
+            if (params.min() != null && stock < params.min()) {
+                sink.violation(null, null, CODE_BELOW_MIN,
+                        "stock " + params.stockId() + " is below min " + params.min() + " at tick " + tick,
+                        difference(params.min(), stock));
+            }
+            if (params.max() != null && stock > params.max()) {
+                sink.violation(null, null, CODE_ABOVE_MAX,
+                        "stock " + params.stockId() + " exceeds max " + params.max() + " at tick " + tick,
+                        difference(stock, params.max()));
+            }
+        }
+
+        private static long difference(long greater, long lesser) {
+            BigInteger difference = BigInteger.valueOf(greater).subtract(BigInteger.valueOf(lesser));
+            return difference.min(LONG_MAX).longValue();
+        }
+
         @Override
         public void check(CheckContext ctx, Constraint constraint, Object params, ViolationSink sink) {
             if (!(params instanceof StockBalanceParams p) || p.initial() == null) {
@@ -275,30 +299,6 @@ public class StockBalanceFamily implements ConstraintFamily {
                     }
                 }
             }
-        }
-
-        private static int movementTick(CandidateIndexView index, SolutionView solution,
-                                        StockBalanceSupport.MovementTask movementTask) {
-            return movementTask.movement().timing() == StockBalanceParams.Timing.START
-                    ? solution.start(movementTask.task()) : solution.end(movementTask.task());
-        }
-
-        private static void checkBounds(StockBalanceParams params, int tick, long stock, ViolationSink sink) {
-            if (params.min() != null && stock < params.min()) {
-                sink.violation(null, null, CODE_BELOW_MIN,
-                        "stock " + params.stockId() + " is below min " + params.min() + " at tick " + tick,
-                        difference(params.min(), stock));
-            }
-            if (params.max() != null && stock > params.max()) {
-                sink.violation(null, null, CODE_ABOVE_MAX,
-                        "stock " + params.stockId() + " exceeds max " + params.max() + " at tick " + tick,
-                        difference(stock, params.max()));
-            }
-        }
-
-        private static long difference(long greater, long lesser) {
-            BigInteger difference = BigInteger.valueOf(greater).subtract(BigInteger.valueOf(lesser));
-            return difference.min(LONG_MAX).longValue();
         }
     }
 }

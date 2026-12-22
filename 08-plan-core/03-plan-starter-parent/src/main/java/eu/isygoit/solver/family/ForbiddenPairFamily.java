@@ -12,11 +12,12 @@ import java.util.Set;
 /**
  * Constraint family {@code forbidden_pair} (design 4.3, 6.5.14). {@code TASK_TASK}: two tasks never on the same resource
  * ({@code SAME_RESOURCE}, the default) or never overlapping in time ({@code TIME_OVERLAP}); {@code RESOURCE_RESOURCE}: two
- * resources never together on one task. The scope is ignored (the pairs name the entities).
+ * resources never together on one task (default) or on overlapping tasks ({@code OVERLAPPING_TASKS}). The scope is
+ * ignored (the pairs name the entities).
  * <p>
  * Soft unit = ONE violated pair for TASK_TASK (even if the tasks share several resources) and ONE (pair, task) for
- * RESOURCE_RESOURCE. Overlap means {@code end_a > start_b and end_b > start_a} (half-open intervals, zero-length tasks
- * included). Supports HARD, SOFT, RELAXABLE. Stateless, thread-safe; ticks.
+ * RESOURCE_RESOURCE (one violation per pair and task). Overlap means {@code end_a > start_b and end_b > start_a}
+ * (half-open intervals). Supports HARD, SOFT, RELAXABLE. Stateless, thread-safe; ticks.
  */
 @Component
 public class ForbiddenPairFamily implements ConstraintFamily {
@@ -102,6 +103,10 @@ public class ForbiddenPairFamily implements ConstraintFamily {
         }
         long pairs = p.pairs().size();
         if (p.kind() == ForbiddenPairParams.Kind.RESOURCE_RESOURCE) {
+            if (p.relation() == ForbiddenPairParams.Relation.OVERLAPPING_TASKS) {
+                long taskCount = index.taskCount();
+                return new ModelCost(0, 0, pairs * taskCount * taskCount, 0, 0, pairs);
+            }
             return new ModelCost(0, 0, pairs * index.taskCount(), 0, 0, pairs);
         }
         return new ModelCost(3 * pairs, 0, 3 * pairs + pairs * 4, 0, 0, pairs);
@@ -125,6 +130,7 @@ public class ForbiddenPairFamily implements ConstraintFamily {
                 if (p.kind() == ForbiddenPairParams.Kind.RESOURCE_RESOURCE) {
                     int r1 = index.resourceIdx(pair.a());
                     int r2 = index.resourceIdx(pair.b());
+                    boolean overlap = p.relation() == ForbiddenPairParams.Relation.OVERLAPPING_TASKS;
                     for (int t = 0; t < solution.taskCount(); t++) {
                         if (!solution.selected(t)) {
                             continue;
@@ -133,6 +139,27 @@ public class ForbiddenPairFamily implements ConstraintFamily {
                         if (FamilySupport.contains(used, r1) && FamilySupport.contains(used, r2)) {
                             sink.violation(index.taskId(t), pair.a(), CODE,
                                     "resources " + pair.a() + " and " + pair.b() + " are together on task " + index.taskId(t),
+                                    1);
+                            continue;
+                        }
+                        if (!overlap) {
+                            continue;
+                        }
+                        boolean violated = false;
+                        for (int other = 0; other < solution.taskCount() && !violated; other++) {
+                            if (other == t || !solution.selected(other)
+                                    || solution.end(t) <= solution.start(other)
+                                    || solution.end(other) <= solution.start(t)) {
+                                continue;
+                            }
+                            int[] otherUsed = FamilySupport.resourcesOf(solution, other, null);
+                            violated = FamilySupport.contains(used, r1) && FamilySupport.contains(otherUsed, r2)
+                                    || FamilySupport.contains(used, r2) && FamilySupport.contains(otherUsed, r1);
+                        }
+                        if (violated) {
+                            sink.violation(index.taskId(t), pair.a(), CODE,
+                                    "resources " + pair.a() + " and " + pair.b()
+                                            + " are assigned to overlapping tasks at " + index.taskId(t),
                                     1);
                         }
                     }

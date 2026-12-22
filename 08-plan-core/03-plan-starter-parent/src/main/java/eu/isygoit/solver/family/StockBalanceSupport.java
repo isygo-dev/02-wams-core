@@ -15,18 +15,6 @@ public final class StockBalanceSupport {
     private StockBalanceSupport() {
     }
 
-    /**
-     * Possible event tick range, conservatively derived from the pruned start domain and candidate durations.
-     */
-    public record EventRange(int minimum, int maximum) {
-    }
-
-    /**
-     * One movement expanded to the tasks selected by its task scope.
-     */
-    public record MovementTask(StockBalanceParams.Movement movement, int task, EventRange range) {
-    }
-
     public static List<MovementTask> movementTasks(CandidateIndexView index, StockBalanceParams params) {
         List<MovementTask> result = new ArrayList<>();
         if (params == null || params.movements() == null) {
@@ -103,5 +91,17 @@ public final class StockBalanceSupport {
     private static int saturatingAdd(int left, int right) {
         long result = (long) left + right;
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, result));
+    }
+
+    /**
+     * Possible event tick range, conservatively derived from the pruned start domain and candidate durations.
+     */
+    public record EventRange(int minimum, int maximum) {
+    }
+
+    /**
+     * One movement expanded to the tasks selected by its task scope.
+     */
+    public record MovementTask(StockBalanceParams.Movement movement, int task, EventRange range) {
     }
 }

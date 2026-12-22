@@ -40,7 +40,7 @@ public final class GridPager<T> {
     private void goToPage(int target) {
         page = target;
         draw();
-    }    private final PagerBar pager = new PagerBar(this::goToPage);
+    }
 
     private void draw() {
         int from = Math.min(page * pageSize, items.size());
@@ -52,7 +52,7 @@ public final class GridPager<T> {
             });
         }
         pager.update(page, pageSize, items.size());
-    }
+    }    private final PagerBar pager = new PagerBar(this::goToPage);
 
 
 

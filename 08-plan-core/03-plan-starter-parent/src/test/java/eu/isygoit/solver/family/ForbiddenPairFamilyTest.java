@@ -120,4 +120,16 @@ class ForbiddenPairFamilyTest {
         assertEquals(2, sink.count());     // tasks a and c have both resources
         assertEquals(2, sink.measure());
     }
+
+    @Test
+    void resourcePairCanForbidOverlappingTasks() {
+        Constraint c = constraint(map("kind", "RESOURCE_RESOURCE", "relation", "OVERLAPPING_TASKS",
+                "pairs", List.of(pair("r1", "r2"))));
+        PlanningProblem p = problem(c);
+        View v = View.of(p).allCandidates();
+        Solution overlap = new Solution(v).assign("a", 0, 4, "r1").assign("b", 3, 7, "r2");
+        Solution adjacent = new Solution(v).assign("a", 0, 4, "r1").assign("b", 4, 8, "r2");
+        assertEquals(1, FamilyKit.run(family, p, v, overlap, c).count());
+        assertEquals(0, FamilyKit.run(family, p, v, adjacent, c).count());
+    }
 }

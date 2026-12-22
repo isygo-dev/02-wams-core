@@ -22,13 +22,12 @@ import eu.isygoit.i18n.I18n;
 final class AuthBranding {
 
     static final String DEFAULT = "default";
-    private static final String VARIANT_KEY = "auth.brand.variant";
-
     /**
      * Folder (under {@code META-INF/resources}) of the generic form icons shared by every module. The files of
      * {@code COMMON_ASSETS} are read from there, everything else from the brand's own folder.
      */
     static final String COMMON_ASSETS_FOLDER = "VAADIN/static/common/auth";
+    private static final String VARIANT_KEY = "auth.brand.variant";
     private static final java.util.Set<String> COMMON_ASSETS = java.util.Set.of(
             "icon-lock.svg", "icon-user.svg", "icon-user-plus.svg", "icon-arrow-right.svg", "icon-school.svg",
             "input-field.svg");

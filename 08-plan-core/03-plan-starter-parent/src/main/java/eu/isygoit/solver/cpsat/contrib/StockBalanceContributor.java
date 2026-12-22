@@ -22,9 +22,6 @@ import java.util.Map;
 @Component
 public class StockBalanceContributor implements CpSatConstraintContributor {
 
-    private record EventKey(int task, StockBalanceParams.Timing timing, int tick) {
-    }
-
     private static Literal occurredBy(CpModelContext ctx, StockBalanceSupport.MovementTask movementTask, int tick,
                                       Map<EventKey, Literal> cache) {
         StockBalanceSupport.EventRange range = movementTask.range();
@@ -199,5 +196,8 @@ public class StockBalanceContributor implements CpSatConstraintContributor {
                 }
             }
         }
+    }
+
+    private record EventKey(int task, StockBalanceParams.Timing timing, int tick) {
     }
 }

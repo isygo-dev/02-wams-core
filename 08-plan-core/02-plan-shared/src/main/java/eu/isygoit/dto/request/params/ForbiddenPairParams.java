@@ -6,8 +6,8 @@ import java.util.List;
 
 /**
  * Params of {@code forbidden_pair}. TASK_TASK: two tasks never on the same resource (SAME_RESOURCE) or never
- * overlapping (TIME_OVERLAP); RESOURCE_RESOURCE: two resources never together on one task ({@code relation} is
- * ignored). {@code kind} and {@code relation} (TASK_TASK) are mandatory, checked by the family validator.
+ * overlapping (TIME_OVERLAP); RESOURCE_RESOURCE: two resources never together on one task by default, or never
+ * assigned to overlapping tasks (OVERLAPPING_TASKS). {@code kind} is mandatory; TASK_TASK also requires a relation.
  * <pre>{@code
  * { "kind": "TASK_TASK", "relation": "SAME_RESOURCE", "pairs": [{ "a": "t1", "b": "t2" }] }
  * }</pre>
@@ -28,9 +28,9 @@ public record ForbiddenPairParams(Kind kind, Relation relation, List<IdPair> pai
     public enum Kind {TASK_TASK, RESOURCE_RESOURCE}
 
     /**
-     * Relation forbidden between two tasks (TASK_TASK only).
+     * Relation forbidden for the selected pair.
      */
-    public enum Relation {SAME_RESOURCE, TIME_OVERLAP}
+    public enum Relation {SAME_RESOURCE, TIME_OVERLAP, OVERLAPPING_TASKS}
 
     /**
      * An unordered pair of ids.

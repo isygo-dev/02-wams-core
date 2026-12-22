@@ -121,12 +121,12 @@ public abstract class AbstractStatisticsPanel extends VerticalLayout {
     /**
      * Construit les sections de statistiques (à appeler dans le constructeur).
      */
-    protected abstract void buildSections();    protected final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::onRefreshRequested);
+    protected abstract void buildSections();
 
     /**
      * Retourne la clé de traduction du titre du panneau.
      */
-    protected abstract String getTitleKey();
+    protected abstract String getTitleKey();    protected final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::onRefreshRequested);
 
     private void handleError() {
         loadingBar.setVisible(false);

@@ -3,6 +3,7 @@ package eu.isygoit.solver.cpsat.contrib;
 import eu.isygoit.dto.request.Constraint;
 import eu.isygoit.dto.request.PlanningProblem;
 import eu.isygoit.dto.request.ResourceRequirement;
+import eu.isygoit.dto.request.ResourceSelector;
 import eu.isygoit.enums.IEnumEnforcement;
 import eu.isygoit.solver.EnforcementSupport;
 import eu.isygoit.solver.cpsat.Enforcer;
@@ -137,6 +138,24 @@ class ForbiddenPairContributorTest {
         ContribFixture.Solved s = g.solve(e.penalty());
         assertEquals(1, Math.round(s.objective()));
         assertEquals(1, FamilyKit.run(family, g.problem, g.view, s.toSolution(), soft).measure());
+    }
+
+    @Test
+    void resourcePairForbidsResourcesOnOverlappingTasks() {
+        Map<String, Object> params = map("kind", "RESOURCE_RESOURCE", "relation", "OVERLAPPING_TASKS",
+                "pairs", List.of(map("a", "r1", "b", "r2")));
+        Constraint hard = constraint(IEnumEnforcement.Types.STRICTLY_REQUIRED, params);
+        PlanningProblem p = FamilyKit.problem(FamilyKit.horizon(20, 3600), "UTC",
+                List.of(FamilyKit.resource("r1", 1), FamilyKit.resource("r2", 1)),
+                List.of(
+                        FamilyKit.task("a", 4, List.of(new ResourceRequirement("employee",
+                                new ResourceSelector(List.of("r1"), null, null, null, null, null), 1, null))),
+                        FamilyKit.task("b", 4, List.of(new ResourceRequirement("machine",
+                                new ResourceSelector(List.of("r2"), null, null, null, null, null), 1, null)))),
+                List.of(hard));
+        ContribFixture f = ContribFixture.of(FamilyKit.View.of(p).allCandidates().pinned("a", 0).pinned("b", 0));
+        contributor.apply(f.ctx, f.compile(family, hard), new ContribFixture.FakeEnforcer(Enforcer.Mode.HARD, f));
+        assertTrue(f.solve(null).infeasible());
     }
 
     @Test

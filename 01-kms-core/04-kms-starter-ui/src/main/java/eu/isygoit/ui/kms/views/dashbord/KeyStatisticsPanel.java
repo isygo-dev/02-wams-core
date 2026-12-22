@@ -48,8 +48,8 @@ public class KeyStatisticsPanel extends VerticalLayout {
     private StatCard asymmetricCard;
     private StatCard rotationEnabledCard;
     // Usage group
-    private StatCard encryptDecryptCard;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::loadStatistics);
-    private StatCard signVerifyCard;
+    private StatCard encryptDecryptCard;
+    private StatCard signVerifyCard;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::loadStatistics);
     private StatCard macCard;
     // Resources group
     private StatCard aliasesCard;

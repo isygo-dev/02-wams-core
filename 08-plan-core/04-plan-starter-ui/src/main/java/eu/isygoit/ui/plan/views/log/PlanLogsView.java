@@ -150,7 +150,7 @@ public class PlanLogsView extends ManagementVerticalView implements AfterNavigat
         details.setAriaLabel(I18n.t("plan.ui.logs.details"));
         details.addClickListener(event -> showDetails(entry));
         return details;
-    }    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::loadLogs);
+    }
 
     private void loadLogs() {
         Long jobId;
@@ -177,7 +177,7 @@ public class PlanLogsView extends ManagementVerticalView implements AfterNavigat
                     List<LogEntry> entries = response == null ? null : response.getBody();
                     logsPager.setItems(entries == null ? List.<LogEntry>of() : entries);
                 }));
-    }
+    }    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::loadLogs);
 
     private void showDetails(LogEntry entry) {
         PlanJsonEditor details = new PlanJsonEditor(

@@ -90,8 +90,8 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
     private final AtomicBoolean summaryLoading = new AtomicBoolean();
     private final AtomicBoolean resultLoading = new AtomicBoolean();
     private Long jobId;
-    private PlanJobMinDto current;    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::refreshStatus);
-    private PlanJobStatusDto currentStatus;
+    private PlanJobMinDto current;
+    private PlanJobStatusDto currentStatus;    private final FloatingRefreshButton refreshButton = new FloatingRefreshButton(this::refreshStatus);
     private boolean requestLoaded;
     private boolean summaryLoaded;
     private boolean resultLoaded;
@@ -540,10 +540,6 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
         ui.setPollInterval(POLL_INTERVAL_MILLIS);
     }
 
-    // ══════════════════════════════════════════════════════════════
-    //  Actions (same gating as the cards)
-    // ══════════════════════════════════════════════════════════════
-
     private void stopPolling() {
         if (pollRegistration == null) {
             return;
@@ -555,6 +551,10 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
             pollUi = null;
         }
     }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Actions (same gating as the cards)
+    // ══════════════════════════════════════════════════════════════
 
 
 

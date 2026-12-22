@@ -76,8 +76,8 @@ public class CmsCalendarView extends ManagementVerticalView implements AfterNavi
     private final Tabs viewTabs = new Tabs();
     private final Div viewContainer = new Div();
     private final MonthlyCalendarView monthlyView;
-    private final WeeklyCalendarView weeklyView;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::refresh);
-    private final DailyCalendarView dailyView;
+    private final WeeklyCalendarView weeklyView;
+    private final DailyCalendarView dailyView;    private final FloatingRefreshButton refreshFab = new FloatingRefreshButton(this::refresh);
     private LocalDate currentDate = LocalDate.now();
     private CalendarMode currentMode = CalendarMode.MONTH;
     private List<CmsCalendarEventSlot> events = List.of();
