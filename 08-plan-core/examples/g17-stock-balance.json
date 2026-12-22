@@ -1,0 +1,147 @@
+{
+  "meta": {
+    "clientRef": "golden-g17",
+    "version": "2.0",
+    "domainName": "factory",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "domain": {
+    "resourceTypes": [
+      {
+        "id": "machine",
+        "attributes": ["name"]
+      }
+    ],
+    "taskTypes": [
+      {
+        "id": "run",
+        "attributes": ["name"]
+      }
+    ],
+    "slotTypes": [
+      {
+        "id": "shift",
+        "attributes": ["label"]
+      }
+    ]
+  },
+  "horizon": {
+    "start": "2026-09-07T06:00:00Z",
+    "end": "2026-09-07T12:00:00Z",
+    "tickSeconds": 3600
+  },
+  "slots": [
+    {
+      "id": "before-delivery",
+      "typeId": "shift",
+      "label": "Before delivery",
+      "start": "2026-09-07T06:00:00Z",
+      "end": "2026-09-07T07:00:00Z"
+    },
+    {
+      "id": "after-delivery",
+      "typeId": "shift",
+      "label": "After delivery",
+      "start": "2026-09-07T10:00:00Z",
+      "end": "2026-09-07T11:00:00Z"
+    }
+  ],
+  "resources": [
+    {
+      "id": "packing-machine",
+      "typeId": "machine",
+      "name": "Packing machine",
+      "capacity": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "consumer-before-delivery",
+      "typeId": "run",
+      "name": "Consumer before delivery",
+      "required": false,
+      "priority": 100,
+      "duration": 1,
+      "startSlots": ["before-delivery"],
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": ["packing-machine"]
+          }
+        }
+      ],
+      "tags": ["consumer-before-delivery"]
+    },
+    {
+      "id": "consumer-after-delivery",
+      "typeId": "run",
+      "name": "Consumer after delivery",
+      "required": false,
+      "priority": 10,
+      "duration": 1,
+      "startSlots": ["after-delivery"],
+      "requirements": [
+        {
+          "role": "machine",
+          "selector": {
+            "resourceIds": ["packing-machine"]
+          }
+        }
+      ],
+      "tags": ["consumer-after-delivery"]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "material-stock",
+      "type": "stock_balance",
+      "enforcement": "STRICTLY_REQUIRED",
+      "params": {
+        "stockId": "packaging",
+        "initial": 0,
+        "min": 0,
+        "max": 10,
+        "supplies": [
+          {
+            "at": "2026-09-07T10:00:00Z",
+            "quantity": 10
+          }
+        ],
+        "movements": [
+          {
+            "taskScope": {
+              "kind": "tag",
+              "value": "consumer-before-delivery"
+            },
+            "quantity": 10,
+            "timing": "START",
+            "kind": "CONSUME"
+          },
+          {
+            "taskScope": {
+              "kind": "tag",
+              "value": "consumer-after-delivery"
+            },
+            "quantity": 10,
+            "timing": "START",
+            "kind": "CONSUME"
+          }
+        ]
+      }
+    }
+  ],
+  "objectives": [
+    {
+      "id": "maximize-priority",
+      "type": "maximize_task_priority",
+      "weight": 1
+    }
+  ],
+  "solverOptions": {
+    "engine": "cp_sat",
+    "maxTimeSeconds": 20,
+    "numWorkers": 2
+  }
+}
