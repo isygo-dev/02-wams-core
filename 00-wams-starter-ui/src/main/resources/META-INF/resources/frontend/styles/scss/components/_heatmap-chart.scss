@@ -1,0 +1,83 @@
+// Heatmap (HeatmapChart): cell intensity follows --wams-heat (0 to 1), value also written in the cell.
+.wams-heatmap {
+  display: grid;
+  gap: var(--lumo-space-m);
+  padding: var(--lumo-space-l);
+  border: 1px solid var(--lumo-contrast-10pct);
+  border-radius: var(--lumo-border-radius-l);
+  background: var(--lumo-base-color);
+  box-shadow: var(--lumo-box-shadow-xs);
+  overflow-x: auto;
+}
+
+.wams-heatmap__title {
+  margin: 0;
+  font-size: var(--lumo-font-size-l);
+}
+
+.wams-heatmap__grid {
+  display: grid;
+  grid-template-columns: minmax(5rem, max-content) repeat(var(--wams-heat-columns), minmax(1.6rem, 1fr));
+  gap: 3px;
+  min-width: max-content;
+}
+
+.wams-heatmap__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--lumo-font-size-xs);
+  color: var(--lumo-secondary-text-color);
+}
+
+.wams-heatmap__row {
+  align-self: center;
+  padding-right: var(--lumo-space-s);
+}
+
+.wams-heatmap__column {
+  text-align: center;
+}
+
+.wams-heatmap__cell {
+  display: grid;
+  place-items: center;
+  min-height: 1.9rem;
+  border-radius: 6px;
+  font-size: var(--lumo-font-size-xxs);
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--lumo-body-text-color) calc((1 - var(--wams-heat)) * 100%), #fff);
+  background: color-mix(in srgb, var(--lumo-primary-color) calc(var(--wams-heat) * 100%), var(--lumo-contrast-5pct));
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wams-heatmap__cell:hover {
+  transform: scale(1.15);
+  box-shadow: var(--lumo-box-shadow-s);
+  z-index: 1;
+}
+
+.wams-heatmap__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--lumo-space-s);
+  font-size: var(--lumo-font-size-xs);
+  color: var(--lumo-secondary-text-color);
+}
+
+.wams-heatmap__ramp {
+  width: 8rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--lumo-contrast-5pct), var(--lumo-primary-color));
+}
+
+.wams-heatmap__empty {
+  color: var(--lumo-secondary-text-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wams-heatmap__cell {
+    transition: none;
+  }
+}

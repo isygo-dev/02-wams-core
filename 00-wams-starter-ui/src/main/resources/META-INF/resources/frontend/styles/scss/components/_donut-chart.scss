@@ -1,0 +1,121 @@
+// Donut chart card (DonutChart): inline SVG, six themeable colours shared with every chart.
+:root {
+  --wams-chart-1: var(--lumo-primary-color);
+  --wams-chart-2: #14b8a6;
+  --wams-chart-3: #f59e0b;
+  --wams-chart-4: #ef4444;
+  --wams-chart-5: #8b5cf6;
+  --wams-chart-6: #64748b;
+}
+
+.wams-donut-chart {
+  display: grid;
+  gap: var(--lumo-space-m);
+  padding: var(--lumo-space-l);
+  border: 1px solid var(--lumo-contrast-10pct);
+  border-radius: var(--lumo-border-radius-l);
+  background: var(--lumo-base-color);
+  box-shadow: var(--lumo-box-shadow-xs);
+}
+
+.wams-donut-chart__title {
+  margin: 0;
+  font-size: var(--lumo-font-size-l);
+}
+
+.wams-donut-chart__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lumo-space-l);
+}
+
+.wams-donut-chart__plot {
+  flex: none;
+  width: 9.5rem;
+  height: 9.5rem;
+}
+
+.wams-donut-chart__plot svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.wams-donut-chart__track,
+.wams-donut-chart__segment {
+  fill: none;
+  stroke-width: 14;
+}
+
+.wams-donut-chart__track {
+  stroke: var(--lumo-contrast-10pct);
+}
+
+.wams-donut-chart__segment {
+  transition: stroke-width 0.15s ease;
+}
+
+.wams-donut-chart__segment:hover {
+  stroke-width: 17;
+}
+
+.wams-donut-chart__total,
+.wams-donut-chart__caption {
+  transform: rotate(90deg);
+  transform-origin: 60px 60px;
+  fill: var(--lumo-body-text-color);
+}
+
+.wams-donut-chart__total {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.wams-donut-chart__caption {
+  font-size: 8px;
+  fill: var(--lumo-secondary-text-color);
+}
+
+.wams-donut-chart__legend {
+  flex: 1 1 10rem;
+  display: grid;
+  gap: var(--lumo-space-xs);
+}
+
+.wams-donut-chart__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lumo-space-s);
+  font-size: var(--lumo-font-size-s);
+}
+
+.wams-donut-chart__label {
+  flex: 1;
+}
+
+.wams-donut-chart__value {
+  font-variant-numeric: tabular-nums;
+  color: var(--lumo-secondary-text-color);
+}
+
+.wams-donut-chart__dot {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+}
+
+.wams-donut-chart__empty {
+  color: var(--lumo-secondary-text-color);
+}
+
+@for $i from 1 through 6 {
+  .wams-donut-chart__segment--#{$i} {
+    stroke: var(--wams-chart-#{$i});
+  }
+
+  .wams-donut-chart__dot--#{$i} {
+    background: var(--wams-chart-#{$i});
+  }
+}

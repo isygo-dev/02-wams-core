@@ -1,0 +1,58 @@
+// Horizontal bar chart (BarChart).
+.wams-bar-chart {
+  display: grid;
+  gap: var(--lumo-space-s);
+  padding: var(--lumo-space-l);
+  border: 1px solid var(--lumo-contrast-10pct);
+  border-radius: var(--lumo-border-radius-l);
+  background: var(--lumo-base-color);
+  box-shadow: var(--lumo-box-shadow-xs);
+}
+
+.wams-bar-chart__title {
+  margin: 0 0 var(--lumo-space-xs);
+  font-size: var(--lumo-font-size-l);
+}
+
+.wams-bar-chart__row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 30%) 1fr max-content;
+  align-items: center;
+  gap: var(--lumo-space-s);
+  font-size: var(--lumo-font-size-s);
+}
+
+.wams-bar-chart__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wams-bar-chart__track {
+  height: 0.65rem;
+  border-radius: 999px;
+  background: var(--lumo-contrast-10pct);
+  overflow: hidden;
+}
+
+.wams-bar-chart__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--lumo-primary-color);
+  transition: width 0.4s ease;
+}
+
+.wams-bar-chart__value {
+  font-variant-numeric: tabular-nums;
+  color: var(--lumo-secondary-text-color);
+}
+
+.wams-bar-chart__empty {
+  color: var(--lumo-secondary-text-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wams-bar-chart__fill {
+    transition: none;
+  }
+}

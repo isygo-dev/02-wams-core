@@ -1,0 +1,151 @@
+// Module presentation banner (ModuleHero): gradient from the primary colour, objectives as a responsive card grid.
+.wams-module-hero {
+  --wams-hero-from: var(--lumo-primary-color);
+  --wams-hero-to: color-mix(in srgb, var(--lumo-primary-color) 55%, #0b1b3a);
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: var(--lumo-space-l);
+  padding: var(--lumo-space-xl);
+  border-radius: var(--lumo-border-radius-l);
+  color: #fff;
+  background:
+    radial-gradient(circle at 92% 8%, rgb(255 255 255 / 0.18), transparent 42%),
+    linear-gradient(135deg, var(--wams-hero-from), var(--wams-hero-to));
+  box-shadow: var(--lumo-box-shadow-m);
+}
+
+.wams-module-hero__intro {
+  display: flex;
+  align-items: center;
+  gap: var(--lumo-space-l);
+}
+
+.wams-module-hero__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(6px);
+}
+
+.wams-module-hero__icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: #fff;
+}
+
+.wams-module-hero__eyebrow {
+  font-size: var(--lumo-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.wams-module-hero__title {
+  margin: var(--lumo-space-xs) 0;
+  font-size: clamp(1.4rem, 1.1rem + 1.2vw, 2rem);
+  line-height: 1.2;
+  color: #fff;
+}
+
+.wams-module-hero__tagline {
+  margin: 0;
+  max-width: 48rem;
+  font-size: var(--lumo-font-size-m);
+  opacity: 0.92;
+}
+
+.wams-module-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lumo-space-s);
+}
+
+.wams-module-hero__action,
+.wams-module-hero__action--primary {
+  cursor: pointer;
+  border-radius: var(--lumo-border-radius-m);
+  font-weight: 600;
+}
+
+.wams-module-hero__action {
+  color: #fff;
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.55);
+}
+
+.wams-module-hero__action--primary {
+  color: var(--lumo-primary-text-color);
+  background: #fff;
+}
+
+.wams-module-hero__objectives {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--lumo-space-m);
+}
+
+.wams-module-hero__objective {
+  display: grid;
+  gap: var(--lumo-space-xs);
+  align-content: start;
+  padding: var(--lumo-space-m);
+  border-radius: var(--lumo-border-radius-m);
+  background: rgb(255 255 255 / 0.12);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  transition: transform var(--wams-motion-duration, 0.2s) ease, background var(--wams-motion-duration, 0.2s) ease;
+}
+
+.wams-module-hero__objective:hover {
+  transform: translateY(-2px);
+  background: rgb(255 255 255 / 0.18);
+}
+
+.wams-module-hero__objective-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: #fff;
+}
+
+.wams-module-hero__objective-title {
+  font-weight: 600;
+}
+
+.wams-module-hero__objective-text {
+  font-size: var(--lumo-font-size-s);
+  opacity: 0.88;
+}
+
+@media (max-width: 640px) {
+  .wams-module-hero {
+    padding: var(--lumo-space-l);
+  }
+
+  .wams-module-hero__intro {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wams-module-hero__objective {
+    transition: none;
+  }
+}
+
+// Module home page layout: sections stacked, charts side by side when there is room.
+.wams-module-home {
+  display: grid;
+  gap: var(--lumo-space-l);
+  align-content: start;
+}
+
+.wams-module-home__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--lumo-space-l);
+}

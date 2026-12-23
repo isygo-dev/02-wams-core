@@ -627,6 +627,19 @@ public abstract class AbstractPaginatedView<T> extends ManagementVerticalView im
     }
 
     /**
+     * Deep link: when the address carries {@code ?q=text} (see {@code DeepLink}) the search box opens filled with it,
+     * so a link from another screen or module lands on the object it points to.
+     */
+    @Override
+    public void beforeEnter(com.vaadin.flow.router.BeforeEnterEvent event) {
+        super.beforeEnter(event);
+        event.getLocation().getQueryParameters().getParameters()
+                .getOrDefault(eu.isygoit.ui.common.navigation.DeepLink.SEARCH_PARAM, java.util.List.of()).stream()
+                .filter(value -> value != null && !value.isBlank()).findFirst()
+                .ifPresent(searchField::setValue);
+    }
+
+    /**
      * Called when the search field value changes.
      * Default: re-filter the current page in place.
      */

@@ -1,0 +1,89 @@
+// Ring gauge (GaugeChart) and semantic colours shared by the result charts.
+:root {
+  --wams-severity-blocking: #ef4444;
+  --wams-severity-warning: #f59e0b;
+  --wams-severity-info: #3b82f6;
+  --wams-severity-ok: #22c55e;
+}
+
+.wams-gauge-chart {
+  --wams-gauge-color: var(--wams-severity-ok);
+  display: flex;
+  align-items: center;
+  gap: var(--lumo-space-l);
+  padding: var(--lumo-space-l);
+  border: 1px solid var(--lumo-contrast-10pct);
+  border-radius: var(--lumo-border-radius-l);
+  background: var(--lumo-base-color);
+  box-shadow: var(--lumo-box-shadow-xs);
+}
+
+.wams-gauge-chart--warn {
+  --wams-gauge-color: var(--wams-severity-warning);
+}
+
+.wams-gauge-chart--bad {
+  --wams-gauge-color: var(--wams-severity-blocking);
+}
+
+.wams-gauge-chart__plot {
+  flex: none;
+  width: 6.5rem;
+  height: 6.5rem;
+}
+
+.wams-gauge-chart__plot svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.wams-gauge-chart__track,
+.wams-gauge-chart__value {
+  fill: none;
+  stroke-width: 12;
+}
+
+.wams-gauge-chart__track {
+  stroke: var(--lumo-contrast-10pct);
+}
+
+.wams-gauge-chart__value {
+  stroke: var(--wams-gauge-color);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.4s ease;
+}
+
+.wams-gauge-chart__percent {
+  transform: rotate(90deg);
+  transform-origin: 60px 60px;
+  font-size: 24px;
+  font-weight: 700;
+  fill: var(--lumo-body-text-color);
+}
+
+.wams-gauge-chart__text {
+  display: grid;
+  gap: var(--lumo-space-xs);
+}
+
+.wams-gauge-chart__title {
+  margin: 0;
+  font-size: var(--lumo-font-size-m);
+}
+
+.wams-gauge-chart__state {
+  font-weight: 600;
+  color: var(--wams-gauge-color);
+}
+
+.wams-gauge-chart__caption {
+  font-size: var(--lumo-font-size-s);
+  color: var(--lumo-secondary-text-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wams-gauge-chart__value {
+    transition: none;
+  }
+}
