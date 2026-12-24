@@ -57,7 +57,7 @@ class MinRestContributorTest {
     }
 
     @Test
-    void staticPairsBecomeClausesAndNeedDifferentResources() {
+    void staticPairsUseNoOverlapAndNeedDifferentResources() {
         // roster case: A [8,16) and B [18,26) pinned, rest 11: the same nurse cannot take both
         Constraint c = rest(IEnumEnforcement.Types.STRICTLY_REQUIRED, 11);
         ContribFixture one = fixture(c, 48, 8, new int[]{8, 8}, new int[]{18, 18}, 1, "ana");
@@ -69,8 +69,8 @@ class MinRestContributorTest {
         ContribFixture.Solved s = two.solve(null);
         assertTrue(s.solved());
         assertEquals(s.on("A", "ana"), s.on("B", "ben"));
-        // the static shortcut creates no interval at all
-        assertEquals(0, two.model.model().getConstraintsList().stream().filter(k -> k.hasNoOverlap()).count());
+        // pinned starts also use one inflated NoOverlap per resource (O(candidates), no quadratic pair clauses)
+        assertEquals(2, two.model.model().getConstraintsList().stream().filter(k -> k.hasNoOverlap()).count());
     }
 
     @Test

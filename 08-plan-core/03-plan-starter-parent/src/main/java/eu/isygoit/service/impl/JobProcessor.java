@@ -364,17 +364,24 @@ public class JobProcessor {
                 releaseForRedispatch(current, "Solver busy; the job will be dispatched again", tenant, engine,
                         current.getSubmittedAt(), startedAt);
                 return;
-            } catch (RuntimeException exception) {
+            } catch (RuntimeException | OutOfMemoryError exception) {
                 if (cancellationRegistry.isShuttingDown()) {
                     releaseForRedispatch(current, "Released on instance shutdown; the job will be dispatched again",
                             tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }
+                // An OutOfMemoryError used to escape and silently end the Kafka consumer thread: the job then sat
+                // until its lease expired and was retried (and lost) again, and nothing was consumed afterwards.
+                boolean outOfMemory = exception instanceof OutOfMemoryError;
                 log.error("Unexpected solver failure for planning job {}", jobId, exception);
-                String message = "Planning job failed unexpectedly";
+                String errorCode = outOfMemory ? "OUT_OF_MEMORY" : "JOB_PROCESSING_FAILED";
+                String message = outOfMemory
+                        ? "Plan Core ran out of memory while building or solving this model; raise the heap "
+                        + "(-Xmx) or reduce the horizon/task count"
+                        : "Planning job failed unexpectedly";
                 long persistStartedNanos = System.nanoTime();
                 if (!update(() -> jobRepository.markFailedIfSolving(
-                        jobId, ownerId, "JOB_PROCESSING_FAILED", message))) {
+                        jobId, ownerId, errorCode, message))) {
                     finishStopOrThrow(current, tenant, engine, current.getSubmittedAt(), startedAt);
                     return;
                 }

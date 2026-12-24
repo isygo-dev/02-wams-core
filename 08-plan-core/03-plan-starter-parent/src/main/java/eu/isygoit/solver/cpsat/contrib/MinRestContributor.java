@@ -19,25 +19,14 @@ import java.util.List;
  * CP-SAT formulation of {@code min_rest} (design 6.5.8) on unary resources, following the Universal contributor rule.
  * <p>
  * HARD in the solve pass ({@code enforcer.instance() == null}): a separate {@code NoOverlap} over "inflated" optional
- * intervals {@code [start, start + duration + rest)}; when EVERY candidate of the resource has a fixed start (pinned
- * roster shifts) no interval is created at all: the conflicting pairs are decided at build time and become clauses
- * {@code (not cand_i or not cand_j)} (static-pair shortcut, O(conflicting pairs)). Otherwise (RELAXABLE, SOFT, explain pass):
+ * intervals {@code [start, start + duration + rest)}, O(candidates) whether the starts are fixed or not (the former
+ * static-pair clause shortcut was quadratic in the candidates of a resource). Otherwise (RELAXABLE, SOFT, explain pass):
  * pairwise literals for the pairs whose start domains can conflict, ONE instance literal per pair (soft unit = one pair,
  * the checker's unit), with static pairs again reduced to a clause; guarded by {@code max-pairwise}. The afterTasks filter
  * decides which tasks are inflated; candidates of inflated size 0 never conflict. Stateless, thread-safe; ticks.
  */
 @Component
 public class MinRestContributor implements CpSatConstraintContributor {
-
-    private static boolean allStatic(CandidateIndex index, int[] cands, boolean[] after, int rest) {
-        for (int c : cands) {
-            int t = index.candidateTask(c);
-            if (size(index, c, after, rest) > 0 && index.estStart(t) != index.lstStart(t)) {
-                return false;
-            }
-        }
-        return true;
-    }
 
     private static int size(CandidateIndex index, int c, boolean[] after, int rest) {
         int t = index.candidateTask(c);
@@ -111,7 +100,10 @@ public class MinRestContributor implements CpSatConstraintContributor {
             if (cands.length < 2 || index.capacity(r) != 1) {
                 continue;
             }
-            if (global && !allStatic(index, cands, after, rest)) {
+            if (global) {
+                // One NoOverlap per resource, also when every start is fixed: CP-SAT expands overlapping fixed
+                // intervals into compact cliques itself, whereas one clause per conflicting pair grew quadratically
+                // (millions of clauses and several GB of heap on a week of shifts with many parallel lines).
                 buildNoOverlap(ctx, model, index, cands, after, rest);
                 continue;
             }
