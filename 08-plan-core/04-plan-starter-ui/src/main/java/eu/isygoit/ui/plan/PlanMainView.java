@@ -118,19 +118,24 @@ public class PlanMainView extends ManagementVerticalView {
         jobsGrid.setHeight("28rem");
         jobsGrid.addColumn(job -> job.getCode() == null ? String.valueOf(job.getId()) : job.getCode())
                 .setHeader(I18n.t("plan.ui.jobs.id"))
+                .setTooltipGenerator(job -> job.getCode() == null ? String.valueOf(job.getId()) : job.getCode())
                 .setAutoWidth(true)
                 .setFlexGrow(1);
         jobsGrid.addComponentColumn(job -> job.getStatus() == null ? new Span() : PlanEnumTag.ofStatus(job.getStatus()))
                 .setHeader(I18n.t("plan.ui.jobs.status"))
+                .setTooltipGenerator(job -> PlanEnumTag.statusLabel(job.getStatus()))
                 .setAutoWidth(true);
         jobsGrid.addColumn(job -> PlanFormats.dateTime(job.getSubmittedAt()))
                 .setHeader(I18n.t("plan.ui.jobs.submitted"))
+                .setTooltipGenerator(job -> PlanFormats.dateTime(job.getSubmittedAt()))
                 .setAutoWidth(true);
         jobsGrid.addColumn(job -> job.getMessage() == null ? "" : job.getMessage())
                 .setHeader(I18n.t("plan.ui.jobs.message"))
+                .setTooltipGenerator(job -> job.getMessage() == null ? "" : job.getMessage())
                 .setFlexGrow(2);
         jobsGrid.addComponentColumn(job -> {
             Button open = new Button(I18n.t("plan.ui.job.open"), VaadinIcon.ARROW_RIGHT.create());
+            open.setTooltipText(I18n.t("plan.ui.job.open"));
             open.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
             open.addClickListener(event -> openJob(String.valueOf(job.getId())));
             return open;

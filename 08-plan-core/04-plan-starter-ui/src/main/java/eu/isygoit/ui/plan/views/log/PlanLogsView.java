@@ -121,21 +121,27 @@ public class PlanLogsView extends ManagementVerticalView implements AfterNavigat
         logsGrid.setHeight("calc(100vh - 24rem)");
         logsGrid.addColumn(entry -> PlanFormats.dateTimeSeconds(entry.eventTime()))
                 .setHeader(I18n.t("plan.ui.logs.time"))
+                .setTooltipGenerator(entry -> PlanFormats.dateTimeSeconds(entry.eventTime()))
                 .setAutoWidth(true);
         logsGrid.addComponentColumn(entry -> entry.level() == null ? new Span() : PlanEnumTag.ofLevel(entry.level()))
                 .setHeader(I18n.t("plan.ui.logs.level"))
+                .setTooltipGenerator(entry -> PlanEnumTag.levelLabel(entry.level()))
                 .setAutoWidth(true);
-        logsGrid.addColumn(LogEntry::step)
+        logsGrid.addColumn(entry -> PlanEnumTag.progressPhaseLabel(entry.step()))
                 .setHeader(I18n.t("plan.ui.logs.step"))
+                .setTooltipGenerator(entry -> PlanEnumTag.progressPhaseLabel(entry.step()))
                 .setAutoWidth(true);
-        logsGrid.addColumn(LogEntry::engine)
+        logsGrid.addColumn(entry -> PlanEnumTag.engineLabel(entry.engine()))
                 .setHeader(I18n.t("plan.ui.logs.engine"))
+                .setTooltipGenerator(entry -> PlanEnumTag.engineLabel(entry.engine()))
                 .setAutoWidth(true);
         logsGrid.addColumn(LogEntry::message)
                 .setHeader(I18n.t("plan.ui.logs.message"))
+                .setTooltipGenerator(LogEntry::message)
                 .setFlexGrow(1);
         logsGrid.addColumn(LogEntry::durationMillis)
                 .setHeader(I18n.t("plan.ui.logs.duration"))
+                .setTooltipGenerator(entry -> String.valueOf(entry.durationMillis()))
                 .setAutoWidth(true);
         logsGrid.addComponentColumn(this::detailsButton)
                 .setHeader(I18n.t("plan.ui.jobs.actions"))

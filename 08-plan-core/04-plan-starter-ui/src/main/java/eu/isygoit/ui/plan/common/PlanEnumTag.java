@@ -3,6 +3,7 @@ package eu.isygoit.ui.plan.common;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import eu.isygoit.dto.request.SolverOptions;
 import eu.isygoit.enums.IEnumJobStatusCode;
 import eu.isygoit.enums.IEnumLogLevel;
 import eu.isygoit.enums.IEnumSolverStatus;
@@ -36,7 +37,13 @@ public final class PlanEnumTag {
      * Translated, coloured tag of a job status; {@code null} when the status is missing.
      */
     public static Span ofStatus(IEnumJobStatusCode.Types status) {
-        return status == null ? null : TAGS.ofLabel(statusLabel(status), statusTone(status));
+        if (status == null) {
+            return null;
+        }
+        String label = statusLabel(status);
+        Span tag = TAGS.ofLabel(label, statusTone(status));
+        tag.getElement().setAttribute("title", label);
+        return tag;
     }
 
     /**
@@ -67,7 +74,13 @@ public final class PlanEnumTag {
      * Translated, coloured tag of a log level.
      */
     public static Span ofLevel(IEnumLogLevel.Types level) {
-        return level == null ? null : TAGS.ofLabel(levelLabel(level), levelTone(level));
+        if (level == null) {
+            return null;
+        }
+        String label = levelLabel(level);
+        Span tag = TAGS.ofLabel(label, levelTone(level));
+        tag.getElement().setAttribute("title", label);
+        return tag;
     }
 
     /**
@@ -82,6 +95,37 @@ public final class PlanEnumTag {
      */
     public static String solverStatusLabel(IEnumSolverStatus.Types status) {
         return status == null ? "-" : I18n.t("plan.ui.solver.status." + status.name().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Translated label of a known solver engine or engine selection; unknown engine identifiers remain unchanged.
+     */
+    public static String engineLabel(String engine) {
+        if (engine == null) {
+            return null;
+        }
+        return switch (engine.trim().toLowerCase(Locale.ROOT)) {
+            case SolverOptions.ENGINE_CP_SAT, "cp-sat", "cpsat" -> I18n.t("plan.ui.job.engine.cp_sat");
+            case SolverOptions.ENGINE_TIMEFOLD -> I18n.t("plan.ui.job.engine.timefold");
+            case SolverOptions.ENGINE_AUTO -> I18n.t("plan.ui.job.engine.auto");
+            case "try_both" -> I18n.t("plan.ui.job.engine.try_both");
+            default -> engine;
+        };
+    }
+
+    /**
+     * Translated label of a solver progress phase; unknown phase values remain unchanged.
+     */
+    public static String progressPhaseLabel(String phase) {
+        if (phase == null || phase.isBlank()) {
+            return "-";
+        }
+        return switch (phase.trim().toUpperCase(Locale.ROOT)) {
+            case "BUILD" -> I18n.t("plan.ui.progress.phase.build");
+            case "SEARCH" -> I18n.t("plan.ui.progress.phase.search");
+            case "TIER_FIXING" -> I18n.t("plan.ui.progress.phase.tier.fixing");
+            default -> phase;
+        };
     }
 
     /**

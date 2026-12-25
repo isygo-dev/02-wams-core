@@ -20,6 +20,7 @@ import eu.isygoit.remote.plan.PlanFeignService;
 import eu.isygoit.ui.common.dialog.AbstractEditionDialog;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.plan.common.PlanErrors;
+import eu.isygoit.ui.plan.common.PlanEnumTag;
 import eu.isygoit.ui.plan.common.PlanJsonEditor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
@@ -206,12 +207,7 @@ public class PlanJobRequestDialog extends AbstractEditionDialog {
     }
 
     private String engineLabel(String engine) {
-        return switch (engine) {
-            case SolverOptions.ENGINE_CP_SAT -> I18n.t("plan.ui.job.engine.cp_sat");
-            case SolverOptions.ENGINE_TIMEFOLD -> I18n.t("plan.ui.job.engine.timefold");
-            case ENGINE_TRY_BOTH -> I18n.t("plan.ui.job.engine.try_both");
-            default -> engine;
-        };
+        return PlanEnumTag.engineLabel(engine);
     }
 
     private String format(PlanningRequest request) {

@@ -67,7 +67,7 @@ public class PlanJobCard extends BaseCodeAssignableCard<PlanJobsView, PlanFeignS
 
     @Override
     protected void buildBodyRows() {
-        addRow(VaadinIcon.COG, I18n.t("plan.ui.jobs.engine"), item.getEngine(), null);
+        addRow(VaadinIcon.COG, I18n.t("plan.ui.jobs.engine"), PlanEnumTag.engineLabel(item.getEngine()), null);
         addRow(VaadinIcon.CALENDAR, I18n.t("plan.ui.jobs.submitted"), PlanFormats.dateTime(item.getSubmittedAt()), null);
         if (item.getStartedAt() != null) {
             addRow(VaadinIcon.PLAY, I18n.t("plan.ui.jobs.started"), PlanFormats.dateTime(item.getStartedAt()), null);

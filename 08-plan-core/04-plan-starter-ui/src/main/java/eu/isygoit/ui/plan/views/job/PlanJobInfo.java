@@ -29,7 +29,7 @@ public final class PlanJobInfo {
         Div grid = newGrid();
         addText(grid, VaadinIcon.HASH, I18n.t("plan.ui.jobs.code"), job.getCode(), true);
         addText(grid, VaadinIcon.TAG, I18n.t("plan.ui.jobs.client.ref"), job.getClientRef(), true);
-        addText(grid, VaadinIcon.COG, I18n.t("plan.ui.jobs.engine"), job.getEngine(), false);
+        addText(grid, VaadinIcon.COG, I18n.t("plan.ui.jobs.engine"), PlanEnumTag.engineLabel(job.getEngine()), false);
         Span status = PlanEnumTag.ofStatus(job.getStatus());
         if (status != null) {
             grid.add(PlanEnumTag.detailField(VaadinIcon.FLAG, I18n.t("plan.ui.jobs.status"), status));

@@ -199,24 +199,34 @@ public class PlanJobsView extends AbstractPaginatedView<PlanJobMinDto> {
     @Override
     protected boolean configureGrid(Grid<PlanJobMinDto> grid) {
         grid.addColumn(PlanJobMinDto::getCode).setHeader(I18n.t("plan.ui.jobs.code"))
+                .setTooltipGenerator(PlanJobMinDto::getCode)
                 .setAutoWidth(true).setFlexGrow(0).setSortable(true);
         grid.addColumn(PlanJobMinDto::getClientRef).setHeader(I18n.t("plan.ui.jobs.client.ref"))
+                .setTooltipGenerator(PlanJobMinDto::getClientRef)
                 .setAutoWidth(true).setFlexGrow(1).setSortable(true);
-        grid.addColumn(PlanJobMinDto::getEngine).setHeader(I18n.t("plan.ui.jobs.engine"))
+        grid.addColumn(job -> PlanEnumTag.engineLabel(job.getEngine())).setHeader(I18n.t("plan.ui.jobs.engine"))
+                .setTooltipGenerator(job -> PlanEnumTag.engineLabel(job.getEngine()))
                 .setAutoWidth(true).setSortable(true);
         grid.addComponentColumn(job -> job.getStatus() == null ? new Span() : PlanEnumTag.ofStatusLive(job.getStatus()))
                 .setHeader(I18n.t("plan.ui.jobs.status")).setAutoWidth(true).setFlexGrow(0)
+                .setTooltipGenerator(job -> PlanEnumTag.statusLabel(job.getStatus()))
                 .setComparator(Comparator.comparing(PlanJobMinDto::getStatus,
                         Comparator.nullsLast(Comparator.naturalOrder())));
         grid.addColumn(job -> PlanFormats.dateTime(job.getSubmittedAt())).setHeader(I18n.t("plan.ui.jobs.submitted"))
+                .setTooltipGenerator(job -> PlanFormats.dateTime(job.getSubmittedAt()))
                 .setAutoWidth(true).setComparator(byInstant(PlanJobMinDto::getSubmittedAt));
         grid.addColumn(job -> PlanFormats.dateTime(job.getStartedAt())).setHeader(I18n.t("plan.ui.jobs.started"))
+                .setTooltipGenerator(job -> PlanFormats.dateTime(job.getStartedAt()))
                 .setAutoWidth(true).setComparator(byInstant(PlanJobMinDto::getStartedAt));
         grid.addColumn(job -> PlanFormats.dateTime(job.getCompletedAt())).setHeader(I18n.t("plan.ui.jobs.completed"))
+                .setTooltipGenerator(job -> PlanFormats.dateTime(job.getCompletedAt()))
                 .setAutoWidth(true).setComparator(byInstant(PlanJobMinDto::getCompletedAt));
         grid.addColumn(job -> PlanFormats.duration(job.getStartedAt(), job.getCompletedAt()))
-                .setHeader(I18n.t("plan.ui.jobs.duration")).setAutoWidth(true);
-        grid.addColumn(PlanJobMinDto::getMessage).setHeader(I18n.t("plan.ui.jobs.message")).setFlexGrow(2);
+                .setHeader(I18n.t("plan.ui.jobs.duration"))
+                .setTooltipGenerator(job -> PlanFormats.duration(job.getStartedAt(), job.getCompletedAt()))
+                .setAutoWidth(true);
+        grid.addColumn(PlanJobMinDto::getMessage).setHeader(I18n.t("plan.ui.jobs.message"))
+                .setTooltipGenerator(PlanJobMinDto::getMessage).setFlexGrow(2);
         addCardActionsColumn(grid);
         return true;
     }

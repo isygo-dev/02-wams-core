@@ -285,7 +285,7 @@ public class PlanJobView extends ManagementVerticalView implements HasUrlParamet
             PlanJobStatusDto.Progress progress = currentStatus.progress();
             Div progressFields = PlanJobInfo.newGrid();
             PlanJobInfo.addText(progressFields, VaadinIcon.COG, I18n.t("plan.ui.job.progress.phase"),
-                    progress.phase(), false);
+                    PlanEnumTag.progressPhaseLabel(progress.phase()), false);
             PlanJobInfo.addText(progressFields, VaadinIcon.LIGHTBULB, I18n.t("plan.ui.result.solutionsFound"),
                     String.valueOf(progress.solutions()), false);
             PlanJobInfo.addText(progressFields, VaadinIcon.TIMER, I18n.t("plan.ui.jobs.duration"),
