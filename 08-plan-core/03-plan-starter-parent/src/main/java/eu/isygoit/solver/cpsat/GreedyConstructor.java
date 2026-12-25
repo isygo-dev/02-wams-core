@@ -31,7 +31,7 @@ import java.util.List;
  */
 final class GreedyConstructor {
 
-    private static final int MAX_TRIES_PER_TASK = 4096;
+    private static final int DEFAULT_MAX_TRIES_PER_TASK = 4096;
     private static final int MANY = -2;
     private final CandidateIndex index;
     private final long deadlineNanos;
@@ -50,8 +50,16 @@ final class GreedyConstructor {
     private final int[] succStart;
     private final int[] succList;
 
-    @SuppressWarnings("unchecked")
+    private final int maxTriesPerTask;
+
     GreedyConstructor(CandidateIndex index, List<CompiledConstraint> constraints, long budgetMillis) {
+        this(index, constraints, budgetMillis, DEFAULT_MAX_TRIES_PER_TASK);
+    }
+
+    @SuppressWarnings("unchecked")
+    GreedyConstructor(CandidateIndex index, List<CompiledConstraint> constraints, long budgetMillis,
+                      int maxTriesPerTask) {
+        this.maxTriesPerTask = Math.max(1, maxTriesPerTask);
         this.index = index;
         this.deadlineNanos = System.nanoTime() + budgetMillis * 1_000_000L;
         this.resourceBusy = new List[index.resourceCount];
@@ -221,7 +229,7 @@ final class GreedyConstructor {
         int[] durations = distinctDurations(t);
         int tries = 0;
         for (int s : startPoints(t)) {
-            if (++tries > MAX_TRIES_PER_TASK || timeUp()) {
+            if (++tries > maxTriesPerTask || timeUp()) {
                 return false;
             }
             for (int duration : durations) {
@@ -447,7 +455,7 @@ final class GreedyConstructor {
             if (s < lower) {
                 continue;
             }
-            if (s > upper || ++tries > MAX_TRIES_PER_TASK || timeUp()) {
+            if (s > upper || ++tries > maxTriesPerTask || timeUp()) {
                 break;
             }
             for (int duration : durations) {
@@ -500,13 +508,13 @@ final class GreedyConstructor {
         List<Integer> points = new ArrayList<>();
         if (to > from) {
             for (int i = from; i + 1 < to; i += 2) {
-                for (long s = index.taskStartRuns[i]; s <= index.taskStartRuns[i + 1] && points.size() < MAX_TRIES_PER_TASK;
+                for (long s = index.taskStartRuns[i]; s <= index.taskStartRuns[i + 1] && points.size() < maxTriesPerTask;
                      s += stride) {
                     points.add((int) s);
                 }
             }
         } else {
-            for (long s = index.estStart(t); s <= index.lstStart(t) && points.size() < MAX_TRIES_PER_TASK; s += stride) {
+            for (long s = index.estStart(t); s <= index.lstStart(t) && points.size() < maxTriesPerTask; s += stride) {
                 points.add((int) s);
             }
         }

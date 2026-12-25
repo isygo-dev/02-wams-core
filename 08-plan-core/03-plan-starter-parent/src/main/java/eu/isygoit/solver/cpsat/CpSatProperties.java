@@ -236,4 +236,50 @@ public class CpSatProperties {
      * Default: {@code 0}.
      */
     private int largeModelProbingLevel = 0;
+
+    // ---------------------------------------------------------------------
+    // Calculation tuning (defaults are the historical values)
+    // ---------------------------------------------------------------------
+
+    /** Minimum time budget of one lexicographic tier, in milliseconds. */
+    private long minTierMillis = 1000L;
+
+    /** Above this number of precedence edges, the explanation model groups them. */
+    private int explainGroupEdgesAbove = 5000;
+
+    /** Start positions the greedy constructor tries for one task before giving up. */
+    private int greedyMaxTriesPerTask = 4096;
+
+    /**
+     * Above this number of model variables an infeasible problem is not explained: the explanation builds a second
+     * model of the same size and can exhaust the heap. The unexplained fallback diagnostics are returned instead.
+     */
+    private int explainMaxVariables = 150_000;
+
+    /** Maximum core items re-examined by the infeasibility explanation. */
+    private int explainMaxShrinkItems = 30;
+
+    /** Share of the explanation budget given to the first solve. */
+    private double explainFirstSolveShare = 0.6d;
+
+    /** Minimum duration of one explanation solve, in seconds. */
+    private double explainMinSolveSeconds = 0.5d;
+
+    /** Share of the explanation budget given to each shrinking solve. */
+    private double explainShrinkShare = 0.1d;
+
+    /** Cost of dropping a relaxable constraint: {@code base * (1 + relaxation.priority)}. */
+    private long relaxationBaseCost = 1000L;
+
+    /** Probing level of the FAST_FEASIBLE profile. */
+    private int fastProbingLevel = 1;
+
+    /** Symmetry level of the FAST_FEASIBLE profile. */
+    private int fastSymmetryLevel = 1;
+
+    /** Linearization level of the FAST_FEASIBLE profile. */
+    private int fastLinearizationLevel = 0;
+
+    /** Linearization level of the OPTIMAL_QUALITY profile. */
+    private int qualityLinearizationLevel = 2;
 }

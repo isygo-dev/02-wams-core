@@ -58,6 +58,7 @@ public final class CpModelContext {
     private final Map<String, BucketGrid> grids = new HashMap<>();
     private final Map<String, Literal[][]> startBuckets = new HashMap<>();
     private final Map<Long, Literal> products = new HashMap<>();
+    private final Map<TimeKey, Literal> timeLiterals = new HashMap<>();
     private final Map<Integer, List<Block>> blocks = new HashMap<>();
     private final Map<Integer, List<SetupArc>> setupArcs = new HashMap<>();
     BoolVar trueLit;
@@ -528,6 +529,36 @@ public final class CpModelContext {
     }
 
     // ------------------------------------------------------------------------- resource blocks and setups
+
+    /**
+     * @return the shared literal equivalent to {@code start(task) <= tick}
+     */
+    public Literal startsBy(int task, long tick) {
+        return timeLiteral(new TimeKey(task, true, tick), start(task), tick);
+    }
+
+    /**
+     * @return the shared literal equivalent to {@code end(task) <= tick}
+     */
+    public Literal endsBy(int task, long tick) {
+        return timeLiteral(new TimeKey(task, false, tick), end(task), tick);
+    }
+
+    private Literal timeLiteral(TimeKey key, LinearArgument time, long tick) {
+        Literal cached = timeLiterals.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        BoolVar literal = model.newBoolVar("");
+        model.addLessOrEqual(time, tick).onlyEnforceIf(literal);
+        model.addGreaterOrEqual(time, tick + 1L).onlyEnforceIf(literal.not());
+        count(1, 0, 2, 0);
+        timeLiterals.put(key, literal);
+        return literal;
+    }
+
+    private record TimeKey(int task, boolean start, long tick) {
+    }
 
     /**
      * Cached product literal {@code w = a AND b}: {@code w => a}, {@code w => b}, {@code (a AND b) => w}. These are

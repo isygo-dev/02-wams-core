@@ -45,7 +45,6 @@ import java.util.*;
 public final class CpModelBuilder {
 
     private static final long[] NO_RUNS = new long[0];
-    private static final int GROUP_EDGES_ABOVE = 5000;
 
     private final CpSatContributorRegistry contributors;
     private final List<CpSatStructuralModule> modules;
@@ -436,7 +435,7 @@ public final class CpModelBuilder {
         SolverOptions options = ctx.options();
         TierObjectiveBuilder tiers = new TierObjectiveBuilder(index.limits().getMaxTiers());
         CpSatEnforcerFactory factory = new CpSatEnforcerFactory(ctx.model, tiers, ctx.assumptions, options,
-                newBools -> ctx.count(newBools, 0, 0, 0));
+                newBools -> ctx.count(newBools, 0, 0, 0), properties.getRelaxationBaseCost());
         List<String> explainSkipped = new ArrayList<>();
         applyConstraints(ctx, problem, factory, explainSkipped);   // 9
         if (effective == BuildMode.SOLVE) {
@@ -484,7 +483,7 @@ public final class CpModelBuilder {
         try {
             long started = System.nanoTime();
             GreedyConstructor.Plan plan = new GreedyConstructor(index, problem.constraints(),
-                    properties.getGreedyHintMillis()).run();
+                    properties.getGreedyHintMillis(), properties.getGreedyMaxTriesPerTask()).run();
             boolean applied = plan.placed() > 0 && HintApplier.applyGreedy(ctx, plan);
             if (applied) {
                 ctx.checkpoint();
@@ -719,7 +718,7 @@ public final class CpModelBuilder {
     private void applyPrecedenceEdges(CpModelContext ctx) {
         CandidateIndex index = ctx.index;
         int edges = index.edgeCount;
-        boolean grouped = ctx.explainMode() && edges > GROUP_EDGES_ABOVE;
+        boolean grouped = ctx.explainMode() && edges > properties.getExplainGroupEdgesAbove();
         PrecedenceRef.Type[] types = PrecedenceRef.Type.values();
         for (int e = 0; e < edges; e++) {
             ctx.checkpoint(e);

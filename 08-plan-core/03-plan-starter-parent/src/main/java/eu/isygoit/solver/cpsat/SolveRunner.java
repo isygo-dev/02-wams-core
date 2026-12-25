@@ -38,7 +38,6 @@ import java.util.regex.Pattern;
 public final class SolveRunner {
 
     private static final double GAP_EPSILON = 1e-9d;
-    private static final long MIN_TIER_MILLIS = 1000L;
 
     private final CpSatProperties properties;
 
@@ -192,7 +191,7 @@ public final class SolveRunner {
                 outcome.timeLimit = true;
                 break;
             }
-            long budget = Math.min(remaining, Math.max(MIN_TIER_MILLIS, remaining / (count - i)));
+            long budget = Math.min(remaining, Math.max(properties.getMinTierMillis(), remaining / (count - i)));
             LinearExpr expr = built.tiers().expr(tiers[i]);
             model.clearObjective();
             model.minimize(expr);

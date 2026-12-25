@@ -45,6 +45,7 @@ public final class CpSatEnforcerFactory {
     private final AssumptionRegistry assumptions;
     private final SolverOptions options;
     private final IntConsumer boolVarCounter;
+    private final long relaxationBaseCost;
     private final List<SoftInstance> softInstances = new ArrayList<>();
     private final List<RelaxLiteral> relaxLiterals = new ArrayList<>();
     private int softMeasures;
@@ -58,6 +59,12 @@ public final class CpSatEnforcerFactory {
      */
     public CpSatEnforcerFactory(CpModel model, TierObjectiveBuilder tiers, AssumptionRegistry assumptions,
                                 SolverOptions options, IntConsumer boolVarCounter) {
+        this(model, tiers, assumptions, options, boolVarCounter, RELAXATION_BASE_COST);
+    }
+
+    public CpSatEnforcerFactory(CpModel model, TierObjectiveBuilder tiers, AssumptionRegistry assumptions,
+                                SolverOptions options, IntConsumer boolVarCounter, long relaxationBaseCost) {
+        this.relaxationBaseCost = relaxationBaseCost;
         this.model = model;
         this.tiers = tiers;
         this.assumptions = assumptions;
@@ -90,7 +97,11 @@ public final class CpSatEnforcerFactory {
      * @return the tier -2 cost
      */
     public static long relaxationCost(Constraint constraint) {
-        return RELAXATION_BASE_COST * (1L + constraint.relaxation().priority());
+        return relaxationCost(constraint, RELAXATION_BASE_COST);
+    }
+
+    private static long relaxationCost(Constraint constraint, long base) {
+        return base * (1L + constraint.relaxation().priority());
     }
 
     /**
@@ -163,7 +174,7 @@ public final class CpSatEnforcerFactory {
         if (boolVarCounter != null) {
             boolVarCounter.accept(1);
         }
-        long cost = assumptions != null ? 0L : relaxationCost(constraint);
+        long cost = assumptions != null ? 0L : relaxationCost(constraint, relaxationBaseCost);
         relaxLiterals.add(new RelaxLiteral(compiled.index(), constraint.id(), active, cost));
         if (assumptions == null) {
             // tier -2: cost x (1 - active)

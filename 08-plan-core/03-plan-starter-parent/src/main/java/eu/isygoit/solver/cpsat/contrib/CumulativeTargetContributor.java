@@ -36,30 +36,6 @@ public class CumulativeTargetContributor implements CpSatConstraintContributor {
         return min == Integer.MAX_VALUE ? index.duration(task) : min;
     }
 
-    /**
-     * @return a literal equivalent to {@code start(t) >= tick}
-     */
-    private static Literal startsAtOrAfter(CpModelContext ctx, int task, int tick) {
-        CpModel model = ctx.model();
-        BoolVar literal = model.newBoolVar("");
-        model.addGreaterOrEqual(ctx.start(task), tick).onlyEnforceIf(literal);
-        model.addLessOrEqual(ctx.start(task), tick - 1L).onlyEnforceIf(literal.not());
-        ContribSupport.count(ctx, 1, 0, 2, 0);
-        return literal;
-    }
-
-    /**
-     * @return a literal equivalent to {@code end(t) <= tick}
-     */
-    private static Literal endsAtOrBefore(CpModelContext ctx, int task, int tick) {
-        CpModel model = ctx.model();
-        BoolVar literal = model.newBoolVar("");
-        model.addLessOrEqual(ctx.end(task), tick).onlyEnforceIf(literal);
-        model.addGreaterOrEqual(ctx.end(task), tick + 1L).onlyEnforceIf(literal.not());
-        ContribSupport.count(ctx, 1, 0, 2, 0);
-        return literal;
-    }
-
     private static void emitTarget(CpModelContext ctx, Enforcer enforcer, List<Literal> counted, long quantity,
                                    long target) {
         if (enforcer.mode() == Enforcer.Mode.SOFT) {
@@ -143,10 +119,10 @@ public class CumulativeTargetContributor implements CpSatConstraintContributor {
             boolean endSure = deadline == CumulativeTargetFamily.NONE || maxEnd <= deadline;
             Literal inside = ctx.trueLit();
             if (!startSure) {
-                inside = ctx.and(inside, startsAtOrAfter(ctx, t, windowStart));
+                inside = ctx.and(inside, ctx.startsBy(t, windowStart - 1L).not());
             }
             if (!endSure) {
-                inside = ctx.and(inside, endsAtOrBefore(ctx, t, deadline));
+                inside = ctx.and(inside, ctx.endsBy(t, deadline));
             }
             counted.add(ctx.and(ctx.presence(t), inside));
         }

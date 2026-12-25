@@ -72,7 +72,7 @@ public class CpSatSolverEngine implements SolverEngine {
     @Autowired
     public CpSatSolverEngine(CpModelBuilder builder, ObjectProvider<CpSatExplainer> explainer,
                              CpSatProperties properties) {
-        this(builder, explainer.getIfAvailable(CpSatExplainer::new), properties, Loader::loadNativeLibraries);
+        this(builder, explainer.getIfAvailable(() -> new CpSatExplainer(properties)), properties, Loader::loadNativeLibraries);
     }
 
     /**
@@ -99,7 +99,7 @@ public class CpSatSolverEngine implements SolverEngine {
         this.builder = builder;
         this.runner = new SolveRunner(properties);
         this.properties = properties == null ? new CpSatProperties() : properties;
-        this.explainer = explainer == null ? new CpSatExplainer() : explainer;
+        this.explainer = explainer == null ? new CpSatExplainer(this.properties) : explainer;
         this.nativeLoader = nativeLoader;
     }
 
@@ -295,7 +295,7 @@ public class CpSatSolverEngine implements SolverEngine {
             CpModelContext ctx = built.context();
             var index = ctx.index();
             GreedyConstructor.Plan plan = new GreedyConstructor(index, problem.constraints(),
-                    properties.getGreedyFallbackMillis()).run();
+                    properties.getGreedyFallbackMillis(), properties.getGreedyMaxTriesPerTask()).run();
             for (int t = 0; t < index.taskCount(); t++) {
                 if (index.required(t) && plan.start()[t] < 0) {
                     log.info("greedy fallback not used: required task '{}' could not be placed ({}/{} placed)",
@@ -331,7 +331,14 @@ public class CpSatSolverEngine implements SolverEngine {
     private SolveResult infeasible(CompiledProblem problem, SolveContext context, SolverOptions options, BuiltModel built,
                                    SolveRunner.Outcome outcome, long startNanos, long buildMillis) {
         InfeasibilityCore core = null;
-        if (Boolean.TRUE.equals(options.explainInfeasibility()) && !outcome.cancelled) {
+        boolean explain = Boolean.TRUE.equals(options.explainInfeasibility()) && !outcome.cancelled;
+        int variables = explain ? built.model().getBuilder().getVariablesCount() : 0;
+        if (explain && variables > properties.getExplainMaxVariables()) {
+            log.warn("Infeasibility explanation skipped: the model has {} variables, above explain-max-variables={}",
+                    variables, properties.getExplainMaxVariables());
+            explain = false;
+        }
+        if (explain) {
             context.listener().onProgress(new SolveProgress(elapsedMillis(startNanos), outcome.solutions, null, null,
                     null, 0, "EXPLAIN"));
             try {

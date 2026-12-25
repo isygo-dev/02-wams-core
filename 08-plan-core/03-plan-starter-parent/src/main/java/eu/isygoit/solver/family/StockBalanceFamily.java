@@ -198,13 +198,18 @@ public class StockBalanceFamily implements ConstraintFamily {
         }
         List<StockBalanceSupport.MovementTask> tasks = StockBalanceSupport.movementTasks(index, p);
         long ticks = StockBalanceSupport.eventTicks(index, p, tasks).length;
-        long movementCount = tasks.size();
-        long bounds = (p.min() == null ? 0 : 1) + (p.max() == null ? 0 : 1);
+        long bounds = 1 + (p.max() == null ? 0 : 1);
         long requirementCount = tasks.stream()
                 .filter(task -> task.movement().kind() == StockBalanceParams.Kind.REQUIRE_LEVEL).count();
-        long boolVars = multiply(ticks, multiply(movementCount + requirementCount, 2));
-        long intVars = multiply(ticks, bounds + requirementCount);
-        long constraints = multiply(ticks, multiply(movementCount, 5) + bounds + requirementCount * 5);
+        // A movement only creates literals inside its own event range, not at every tick of the model.
+        long activeTicks = 0;
+        for (StockBalanceSupport.MovementTask task : tasks) {
+            long width = (long) task.range().maximum() - task.range().minimum() + 1;
+            activeTicks += Math.max(1, Math.min(ticks, width));
+        }
+        long boolVars = multiply(activeTicks, 4);
+        long intVars = multiply(ticks, bounds + 1 + Math.min(requirementCount, 1));
+        long constraints = multiply(activeTicks, 7) + multiply(ticks, bounds + 1);
         return new ModelCost(boolVars, intVars, constraints, 0, 0, 0);
     }
 
@@ -221,10 +226,11 @@ public class StockBalanceFamily implements ConstraintFamily {
         }
 
         private static void checkBounds(StockBalanceParams params, int tick, long stock, ViolationSink sink) {
-            if (params.min() != null && stock < params.min()) {
+            long min = params.min() == null ? 0 : params.min();
+            if (stock < min) {
                 sink.violation(null, null, CODE_BELOW_MIN,
-                        "stock " + params.stockId() + " is below min " + params.min() + " at tick " + tick,
-                        difference(params.min(), stock));
+                        "stock " + params.stockId() + " is below min " + min + " at tick " + tick,
+                        difference(min, stock));
             }
             if (params.max() != null && stock > params.max()) {
                 sink.violation(null, null, CODE_ABOVE_MAX,

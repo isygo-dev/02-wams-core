@@ -17,12 +17,12 @@ public class PlanLimitsProperties {
     /**
      * Maximum number of tasks of one request.
      */
-    private int maxTasks = 5000;
+    private int maxTasks = 10_000;
 
     /**
      * Maximum number of resources of one request.
      */
-    private int maxResources = 1000;
+    private int maxResources = 2000;
 
     /**
      * Maximum number of slots of one request.

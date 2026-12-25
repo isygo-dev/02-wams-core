@@ -17,6 +17,7 @@ import eu.isygoit.solver.cpsat.AssumptionRef;
 import eu.isygoit.solver.cpsat.BuildMode;
 import eu.isygoit.solver.cpsat.BuiltModel;
 import eu.isygoit.solver.cpsat.CpModelBuilder;
+import eu.isygoit.solver.cpsat.CpSatProperties;
 import eu.isygoit.solver.diag.CoreItems;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,15 +47,21 @@ import java.util.Map;
  */
 public final class CpSatExplainer {
 
+    private final CpSatProperties properties;
+
+    public CpSatExplainer() {
+        this(new CpSatProperties());
+    }
+
+    public CpSatExplainer(CpSatProperties properties) {
+        this.properties = properties == null ? new CpSatProperties() : properties;
+    }
+
     /**
      * Maximum number of core items re-examined by the deletion filter (design: 30).
      */
     public static final int MAX_SHRINK_ITEMS = 30;
     private static final Logger LOG = LoggerFactory.getLogger(CpSatExplainer.class);
-    /**
-     * Share of the explain budget given to the first (core-producing) solve.
-     */
-    private static final double FIRST_SOLVE_SHARE = 0.6;
 
     /**
      * Solves the model under the assumptions at the given positions; the core is returned as positions.
@@ -203,17 +210,19 @@ public final class CpSatExplainer {
                 all[i] = i;
             }
             Outcome first = solveWith(solver, built.model(), refs, positionByLiteral, all, options,
-                    Math.max(0.5, budgetSeconds * FIRST_SOLVE_SHARE));
+                    Math.max(properties.getExplainMinSolveSeconds(),
+                    budgetSeconds * properties.getExplainFirstSolveShare()));
             if (first.status != CpSolverStatus.INFEASIBLE || first.core.length == 0) {
                 LOG.info("Infeasibility explanation: no core (status {}, core size {}), falling back",
                         first.status, first.core.length);
                 return fallback(problem);
             }
             long deadline = startNanos + budgetSeconds * 1_000_000_000L;
-            DeletionFilter filter = new DeletionFilter(MAX_SHRINK_ITEMS, deadline, System::nanoTime);
+            DeletionFilter filter = new DeletionFilter(properties.getExplainMaxShrinkItems(), deadline, System::nanoTime);
             DeletionFilter.Result shrunk = filter.shrink(first.core, subset -> {
                 double remaining = (deadline - System.nanoTime()) / 1e9;
-                double limit = Math.min(remaining, Math.max(0.5, budgetSeconds / 10.0));
+                double limit = Math.min(remaining, Math.max(properties.getExplainMinSolveSeconds(),
+                        budgetSeconds * properties.getExplainShrinkShare()));
                 if (limit <= 0.0) {
                     return DeletionFilter.Verdict.unknown();
                 }

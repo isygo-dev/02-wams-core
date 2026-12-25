@@ -7,8 +7,8 @@ import java.util.List;
 
 /**
  * Params of {@code stock_balance}: the stock at each event tick equals the initial level plus supplies and selected
- * task movements that have occurred by that tick. Missing bounds are open; {@code REQUIRE_LEVEL} checks the level at
- * its task event without changing it.
+ * task movements that have occurred by that tick. A missing {@code min} is 0 (a stock is never negative), a missing
+ * {@code max} is open; {@code REQUIRE_LEVEL} checks the level at its task event without changing it.
  */
 public record StockBalanceParams(String stockId, Long initial, Long min, Long max, List<Movement> movements,
                                  List<Supply> supplies) {

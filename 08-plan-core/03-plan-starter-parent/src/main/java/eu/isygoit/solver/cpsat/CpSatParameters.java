@@ -177,11 +177,11 @@ public final class CpSatParameters {
 
         switch (options.profile()) {
             case FAST_FEASIBLE -> parameters
-                    .setCpModelProbingLevel(1)
-                    .setSymmetryLevel(1)
-                    .setLinearizationLevel(0);
+                    .setCpModelProbingLevel(props.getFastProbingLevel())
+                    .setSymmetryLevel(props.getFastSymmetryLevel())
+                    .setLinearizationLevel(props.getFastLinearizationLevel());
             case OPTIMAL_QUALITY -> parameters
-                    .setLinearizationLevel(2)
+                    .setLinearizationLevel(props.getQualityLinearizationLevel())
                     .setUseLnsOnly(false);
             case BALANCED -> {
                 // Preserve deployment tuning for the balanced default.
