@@ -42,7 +42,9 @@ public class SecurityConfig {
      */
     private static final String PUBLIC_SEGMENT = "public";
 
-    private static final String[] AUTH_URIS = {"/api/v1/auth/**"};
+    private static final String[] AUTH_URIS = {"/api/v1/auth/**",
+            // Protected by the builder service key, checked in TokenController
+            "/api/v1/private/token/builder"};
 
     private static final String[] API_DOCS_URIS = {
             "/v2/api-docs",

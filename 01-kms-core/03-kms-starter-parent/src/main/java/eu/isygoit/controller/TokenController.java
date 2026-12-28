@@ -1,5 +1,12 @@
 package eu.isygoit.controller;
 
+import eu.isygoit.jwt.interceptor.KmsBuilderKeyInterceptor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import eu.isygoit.annotation.InjectExceptionHandler;
 import eu.isygoit.com.rest.controller.ResponseFactory;
 import eu.isygoit.com.rest.controller.impl.ControllerUtils;
@@ -34,6 +41,12 @@ public class TokenController extends ControllerUtils implements TokenServiceApi 
     @Autowired
     private ITokenBuilderService tokenService;
 
+    /**
+     * Key a service must present to build a token. No default: when empty, no token can be built through this API.
+     */
+    @Value("${app.kms.builder.service-key:}")
+    private String builderServiceKey;
+
 
     @Override
     public ResponseEntity<TokenResponseDto> buildToken(
@@ -41,6 +54,10 @@ public class TokenController extends ControllerUtils implements TokenServiceApi 
             Set<String> audience,
             IEnumToken.Types tokenType,
             TokenRequestDto tokenRequestDto) {
+        if (!isTrustedBuilderCall()) {
+            log.warn("Token build refused for tenant {}: missing or invalid builder service key", tenant);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         log.info("Call create Token By Tenant");
         try {
             return ResponseFactory.responseOk(tokenService.buildTokenAndSave(tenant, audience, tokenType, tokenRequestDto.getSubject(), tokenRequestDto.getClaims()));
@@ -64,5 +81,15 @@ public class TokenController extends ControllerUtils implements TokenServiceApi 
             log.error("<Error>: Invalid token: {} ", e);
             return getBackExceptionResponse(e);
         }
+    }
+
+    private boolean isTrustedBuilderCall() {
+        if (builderServiceKey == null || builderServiceKey.isBlank()
+                || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes servlet)) {
+            return false;
+        }
+        String presented = servlet.getRequest().getHeader(KmsBuilderKeyInterceptor.HEADER);
+        return presented != null && MessageDigest.isEqual(presented.getBytes(StandardCharsets.UTF_8),
+                builderServiceKey.getBytes(StandardCharsets.UTF_8));
     }
 }
