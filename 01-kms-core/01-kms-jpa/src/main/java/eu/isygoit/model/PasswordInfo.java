@@ -69,12 +69,20 @@ public class PasswordInfo extends AuditableEntity<Long>
     private Long crc32;
 
     /**
-     * Wrong attempts against this credential. Used by one-time codes: the code is locked once the cap is reached.
+     * Wrong attempts against this credential. A one-time code is locked for good once the cap is reached; a password
+     * is blocked temporarily (see {@code lockedUntil}).
      */
     @Builder.Default
     @ColumnDefault("0")
     @Column(name = SchemaColumnConstantName.C_FAILED_ATTEMPTS, nullable = false)
     private int failedAttempts = 0;
+
+    /**
+     * End of the temporary block set after too many wrong attempts; null when never blocked.
+     */
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = SchemaColumnConstantName.C_LOCKED_UNTIL)
+    private Date lockedUntil;
 
     /**
      * Is expired boolean.

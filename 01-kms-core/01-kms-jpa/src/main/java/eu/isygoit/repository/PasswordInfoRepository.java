@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -92,5 +93,27 @@ public interface PasswordInfoRepository extends JpaPagingAndSortingRepository<Pa
     @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
     @Query("update PasswordInfo pi set pi.status = 'LOCKED' where pi.id = :id and pi.status = 'VALID'")
     int lockIfValid(@Param("id") Long id);
+
+    /**
+     * Reads the end of the temporary block straight from the database, never from the lookup cache.
+     */
+    @Query("select pi.lockedUntil from PasswordInfo pi where pi.id = :id")
+    Date findLockedUntil(@Param("id") Long id);
+
+    /**
+     * Blocks a password until the given date and gives it a fresh attempt budget for afterwards.
+     */
+    @Modifying
+    @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
+    @Query("update PasswordInfo pi set pi.lockedUntil = :until, pi.failedAttempts = 0 where pi.id = :id")
+    int lockUntil(@Param("id") Long id, @Param("until") Date until);
+
+    /**
+     * Clears the failed attempts and the temporary block after a successful check.
+     */
+    @Modifying
+    @CacheEvict(cacheNames = "passwordInfoLookup", allEntries = true)
+    @Query("update PasswordInfo pi set pi.failedAttempts = 0, pi.lockedUntil = null where pi.id = :id")
+    int resetFailedAttempts(@Param("id") Long id);
 
 }

@@ -249,4 +249,5 @@ public interface SchemaColumnConstantName extends ComSchemaColumnConstantName {
     String C_HEALTH_CHECK_INTERVAL_SECONDS = "HEALTH_CHECK_INTERVAL_SECONDS";
     String C_AUTO_RECONNECT = "AUTO_RECONNECT";
     String C_FAILED_ATTEMPTS = "FAILED_ATTEMPTS";
+    String C_LOCKED_UNTIL = "LOCKED_UNTIL";
 }

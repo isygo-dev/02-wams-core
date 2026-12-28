@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import java.util.concurrent.TimeUnit;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
@@ -64,6 +65,17 @@ public class PasswordService implements IPasswordService {
      */
     @Value("${app.otp.min-length:6}")
     private int otpMinLength = 6;
+
+    /**
+     * Wrong passwords allowed before the password is temporarily blocked.
+     */
+    @Value("${app.password.max-attempts:5}")
+    private int passwordMaxAttempts = 5;
+    /**
+     * Duration of the temporary block.
+     */
+    @Value("${app.password.lock-duration-minutes:15}")
+    private int passwordLockMinutes = 15;
 
     @Autowired
     private PasswordConfigRepository passwordConfigRepository;
@@ -169,6 +181,7 @@ public class PasswordService implements IPasswordService {
 
     //Once the user conncted , he can change his password on profile/settings/security page
     @Override
+    @Transactional(noRollbackFor = PasswordNotValidException.class)
     public void volontaryChangePassword(String senderTenant, String userName, String oldPassword, String newPassword) throws JsonProcessingException {
         IEnumPasswordStatus.Types passwordMatches = matches(senderTenant, userName, oldPassword, IEnumAuth.Types.PWD);
         if (passwordMatches == IEnumPasswordStatus.Types.VALID) {
@@ -287,38 +300,58 @@ public class PasswordService implements IPasswordService {
             List<PasswordInfo> passwordInfos = passwordInfoRepository.findByUserIdAndAuthTypeOrderByCreateDateDesc(account.getId(), authType);
             if (!CollectionUtils.isEmpty(passwordInfos)) {
                 PasswordInfo passwordInfo = passwordInfos.get(0);
-                IEnumPasswordStatus.Types newStatus = passwordInfo.getStatus();
-                switch (passwordInfo.getStatus()) {
-                    case LOCKED:
-                    case EXPIRED:
-                    case BROKEN: {
-                        break;
-                    }
-                    case DEPRECATED:
-                    case VALID: {
-                        long[] crc = this.signPassword(passwordInfo.getPassword());
-                        if (passwordInfo.getCrc16() != crc[0] || passwordInfo.getCrc32() != crc[1]) {
-                            newStatus = IEnumPasswordStatus.Types.BROKEN;
-                        } else if (passwordInfo.isExpired()) {
-                            newStatus = IEnumPasswordStatus.Types.EXPIRED;
-                        } else if (!cryptoService.getPasswordEncryptor(senderTenant).checkPassword(plainPassword, passwordInfo.getPassword())) {
-                            newStatus = IEnumPasswordStatus.Types.BAD;
-                        }
-                        break;
-                    }
-                }
-                //Update password status after check
-                if (passwordInfo.getStatus() != newStatus) {
-                    passwordInfo.setStatus(newStatus);
-                    passwordInfo = passwordInfoRepository.save(passwordInfo);
-                }
-                return passwordInfo.getStatus();
+                return matchesPassword(senderTenant, passwordInfo, plainPassword);
             } else {
                 throw new UserPasswordNotFoundException("for user name " + userName);
             }
         } else {
             throw new UserNotFoundException("tenant/username: " + senderTenant + "/" + userName);
         }
+    }
+
+    /**
+     * Password check. A wrong password never changes the stored status: it counts against the attempt budget, and
+     * spending the budget blocks the password for a limited time. BAD rows left by the previous behaviour recover
+     * on the next correct password.
+     */
+    private IEnumPasswordStatus.Types matchesPassword(String senderTenant, PasswordInfo passwordInfo,
+                                                      String plainPassword) {
+        IEnumPasswordStatus.Types status = passwordInfo.getStatus();
+        if (status == IEnumPasswordStatus.Types.LOCKED || status == IEnumPasswordStatus.Types.EXPIRED
+                || status == IEnumPasswordStatus.Types.BROKEN) {
+            return status;
+        }
+
+        Date lockedUntil = passwordInfoRepository.findLockedUntil(passwordInfo.getId());
+        if (lockedUntil != null && lockedUntil.after(new Date())) {
+            return IEnumPasswordStatus.Types.LOCKED;
+        }
+
+        long[] crc = this.signPassword(passwordInfo.getPassword());
+        if (passwordInfo.getCrc16() != crc[0] || passwordInfo.getCrc32() != crc[1]) {
+            return updateStatus(passwordInfo, IEnumPasswordStatus.Types.BROKEN);
+        }
+        if (passwordInfo.isExpired()) {
+            return updateStatus(passwordInfo, IEnumPasswordStatus.Types.EXPIRED);
+        }
+
+        if (!cryptoService.getPasswordEncryptor(senderTenant).checkPassword(plainPassword, passwordInfo.getPassword())) {
+            passwordInfoRepository.incrementFailedAttempts(passwordInfo.getId());
+            if (passwordInfoRepository.findFailedAttempts(passwordInfo.getId()) >= passwordMaxAttempts) {
+                passwordInfoRepository.lockUntil(passwordInfo.getId(),
+                        new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(passwordLockMinutes)));
+                log.warn("Password of user {} blocked for {} minutes after {} wrong attempts",
+                        passwordInfo.getUserId(), passwordLockMinutes, passwordMaxAttempts);
+                return IEnumPasswordStatus.Types.LOCKED;
+            }
+            return IEnumPasswordStatus.Types.BAD;
+        }
+
+        if (passwordInfoRepository.findFailedAttempts(passwordInfo.getId()) > 0) {
+            passwordInfoRepository.resetFailedAttempts(passwordInfo.getId());
+        }
+        return status == IEnumPasswordStatus.Types.BAD
+                ? updateStatus(passwordInfo, IEnumPasswordStatus.Types.VALID) : status;
     }
 
     /**
