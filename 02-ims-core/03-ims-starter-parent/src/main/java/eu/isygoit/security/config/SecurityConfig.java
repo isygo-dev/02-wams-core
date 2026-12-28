@@ -43,6 +43,11 @@ public class SecurityConfig {
      */
     private static final String PUBLIC_SEGMENT = "public";
 
+    /**
+     * Route authenticated by the service internal key in its controller, not by a user token.
+     */
+    static final String SERVICE_KEY_URI = "/api/v1/private/account/claims";
+
     private static final String[] AUTH_URIS = {"/api/v1/auth/**"};
 
     private static final String[] API_DOCS_URIS = {
@@ -132,6 +137,7 @@ public class SecurityConfig {
                     .requestMatchers(publicMatcher).permitAll()
                     .requestMatchers(toMatchers(openUris)).permitAll()
                     .requestMatchers(internalSignedMatcher).permitAll()
+                    .requestMatchers(toMatchers(new String[]{SERVICE_KEY_URI})).permitAll()
                     .anyRequest().authenticated());
         } else {
             // Legacy behavior (default): kept unchanged until app.security.strict-perimeter is enabled.

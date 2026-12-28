@@ -13,6 +13,7 @@ import eu.isygoit.dto.data.*;
 import eu.isygoit.dto.request.AuthenticationContextRequest;
 import eu.isygoit.dto.request.AuthenticationRequestDto;
 import eu.isygoit.dto.request.GeneratePwdRequestDto;
+import eu.isygoit.dto.response.AccountClaimsDto;
 import eu.isygoit.dto.response.UserAccountDto;
 import eu.isygoit.dto.response.UserContext;
 import eu.isygoit.dto.wsocket.WsConnectDto;
@@ -221,6 +222,18 @@ public class AccountService extends ImageTenantService<Long, Account, AccountRep
             return optional.get();
         }
         return null;
+    }
+
+    @Override
+    public AccountClaimsDto getClaims(String tenant, String userName) {
+        Account account = repository().findByTenantIgnoreCaseAndCodeIgnoreCase(tenant, userName)
+                .orElseThrow(() -> new UnauthorizedException("User Not Found!"));
+        return AccountClaimsDto.builder()
+                .isAdmin(Boolean.TRUE.equals(account.getIsAdmin()))
+                .authorities(Account.getAuthorities(account).stream()
+                        .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                        .toList())
+                .build();
     }
 
     @Override

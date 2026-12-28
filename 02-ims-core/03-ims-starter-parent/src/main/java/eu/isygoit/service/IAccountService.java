@@ -48,6 +48,15 @@ public interface IAccountService extends ICrudTenantServiceOperations<Long, Acco
     Account findByTenantAndUserName(String tenant /*senderTenant*/, String userName);
 
     /**
+     * Gets the admin flag and the authorities of an account from the identity store.
+     *
+     * @param tenant   the tenant
+     * @param userName the user name (account code)
+     * @return the claims
+     */
+    eu.isygoit.dto.response.AccountClaimsDto getClaims(String tenant, String userName);
+
+    /**
      * Find distinct allowed tools by tenant and username list.
      *
      * @param tenant   the tenant

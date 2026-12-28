@@ -12,12 +12,14 @@ import eu.isygoit.dto.request.IsPwdExpiredRequestDto;
 import eu.isygoit.dto.request.MatchesRequestDto;
 import eu.isygoit.dto.response.AccessKeyResponseDto;
 import eu.isygoit.dto.response.AccessTokenResponseDto;
+import eu.isygoit.dto.response.AccountClaimsDto;
 import eu.isygoit.enums.IEnumAuth;
 import eu.isygoit.enums.IEnumPasswordStatus;
 import eu.isygoit.enums.IEnumToken;
 import eu.isygoit.enums.IEnumWebToken;
 import eu.isygoit.exception.AccountAuthenticationException;
 import eu.isygoit.exception.handler.KmsExceptionHandler;
+import eu.isygoit.remote.ims.ImsAccountClaimsService;
 import eu.isygoit.service.IPasswordService;
 import eu.isygoit.service.ITenantService;
 import eu.isygoit.service.ITokenBuilderService;
@@ -51,72 +53,24 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
     @Autowired
     private ITenantService tenantService;
 
-    /**
-     * Whether the admin flag and the authorities sent by the caller in the request body are put into the issued
-     * tokens. Default true keeps the historical behavior (identity-service sends them after authenticating the
-     * user). Set app.kms.access.trust-client-claims=false to ignore them: tokens are then issued without the admin
-     * flag and without authorities until the claims are resolved server-side from the identity store.
-     */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.access.trust-client-claims:true}")
-    private boolean trustClientClaims = true;
+    @Autowired
+    private ImsAccountClaimsService accountClaimsService;
 
     /**
-     * When true (and trust-client-claims is true) the claims of the request body are only honored when the caller proves
-     * it is a trusted service: its X-API-KEY header equals this service internal key (app.feign.api.internal-key). Any
-     * other caller (the endpoint is public) gets no admin flag and no authorities. Default false (legacy).
+     * The admin flag and the authorities put into the tokens come from the identity store only. Fails closed: no
+     * token is issued when they cannot be read.
      */
-    @org.springframework.beans.factory.annotation.Value("${app.kms.access.require-trusted-caller:false}")
-    private boolean requireTrustedCaller = false;
-
-    @org.springframework.beans.factory.annotation.Value("${app.feign.api.internal-key:}")
-    private String internalKey = "";
-
-    private boolean claimsAccepted() {
-        if (!trustClientClaims) {
-            return false;
+    private AccountClaimsDto resolveClaims(String tenant, String userName) {
+        ResponseEntity<AccountClaimsDto> response = accountClaimsService.getClaims(tenant, userName);
+        if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            throw new AccountAuthenticationException("account claims unavailable: " + userName + "@" + tenant);
         }
-        if (!requireTrustedCaller) {
-            return true;
-        }
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (!(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet)
-                || internalKey == null || internalKey.isEmpty()) {
-            return false;
-        }
-        String presented = servlet.getRequest().getHeader("X-API-KEY");
-        return presented != null && java.security.MessageDigest.isEqual(
-                presented.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                internalKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return response.getBody();
     }
 
-    private Boolean effectiveAdminFlag(AccessRequestDto request) {
-        if (claimsAccepted()) {
-            if (Boolean.TRUE.equals(request.getIsAdmin())) {
-                log.warn("Access token for {}@{}: admin flag taken from the request body (app.kms.access.trust-client-claims=true)",
-                        request.getUserName(), request.getTenant());
-            }
-            return request.getIsAdmin();
-        }
-        if (Boolean.TRUE.equals(request.getIsAdmin())) {
-            log.warn("Access token for {}@{}: admin flag in the request body ignored", request.getUserName(), request.getTenant());
-        }
-        return Boolean.FALSE;
+    private static java.util.List<String> authoritiesOf(AccountClaimsDto claims) {
+        return claims.getAuthorities() != null ? claims.getAuthorities() : java.util.Collections.emptyList();
     }
-
-    private java.util.List<String> effectiveAuthorities(AccessRequestDto request) {
-        if (claimsAccepted()) {
-            if (request.getAuthorities() != null && !request.getAuthorities().isEmpty()) {
-                log.warn("Authority token for {}@{}: authorities taken from the request body (app.kms.access.trust-client-claims=true)",
-                        request.getUserName(), request.getTenant());
-            }
-            return request.getAuthorities();
-        }
-        if (request.getAuthorities() != null && !request.getAuthorities().isEmpty()) {
-            log.warn("Authority token for {}@{}: authorities in the request body ignored", request.getUserName(), request.getTenant());
-        }
-        return java.util.Collections.emptyList();
-    }
-
 
     @Override
     public ResponseEntity<AccessTokenResponseDto> getAccess(
@@ -143,13 +97,15 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                             .build());
                 }
 
+                AccountClaimsDto claims = resolveClaims(accessRequest.getTenant().trim().toLowerCase(),
+                        accessRequest.getUserName().trim().toLowerCase());
                 return ResponseFactory.responseOk(AccessTokenResponseDto.builder()
                         .status(IEnumPasswordStatus.Types.VALID)
                         .tokenType(IEnumWebToken.Types.Bearer)
                         .accessToken(tokenService.buildAccessToken(accessRequest.getTenant().trim().toLowerCase(),
                                         Set.of(accessRequest.getApplication()),
                                         accessRequest.getUserName().trim().toLowerCase(),
-                                        effectiveAdminFlag(accessRequest))
+                                        Boolean.TRUE.equals(claims.getIsAdmin()))
                                 .getToken())
                         .refreshToken(tokenService.buildRefreshToken(accessRequest.getTenant().trim().toLowerCase(),
                                         Set.of(accessRequest.getApplication()),
@@ -158,7 +114,7 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                         .authorityToken(tokenService.buildAuthorityToken(accessRequest.getTenant().trim().toLowerCase(),
                                         Set.of(accessRequest.getApplication()),
                                         accessRequest.getUserName().trim().toLowerCase(),
-                                        effectiveAuthorities(accessRequest))
+                                        authoritiesOf(claims))
                                 .getToken())
                         .build());
             } else {
@@ -172,6 +128,9 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                             .status(status != null ? status : IEnumPasswordStatus.Types.UNAUTHORIZED)
                             .build());
                 }
+                // Read before consuming the OTP, so that an identity-service outage does not burn the code
+                AccountClaimsDto claims = resolveClaims(accessRequest.getTenant().trim().toLowerCase(),
+                        accessRequest.getUserName().trim().toLowerCase());
                 if (IEnumAuth.Types.OTP == accessRequest.getAuthType()
                         && !passwordService.consumeOtp(accessRequest.getTenant().trim().toLowerCase(),
                         accessRequest.getUserName().trim().toLowerCase())) {
@@ -186,14 +145,14 @@ public class PublicPasswordController extends ControllerUtils implements PublicP
                         .accessToken(tokenService.buildAccessToken(accessRequest.getTenant().trim().toLowerCase(),
                                 Set.of(accessRequest.getApplication()),
                                 accessRequest.getUserName().trim().toLowerCase(),
-                                effectiveAdminFlag(accessRequest)).getToken())
+                                Boolean.TRUE.equals(claims.getIsAdmin())).getToken())
                         .refreshToken(tokenService.buildRefreshToken(accessRequest.getTenant().trim().toLowerCase(),
                                 Set.of(accessRequest.getApplication()),
                                 accessRequest.getUserName().trim().toLowerCase()).getToken())
                         .authorityToken(tokenService.buildAuthorityToken(accessRequest.getTenant().trim().toLowerCase(),
                                 Set.of(accessRequest.getApplication()),
                                 accessRequest.getUserName().trim().toLowerCase(),
-                                effectiveAuthorities(accessRequest)).getToken())
+                                authoritiesOf(claims)).getToken())
                         .build());
             }
         } catch (Throwable e) {

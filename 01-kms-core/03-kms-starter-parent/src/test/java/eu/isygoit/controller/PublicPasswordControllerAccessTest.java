@@ -3,8 +3,10 @@ package eu.isygoit.controller;
 import eu.isygoit.dto.common.TokenResponseDto;
 import eu.isygoit.dto.request.AccessRequestDto;
 import eu.isygoit.dto.response.AccessTokenResponseDto;
+import eu.isygoit.dto.response.AccountClaimsDto;
 import eu.isygoit.enums.IEnumAuth;
 import eu.isygoit.enums.IEnumPasswordStatus;
+import eu.isygoit.remote.ims.ImsAccountClaimsService;
 import eu.isygoit.service.IPasswordService;
 import eu.isygoit.service.ITenantService;
 import eu.isygoit.service.ITokenBuilderService;
@@ -39,6 +41,8 @@ class PublicPasswordControllerAccessTest {
     private IPasswordService passwordService;
     @Mock
     private ITenantService tenantService;
+    @Mock
+    private ImsAccountClaimsService accountClaimsService;
     @InjectMocks
     private PublicPasswordController controller;
 
@@ -57,11 +61,14 @@ class PublicPasswordControllerAccessTest {
                 .userName(USER)
                 .application("webapp-gw")
                 .password("secret")
-                .isAdmin(false)
                 .authType(IEnumAuth.Types.PWD)
-                .authorities(List.of("ROLE_USER"))
                 .build();
         when(tenantService.isEnabled(TENANT)).thenReturn(true);
+    }
+
+    private void givenClaims() {
+        when(accountClaimsService.getClaims(TENANT, USER)).thenReturn(ResponseEntity.ok(
+                AccountClaimsDto.builder().isAdmin(false).authorities(List.of("ROLE_USER")).build()));
     }
 
     @ParameterizedTest
@@ -96,6 +103,7 @@ class PublicPasswordControllerAccessTest {
 
     @Test
     void validStatusReturnsAllThreeTokens() {
+        givenClaims();
         when(passwordService.matches(TENANT, USER, "secret", IEnumAuth.Types.PWD))
                 .thenReturn(IEnumPasswordStatus.Types.VALID);
         when(tokenService.buildAccessToken(anyString(), anySet(), anyString(), anyBoolean()))
@@ -116,6 +124,7 @@ class PublicPasswordControllerAccessTest {
 
     @Test
     void otpAlreadyConsumedByAConcurrentLoginGetsNoTokens() {
+        givenClaims();
         request.setAuthType(IEnumAuth.Types.OTP);
         when(passwordService.matches(TENANT, USER, "secret", IEnumAuth.Types.OTP))
                 .thenReturn(IEnumPasswordStatus.Types.VALID);
@@ -131,6 +140,7 @@ class PublicPasswordControllerAccessTest {
 
     @Test
     void validOtpIsConsumedAndTokensAreIssued() {
+        givenClaims();
         request.setAuthType(IEnumAuth.Types.OTP);
         when(passwordService.matches(TENANT, USER, "secret", IEnumAuth.Types.OTP))
                 .thenReturn(IEnumPasswordStatus.Types.VALID);

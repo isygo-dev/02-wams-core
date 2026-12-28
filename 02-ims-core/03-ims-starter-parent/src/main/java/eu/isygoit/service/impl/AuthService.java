@@ -12,7 +12,6 @@ import eu.isygoit.model.RegisteredUser;
 import eu.isygoit.remote.kms.KmsPublicPasswordService;
 import eu.isygoit.repository.RegisteredUserRepository;
 import eu.isygoit.security.CustomAuthentification;
-import eu.isygoit.security.CustomUserDetails;
 import eu.isygoit.service.IAccountService;
 import eu.isygoit.service.IAppParameterService;
 import eu.isygoit.service.IAuthService;
@@ -23,7 +22,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,11 +80,8 @@ public class AuthService implements IAuthService {
                                 .tenant(tenant)
                                 .userName(userName)
                                 .application(application)
-                                .isAdmin(((CustomUserDetails) authentication.getPrincipal()).getIsAdmin())
                                 .password(password)
                                 .authType(authType)
-                                .authorities(((CustomUserDetails) authentication.getPrincipal()).getAuthorities().stream()
-                                        .map(GrantedAuthority::getAuthority).toList())
                                 .build());
 
                 if (result.getStatusCode().is2xxSuccessful() && result.hasBody()) {

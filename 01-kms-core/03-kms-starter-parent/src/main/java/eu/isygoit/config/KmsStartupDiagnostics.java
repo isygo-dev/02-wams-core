@@ -49,10 +49,6 @@ public class KmsStartupDiagnostics implements ApplicationRunner {
             warn("weak secrets do not stop the startup", "a default HMAC bypass key or a short JWT secret would only be reported",
                     "app.security.fail-fast=true");
         }
-        if (flag("app.kms.access.trust-client-claims", true) && !flag("app.kms.access.require-trusted-caller", false)) {
-            warn("/access trusts the isAdmin/authorities sent by any caller", "the endpoint is public",
-                    "app.kms.access.require-trusted-caller=true (callers must send X-API-KEY)");
-        }
         if (flag("app.kms.custom-key-store.simulation.enabled", true)) {
             warn("custom key stores are simulated in memory", "no real HSM or external key manager is used",
                     "app.kms.custom-key-store.simulation.enabled=false outside dev/demo");

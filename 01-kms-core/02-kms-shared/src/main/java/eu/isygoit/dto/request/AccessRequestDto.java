@@ -9,8 +9,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
-import java.util.List;
-
 /**
  * The type Access request dto.
  */
@@ -30,9 +28,5 @@ public class AccessRequestDto {
     @lombok.ToString.Exclude
     private String password;
     @NotNull
-    private Boolean isAdmin;
-    @NotNull
     private IEnumAuth.Types authType;
-    //@NotEmpty
-    private List<String> authorities;
 }
