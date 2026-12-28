@@ -1,7 +1,7 @@
 <project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://maven.apache.org/POM/4.0.0"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <version>WC-1.0.261129-T0903</version>
+    <version>WC-1.0.261228-T0840</version>
 
     <artifactId>calendar-management-starter-ui</artifactId>
     <packaging>jar</packaging>
@@ -12,7 +12,8 @@
     <parent>
         <groupId>eu.isygo-it.services</groupId>
         <artifactId>service-stack-parent</artifactId>
-        <version>WS-1.0.261129-T0904</version>
+        <version>WS-1.0.261228-T0840</version>
+        <relativePath>../../../01-wams-stack/01-service-stack-parent/pom.xml</relativePath>
     </parent>
 
     <dependencyManagement>
@@ -20,7 +21,7 @@
             <dependency>
                 <groupId>eu.isygo-it.services</groupId>
                 <artifactId>service-core</artifactId>
-                <version>WC-1.0.261129-T0903</version>
+                <version>WC-1.0.261228-T0840</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -73,7 +74,7 @@
         <dependency>
             <groupId>eu.isygo-it.services</groupId>
             <artifactId>wams-starter-ui</artifactId>
-            <version>WC-1.0.261129-T0903</version>
+            <version>WC-1.0.261228-T0840</version>
         </dependency>
 
         <dependency>
@@ -84,7 +85,7 @@
         <dependency>
             <groupId>eu.isygo-it.services</groupId>
             <artifactId>calendar-management-shared</artifactId>
-            <version>WC-1.0.261129-T0903</version>
+            <version>WC-1.0.261228-T0840</version>
         </dependency>
 
         <dependency>
