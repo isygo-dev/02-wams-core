@@ -28,6 +28,7 @@ import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.Channels;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -101,6 +102,11 @@ public class GcsApiService {
     public byte[] download(StorageConfig config, String bucketName, String objectName, String versionId) {
         Blob blob = requireBlob(getConnection(config), bucketName, objectName, versionId);
         return blob.getContent();
+    }
+
+    public InputStream downloadStream(StorageConfig config, String bucketName, String objectName, String versionId) {
+        Blob blob = requireBlob(getConnection(config), bucketName, objectName, versionId);
+        return Channels.newInputStream(blob.reader());
     }
 
     public void deleteFile(StorageConfig config, String bucketName, String objectName) {

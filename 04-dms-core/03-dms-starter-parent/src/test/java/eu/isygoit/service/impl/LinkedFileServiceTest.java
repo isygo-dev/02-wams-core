@@ -4,6 +4,7 @@ import eu.isygoit.config.AppProperties;
 import eu.isygoit.exception.StoreFileException;
 import eu.isygoit.model.LinkedFile;
 import eu.isygoit.remote.sms.SmsStorageLinkedFileService;
+import eu.isygoit.remote.sms.SmsStreamingStorageLinkedFileService;
 import eu.isygoit.repository.CategoryRepository;
 import eu.isygoit.repository.LinkedFileRepository;
 import eu.isygoit.repository.LinkedFileUploadSessionRepository;
@@ -40,6 +41,8 @@ class LinkedFileServiceTest {
     private CategoryRepository categoryRepository;
     @Mock
     private SmsStorageLinkedFileService smsStorageLinkedFileService;
+    @Mock
+    private SmsStreamingStorageLinkedFileService smsStreamingStorageLinkedFileService;
     private LinkedFileService linkedFileService;
 
     @BeforeEach
@@ -49,7 +52,8 @@ class LinkedFileServiceTest {
                 linkedFileRepository,
                 uploadSessionRepository,
                 categoryRepository,
-                smsStorageLinkedFileService));
+                smsStorageLinkedFileService,
+                smsStreamingStorageLinkedFileService));
     }
 
     @Test

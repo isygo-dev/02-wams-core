@@ -30,6 +30,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +87,16 @@ public class AIStorStorageService implements IObjectStorageService {
         try {
             S3Config s3Config = toS3Config(config);
             return aiStorService.getObject(s3Config, bucketName.toLowerCase(), fileName, versionID);
+        } catch (Exception e) {
+            throw new ObjectStorageException(e);
+        }
+    }
+
+    @Override
+    public InputStream downloadStream(StorageConfig config, String bucketName, String fileName, String versionID) {
+        try {
+            S3Config s3Config = toS3Config(config);
+            return aiStorService.getObjectStream(s3Config, bucketName.toLowerCase(), fileName, versionID);
         } catch (Exception e) {
             throw new ObjectStorageException(e);
         }

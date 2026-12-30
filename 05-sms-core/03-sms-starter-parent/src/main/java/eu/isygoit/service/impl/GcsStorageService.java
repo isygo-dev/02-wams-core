@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +54,15 @@ public class GcsStorageService implements IObjectStorageService {
     public byte[] download(StorageConfig config, String bucketName, String fileName, String versionID) {
         try {
             return gcsApiService.download(config, normalizeBucketName(bucketName), fileName, versionID);
+        } catch (Exception e) {
+            throw new ObjectStorageException("GCS download failed", e);
+        }
+    }
+
+    @Override
+    public InputStream downloadStream(StorageConfig config, String bucketName, String fileName, String versionID) {
+        try {
+            return gcsApiService.downloadStream(config, normalizeBucketName(bucketName), fileName, versionID);
         } catch (Exception e) {
             throw new ObjectStorageException("GCS download failed", e);
         }

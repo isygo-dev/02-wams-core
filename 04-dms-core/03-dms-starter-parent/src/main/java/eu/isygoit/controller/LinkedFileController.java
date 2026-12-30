@@ -16,6 +16,7 @@ import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.dto.common.LinkedFileResponseDto;
 import eu.isygoit.dto.common.PaginatedResponseDto;
 import eu.isygoit.exception.handler.DmsExceptionHandler;
+import eu.isygoit.service.impl.LinkedFileStreamingResource;
 import eu.isygoit.mapper.LinkedFileMapper;
 import eu.isygoit.model.LinkedFile;
 import eu.isygoit.service.ILinkedFileService;
@@ -294,17 +295,21 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                 return ResponseEntity.notFound().build();
             }
 
-            // Do NOT call Files.probeContentType(resource.getFile().toPath()): the resource
-            // may be an in-memory byte array (e.g. backed by a Feign call), and probing the
-            // filesystem would throw FileNotFoundException. "multipart/form-data" was also
-            // incorrect here — that is a request format, not a file download response.
-            String contentType = FileDownloadResponses.resolveContentType(resource, resource.getFilename());
+            // Remote resources are streams, not local files. "multipart/form-data" is a request format,
+            // not a file download response.
+            String contentType = resource instanceof LinkedFileStreamingResource
+                    ? ((LinkedFileStreamingResource) resource).getContentType()
+                    : FileDownloadResponses.resolveContentType(resource, resource.getFilename());
 
-            return ResponseEntity.ok()
+            ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_TYPE, contentType)
                     .header(HttpHeaders.CONTENT_DISPOSITION,
-                            "attachment; filename=\"" + resource.getFilename() + "\"")
-                    .body(resource);
+                            "attachment; filename=\"" + resource.getFilename() + "\"");
+            long contentLength = resource.contentLength();
+            if (contentLength >= 0) {
+                response.contentLength(contentLength);
+            }
+            return response.body(resource);
         } catch (Throwable e) {
             logApiException(e);
             return getBackExceptionResponse(e);

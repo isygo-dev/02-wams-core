@@ -24,14 +24,16 @@ import eu.isygoit.model.StorageConfig;
 import eu.isygoit.service.IStorageConfigService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
@@ -84,14 +86,25 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             String versionID) {
         try {
             StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
-            byte[] data = storageFactoryService
+            String objectName = path.replace("#", "/").toLowerCase() + "/" + fileName;
+            StorageObjectMetadataDto metadata = storageFactoryService.getService(config.getType())
+                    .getMetaData(config, bucketName.toLowerCase(), objectName, versionID);
+            ResponseEntity.BodyBuilder response = ResponseEntity.ok()
+                    .contentLength(metadata.getSize());
+            if (metadata.getContentType() != null && !metadata.getContentType().isBlank()) {
+                response.contentType(MediaType.parseMediaType(metadata.getContentType()));
+            } else {
+                response.contentType(MediaType.APPLICATION_OCTET_STREAM);
+            }
+            InputStream data = storageFactoryService
                     .getService(config.getType())
-                    .download(config,
-                            bucketName.toLowerCase(),
-                            path.replace("#", "/").toLowerCase() + "/" + fileName,
-                            versionID);
-            ByteArrayResource resource = new ByteArrayResource(data);
-            return ResponseFactory.responseOk(resource);
+                    .downloadStream(config, bucketName.toLowerCase(), objectName, versionID);
+            return response.body(new InputStreamResource(data) {
+                @Override
+                public String getFilename() {
+                    return fileName;
+                }
+            });
         } catch (Throwable e) {
             throw new ObjectStorageException(e);
         }
@@ -365,6 +378,18 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
             return ResponseEntity.ok(storageFactoryService.getService(config.getType())
                     .initiateMultipartUpload(config, bucketName.toLowerCase(), objectName));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<Boolean> getMultipartUploadCapability(String tenant, String bucketName) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            return ResponseEntity.ok(storageFactoryService.getService(config.getType())
+                    .supportsMultipartUpload(config));
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
             return getBackExceptionResponse(e);

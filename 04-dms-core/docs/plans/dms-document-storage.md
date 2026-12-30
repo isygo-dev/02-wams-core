@@ -156,6 +156,28 @@ La recherche combinée traite les termes tags séparés par des virgules comme d
 
 À faire dans l’environnement de validation : exécuter les builds/tests existants DMS et vérifier local/SMS, renommage, liens expirés, accès inter-tenant, et, avant activation, le flux PUT/multipart avec CORS et `ETag`. Ces commandes/tests ne sont pas lancés par l’agent conformément aux règles du dépôt.
 
+### Étape 7 — Corriger les risques prioritaires de la revue DMS/SMS
+
+**État : corrections prioritaires implémentées ; validation runtime restante.** La revue des deux modules a identifié deux risques prioritaires qui doivent être traités avant d’activer l’upload direct en production.
+
+1. **Capacité multipart selon le fournisseur SMS — implémentée** : l’API SMS expose maintenant la capacité effective du provider. Les implémentations S3-compatible l’annoncent ; les autres restent à `false` par défaut. DMS vérifie cette capacité avant l’ouverture d’une session multipart et retourne une indisponibilité explicite si elle n’est pas prise en charge.
+2. **Téléchargements SMS en mémoire — implémenté pour les providers intégrés** : SMS ouvre un flux natif côté S3/AStor, GCS ou Azure au lieu d’un tableau d’octets. La route de téléchargement existante renvoie une `InputStreamResource` avec longueur et type MIME fournis par les métadonnées. DMS utilise un client Feign brut pour transmettre la réponse sans la décoder en `ByteArrayResource` ; la ressource retournée expose aussi la longueur au contrôleur HTTP DMS. Le calcul CRC de finalisation consomme ce même flux. Les anciens contrats `byte[]` restent disponibles, et des méthodes par défaut tamponnées préservent la compatibilité des implémentations externes non migrées.
+
+**Validation attendue**
+
+- Un fichier au-dessus du seuil multipart n’ouvre pas de session si le fournisseur ne prend pas en charge multipart ; les fournisseurs compatibles gardent leur flux existant.
+- Les providers SMS intégrés transmettent les objets sans les matérialiser en mémoire ; longueur et type de contenu sont conservés jusqu’à la réponse DMS.
+- Les configurations Azure, GCS et AIStor sont vérifiées explicitement ; leurs capacités ne sont pas déduites uniquement du type de stockage.
+- Les builds/tests existants DMS et SMS et un parcours de téléchargement volumineux restent à exécuter par l’équipe.
+
+### Étape 8 — Améliorations secondaires issues de la revue
+
+- Respecter le `fileName` déclaré par l’API SMS à l’upload, ou retirer ce paramètre dans une évolution versionnée ; éviter une divergence avec `MultipartFile.getOriginalFilename()`.
+- Ajouter une pagination par curseur/préfixe au listing SMS et consommer les pages côté UI pour éviter de charger un bucket entier.
+- Transmettre/valider la durée des URLs signées multipart, aligner leur expiration avec les sessions DMS et les limites du fournisseur.
+- Évaluer des index/requêtes dédiés pour les recherches DMS par nom/code/tags selon le moteur DB supporté et les volumes réels.
+- Vérifier dans la configuration de sécurité que les routes privées SMS autorisent seulement les appels dont le tenant est authentifié/autorisé.
+
 ## Ordre recommandé
 
 Exécuter les étapes 1 et 2 avant l’activation des URLs pré-signées, car leur sécurité et leur disponibilité dépendent d’une clé de stockage stable et d’une résolution correcte du tenant. L’étape 3 (téléchargement direct) peut être livrée avec un paramètre désactivé par défaut. L’étape 4 (upload direct) doit rester désactivée pour l’UI jusqu’à ce que finalisation, reprise/annulation et contrôle des métadonnées fonctionnent de bout en bout. Les changements API plus larges de l’étape 5 doivent rester compatibles.

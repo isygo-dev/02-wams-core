@@ -31,10 +31,13 @@ import eu.isygoit.model.schema.SchemaColumnConstantName;
 import eu.isygoit.model.schema.SchemaConstantSize;
 import eu.isygoit.remote.kms.KmsIncrementalKeyService;
 import eu.isygoit.remote.sms.SmsStorageLinkedFileService;
+import eu.isygoit.remote.sms.SmsStreamingStorageLinkedFileService;
 import eu.isygoit.repository.CategoryRepository;
 import eu.isygoit.repository.LinkedFileRepository;
 import eu.isygoit.repository.LinkedFileUploadSessionRepository;
 import eu.isygoit.service.ILinkedFileService;
+import eu.isygoit.service.impl.LinkedFileStreamingResource;
+import feign.Response;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.core.io.Resource;
@@ -49,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -87,17 +91,20 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
     private final LinkedFileUploadSessionRepository uploadSessionRepository;
     private final CategoryRepository categoryRepository;
     private final SmsStorageLinkedFileService smsStorageLinkedFileService;
+    private final SmsStreamingStorageLinkedFileService smsStreamingStorageLinkedFileService;
 
     public LinkedFileService(AppProperties appProperties,
                              LinkedFileRepository linkedFileRepository,
                              LinkedFileUploadSessionRepository uploadSessionRepository,
                              CategoryRepository categoryRepository,
-                             SmsStorageLinkedFileService smsStorageLinkedFileService) {
+                             SmsStorageLinkedFileService smsStorageLinkedFileService,
+                             SmsStreamingStorageLinkedFileService smsStreamingStorageLinkedFileService) {
         this.appProperties = appProperties;
         this.linkedFileRepository = linkedFileRepository;
         this.uploadSessionRepository = uploadSessionRepository;
         this.categoryRepository = categoryRepository;
         this.smsStorageLinkedFileService = smsStorageLinkedFileService;
+        this.smsStreamingStorageLinkedFileService = smsStreamingStorageLinkedFileService;
     }
 
     /**
@@ -275,16 +282,10 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         if (isLocalStorage(file)) {
             return resolveLocalFile(senderTenant, file);
         } else {
-            ResponseEntity<Resource> response = smsStorageLinkedFileService.download(
-
+            return downloadRemoteResource(
                     file.getTenant(), file.getTenant(),
                     toSmsPath(normalizeRelativePath(file.getPath(), true)),
-                    remoteObjectName(file), "");
-
-            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                throw new FileNotFoundException("Remote file not found");
-            }
-            return response.getBody();
+                    remoteObjectName(file), "", file.getOriginalFileName());
         }
     }
 
@@ -352,6 +353,21 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         if (fileSize < 1 || fileSize > appProperties.getPresignedUploadMaxFileSizeBytes()) {
             throw new BadRequestException("File size is outside the configured direct-upload limits");
         }
+        boolean multipart = fileSize > appProperties.getPresignedUploadMultipartThresholdBytes();
+        long partSize = appProperties.getPresignedUploadMultipartPartSizeBytes();
+        if (multipart && (fileSize - 1) / partSize + 1 > 10_000) {
+            throw new StoreFileException("File requires more than the supported multipart part count");
+        }
+        if (multipart) {
+            ResponseEntity<Boolean> capability = smsStorageLinkedFileService.getMultipartUploadCapability(
+                    senderTenant, senderTenant);
+            if (capability == null || !capability.getStatusCode().is2xxSuccessful()
+                    || !Boolean.TRUE.equals(capability.getBody())) {
+                throw new DmsStorageUnavailableException(
+                        "Configured SMS storage provider does not support multipart uploads");
+            }
+        }
+
         String code = getNextCode();
         validateFileCode(code);
         if (linkedFileRepository.findByCodeIgnoreCase(code).isPresent()) {
@@ -361,11 +377,6 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         String storageObjectName = code + (StringUtils.hasText(extension) ? "." + extension : "");
         if (storageObjectName.length() > SchemaConstantSize.FILE_NAME_SIZE) {
             throw new StoreFileException("Generated storage object name exceeds the supported length");
-        }
-        boolean multipart = fileSize > appProperties.getPresignedUploadMultipartThresholdBytes();
-        long partSize = appProperties.getPresignedUploadMultipartPartSizeBytes();
-        if (multipart && (fileSize - 1) / partSize + 1 > 10_000) {
-            throw new StoreFileException("File requires more than the supported multipart part count");
         }
 
         Instant expiresAt = Instant.now().plusSeconds(appProperties.getPresignedUploadSessionExpirationSeconds());
@@ -709,16 +720,55 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
     }
 
     private CRC16CRC32Helper.Checksums calculateRemoteChecksums(LinkedFileUploadSession session) {
-        ResponseEntity<Resource> response = smsStorageLinkedFileService.download(
+        try (InputStream input = downloadRemoteResource(
                 session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
-                session.getStorageObjectName(), null);
-        if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-            throw new DmsStorageUnavailableException("SMS could not provide the uploaded content for validation");
-        }
-        try (InputStream input = response.getBody().getInputStream()) {
+                session.getStorageObjectName(), null, session.getStorageObjectName()).getInputStream()) {
             return CRC16CRC32Helper.calculate(input);
         } catch (IOException e) {
             throw new StoreFileException("Unable to validate uploaded content from SMS", e);
+        }
+    }
+
+    private Resource downloadRemoteResource(String tenant, String bucketName, String path,
+                                            String objectName, String versionId, String displayFileName)
+            throws IOException {
+        Response response = smsStreamingStorageLinkedFileService.download(
+                tenant, bucketName, path, objectName, versionId);
+        if (response == null || response.status() < 200 || response.status() >= 300
+                || response.body() == null) {
+            if (response != null && response.body() != null) {
+                response.body().close();
+            }
+            throw new FileNotFoundException("Remote file not found");
+        }
+
+        long contentLength;
+        String contentType = response.headers().entrySet().stream()
+                .filter(header -> "content-type".equalsIgnoreCase(header.getKey()))
+                .flatMap(header -> header.getValue().stream())
+                .findFirst()
+                .orElse("application/octet-stream");
+        try {
+            Optional<String> contentLengthHeader = response.headers().entrySet().stream()
+                    .filter(header -> "content-length".equalsIgnoreCase(header.getKey()))
+                    .flatMap(header -> header.getValue().stream())
+                    .findFirst()
+                    .findFirst();
+            contentLength = contentLengthHeader.map(Long::parseLong).orElse(-1L);
+            if (contentLengthHeader.isPresent() && contentLength < 0) {
+                throw new NumberFormatException("Content-Length cannot be negative");
+            }
+        } catch (NumberFormatException e) {
+            response.body().close();
+            throw new DmsStorageUnavailableException("SMS returned an invalid Content-Length", e);
+        }
+
+        try {
+            InputStream input = response.body().asInputStream();
+            return new LinkedFileStreamingResource(input, displayFileName, contentType, contentLength);
+        } catch (IOException e) {
+            response.body().close();
+            throw e;
         }
     }
 

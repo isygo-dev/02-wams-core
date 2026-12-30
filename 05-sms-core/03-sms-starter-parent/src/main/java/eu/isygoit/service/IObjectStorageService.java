@@ -14,6 +14,7 @@ import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.model.StorageConfig;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +46,10 @@ public interface IObjectStorageService {
      * @return the byte [ ]
      */
     byte[] download(StorageConfig config, String bucketName, String fileName, String versionID);
+
+    default InputStream downloadStream(StorageConfig config, String bucketName, String fileName, String versionID) {
+        return new java.io.ByteArrayInputStream(download(config, bucketName, fileName, versionID));
+    }
 
     /**
      * Delete file.
@@ -130,6 +135,10 @@ public interface IObjectStorageService {
     StorageObjectMetadataDto getMetaData(StorageConfig config, String bucketName, String objectName, String versionID);
 
     String getPresignedUrl(StorageConfig config, String lowerCase, String objectName);
+
+    default boolean supportsMultipartUpload(StorageConfig config) {
+        return false;
+    }
 
     default MultipartUploadDto initiateMultipartUpload(StorageConfig config, String bucketName, String objectName) {
         throw new UnsupportedOperationException("Multipart uploads are not supported by this storage provider");

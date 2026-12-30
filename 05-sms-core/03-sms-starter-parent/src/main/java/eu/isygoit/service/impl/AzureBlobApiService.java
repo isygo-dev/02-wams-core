@@ -30,6 +30,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -98,6 +99,10 @@ public class AzureBlobApiService {
     public byte[] download(StorageConfig config, String containerName, String objectName, String versionId) {
         BlobClient blob = getBlobClient(config, containerName, objectName, versionId);
         return blob.downloadContent().toBytes();
+    }
+
+    public InputStream downloadStream(StorageConfig config, String containerName, String objectName, String versionId) {
+        return getBlobClient(config, containerName, objectName, versionId).openInputStream();
     }
 
     public void deleteFile(StorageConfig config, String containerName, String objectName) {

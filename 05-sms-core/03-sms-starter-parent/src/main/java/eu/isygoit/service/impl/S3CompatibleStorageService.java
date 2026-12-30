@@ -28,6 +28,7 @@ import software.amazon.awssdk.services.s3.model.Bucket;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 
+import java.io.InputStream;
 import java.time.ZoneId;
 import java.time.Instant;
 import java.util.Collections;
@@ -81,6 +82,16 @@ public class S3CompatibleStorageService implements IObjectStorageService {
     public byte[] download(StorageConfig config, String bucketName, String fileName, String versionID) {
         try {
             return s3ApiService.getObject(toS3Config(config), normalizeBucketName(bucketName), fileName, versionID);
+        } catch (Exception e) {
+            throw new ObjectStorageException(e);
+        }
+    }
+
+    @Override
+    public InputStream downloadStream(StorageConfig config, String bucketName, String fileName, String versionID) {
+        try {
+            return s3ApiService.getObjectStream(
+                    toS3Config(config), normalizeBucketName(bucketName), fileName, versionID);
         } catch (Exception e) {
             throw new ObjectStorageException(e);
         }
@@ -253,6 +264,11 @@ public class S3CompatibleStorageService implements IObjectStorageService {
         } catch (Exception e) {
             throw new ObjectStorageException(e);
         }
+    }
+
+    @Override
+    public boolean supportsMultipartUpload(StorageConfig config) {
+        return true;
     }
 
     @Override

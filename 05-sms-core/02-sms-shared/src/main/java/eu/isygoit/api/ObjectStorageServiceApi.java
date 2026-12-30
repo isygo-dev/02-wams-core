@@ -344,6 +344,13 @@ public interface ObjectStorageServiceApi {
             @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
             @RequestParam(name = "objectName") String objectName);
 
+    @Operation(summary = "Check multipart upload support",
+            description = "Reports whether the configured storage provider supports multipart uploads.")
+    @GetMapping(path = "/multipart/capability")
+    ResponseEntity<Boolean> getMultipartUploadCapability(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName);
+
     @Operation(summary = "Generate multipart part URL",
             description = "Returns a time-limited URL that can upload one part directly to S3-compatible storage.")
     @PostMapping(path = "/multipart/part-url", consumes = MediaType.APPLICATION_JSON_VALUE)

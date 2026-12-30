@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +54,16 @@ public class AzureBlobStorageService implements IObjectStorageService {
     public byte[] download(StorageConfig config, String bucketName, String fileName, String versionId) {
         try {
             return azureBlobApiService.download(config, normalizeContainerName(bucketName), fileName, versionId);
+        } catch (Exception e) {
+            throw new ObjectStorageException("Azure Blob download failed", e);
+        }
+    }
+
+    @Override
+    public InputStream downloadStream(StorageConfig config, String bucketName, String fileName, String versionId) {
+        try {
+            return azureBlobApiService.downloadStream(
+                    config, normalizeContainerName(bucketName), fileName, versionId);
         } catch (Exception e) {
             throw new ObjectStorageException("Azure Blob download failed", e);
         }
