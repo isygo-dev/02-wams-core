@@ -2,7 +2,7 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.mapper.FileStorageMapper;
 import eu.isygoit.mapper.S3ConfigMapper;
@@ -11,7 +11,7 @@ import eu.isygoit.s3.config.S3Config;
 import eu.isygoit.s3.object.FileStorage;
 import eu.isygoit.s3.object.MetaData;
 import eu.isygoit.service.IObjectStorageService;
-import eu.isygoit.service.ISmsMinIOApiService;
+import eu.isygoit.service.ISmsAIStorApiService;
 import io.minio.messages.Bucket;
 import io.minio.messages.DeleteObject;
 import lombok.extern.slf4j.Slf4j;
@@ -25,15 +25,15 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * The type Min io storage service.
+ * The type AIStor storage service.
  */
 @Slf4j
-@Service("MinIOStorageService")
+@Service("AIStorStorageService")
 @Transactional
-public class MinIOStorageService implements IObjectStorageService {
+public class AIStorStorageService implements IObjectStorageService {
 
     @Autowired
-    private ISmsMinIOApiService minioService;
+    private ISmsAIStorApiService aiStorService;
 
     @Autowired
     private S3ConfigMapper s3ConfigMapper;
@@ -55,16 +55,15 @@ public class MinIOStorageService implements IObjectStorageService {
                     .contentType(multipartFile.getContentType())
                     .build();
 
-            // Convert StorageConfig to S3Config (assuming mapper)
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
 
             // Perform upload
-            MetaData result = minioService.uploadFile(s3Config, metaData, multipartFile);
+            MetaData result = aiStorService.uploadFile(s3Config, metaData, multipartFile);
 
             log.info("Upload completed. ETag: {}, VersionID: {}", result.getEtag(), result.getVersionID());
         } catch (Exception e) {
             log.error("Upload failed", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -72,9 +71,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public byte[] download(StorageConfig config, String bucketName, String fileName, String versionID) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            return minioService.getObject(s3Config, bucketName.toLowerCase(), fileName, versionID);
+            return aiStorService.getObject(s3Config, bucketName.toLowerCase(), fileName, versionID);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -82,9 +81,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public void deleteFile(StorageConfig config, String bucketName, String fileName) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            minioService.deleteObject(s3Config, bucketName.toLowerCase(), fileName);
+            aiStorService.deleteObject(s3Config, bucketName.toLowerCase(), fileName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -92,9 +91,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public void updateTags(StorageConfig config, String bucketName, String objectName, Map<String, String> tags) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            minioService.updateTags(s3Config, bucketName.toLowerCase(), objectName, tags);
+            aiStorService.updateTags(s3Config, bucketName.toLowerCase(), objectName, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -104,12 +103,12 @@ public class MinIOStorageService implements IObjectStorageService {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
             String safeBucketName = bucketName != null ? bucketName.toLowerCase() : null;
-            List<FileStorage> fileStorageList = minioService.getObjectByTags(s3Config, safeBucketName, tags, condition);
+            List<FileStorage> fileStorageList = aiStorService.getObjectByTags(s3Config, safeBucketName, tags, condition);
             return fileStorageList.stream()
                     .map(fileStorageMapper::entityToDto)
                     .collect(Collectors.toList());
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -117,12 +116,12 @@ public class MinIOStorageService implements IObjectStorageService {
     public List<FileStorageDto> getObjects(StorageConfig config, String bucketName) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            List<FileStorage> fileStorageList = minioService.getObjects(s3Config, bucketName.toLowerCase());
+            List<FileStorage> fileStorageList = aiStorService.getObjects(s3Config, bucketName.toLowerCase());
             return fileStorageList.stream()
                     .map(fileStorageMapper::entityToDto)
                     .collect(Collectors.toList());
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -130,9 +129,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public void deleteObjects(StorageConfig config, String bucketName, List<DeleteObject> objects) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            minioService.deleteObjects(s3Config, bucketName.toLowerCase(), objects);
+            aiStorService.deleteObjects(s3Config, bucketName.toLowerCase(), objects);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -140,9 +139,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public void saveBuckets(StorageConfig config, String bucketName) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            minioService.makeBucket(s3Config, bucketName.toLowerCase());
+            aiStorService.makeBucket(s3Config, bucketName.toLowerCase());
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -150,9 +149,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public void setVersioningBucket(StorageConfig config, String bucketName, boolean status) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            minioService.setVersioningBucket(s3Config, bucketName.toLowerCase(), status);
+            aiStorService.setVersioningBucket(s3Config, bucketName.toLowerCase(), status);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -160,9 +159,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public void deletebucket(StorageConfig config, String bucketName) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            minioService.deleteBucket(s3Config, bucketName.toLowerCase());
+            aiStorService.deleteBucket(s3Config, bucketName.toLowerCase());
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -170,7 +169,7 @@ public class MinIOStorageService implements IObjectStorageService {
     public List<BucketDto> getBuckets(StorageConfig config) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            List<Bucket> buckets = minioService.getBuckets(s3Config);
+            List<Bucket> buckets = aiStorService.getBuckets(s3Config);
             return buckets.stream().map(bucket -> BucketDto.builder()
                             .name(bucket.name())
                             .creationDate(bucket.creationDate().toLocalDateTime())
@@ -179,7 +178,7 @@ public class MinIOStorageService implements IObjectStorageService {
                             .build())
                     .collect(Collectors.toList());
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -187,9 +186,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public MetaData getMetaData(StorageConfig config, String lowerCase, String objectName, String versionID) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            return minioService.getMetaData(s3Config, lowerCase, objectName, versionID);
+            return aiStorService.getMetaData(s3Config, lowerCase, objectName, versionID);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -197,9 +196,9 @@ public class MinIOStorageService implements IObjectStorageService {
     public String getPresignedUrl(StorageConfig config, String lowerCase, String objectName) {
         try {
             S3Config s3Config = s3ConfigMapper.entityToDto(config);
-            return minioService.getPresignedObjectUrl(s3Config, lowerCase, objectName);
+            return aiStorService.getPresignedObjectUrl(s3Config, lowerCase, objectName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 }

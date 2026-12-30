@@ -2,7 +2,7 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.model.StorageConfig;
 import eu.isygoit.s3.object.MetaData;
@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -32,9 +33,12 @@ public class CephStorageService implements IObjectStorageService {
     public void upload(StorageConfig config, String bucketName, String path, Map<String, String> tags, MultipartFile multipartFile) {
         try {
 
-            cephApiService.uploadFile(config, bucketName, multipartFile.getOriginalFilename(), multipartFile, tags);
+            String objectName = !StringUtils.hasText(path)
+                    ? multipartFile.getOriginalFilename()
+                    : path.replaceAll("^/+|/+$", "") + "/" + multipartFile.getOriginalFilename();
+            cephApiService.uploadFile(config, bucketName, objectName, multipartFile, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -43,16 +47,16 @@ public class CephStorageService implements IObjectStorageService {
         try {
             return cephApiService.getObjects(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     @Override
     public byte[] download(StorageConfig config, String bucketName, String fileName, String versionID) {
         try {
-            return cephApiService.getObject(config, bucketName, fileName);
+            return cephApiService.getObject(config, bucketName, fileName, versionID);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -61,7 +65,7 @@ public class CephStorageService implements IObjectStorageService {
         try {
             cephApiService.deleteObject(config, bucketName, fileName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -70,7 +74,7 @@ public class CephStorageService implements IObjectStorageService {
         try {
             cephApiService.updateTags(config, bucketName, objectName, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -79,7 +83,7 @@ public class CephStorageService implements IObjectStorageService {
         try {
             return cephApiService.getObjectByTags(config, bucketName, tags, condition);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -88,16 +92,16 @@ public class CephStorageService implements IObjectStorageService {
         try {
             cephApiService.deleteObjects(config, bucketName, objects);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     @Override
     public void saveBuckets(StorageConfig config, String bucketName) {
         try {
-            cephApiService.makeBucket(config, bucketName);
+            cephApiService.setVersioningBucket(config, bucketName, status);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -106,7 +110,7 @@ public class CephStorageService implements IObjectStorageService {
         try {
             cephApiService.makeBucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -115,7 +119,7 @@ public class CephStorageService implements IObjectStorageService {
         try {
             cephApiService.deletebucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -124,17 +128,25 @@ public class CephStorageService implements IObjectStorageService {
         try {
             return cephApiService.getBuckets(config);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     @Override
     public MetaData getMetaData(StorageConfig config, String lowerCase, String objectName, String versionID) {
-        return null;
+        try {
+            return cephApiService.getMetaData(config, lowerCase, objectName, versionID);
+        } catch (Exception e) {
+            throw new ObjectStorageException(e);
+        }
     }
 
     @Override
     public String getPresignedUrl(StorageConfig config, String lowerCase, String objectName) {
-        return "";
+        try {
+            return cephApiService.getPresignedObjectUrl(config, lowerCase, objectName);
+        } catch (Exception e) {
+            throw new ObjectStorageException(e);
+        }
     }
 }

@@ -36,7 +36,10 @@ public class StorageFactoryService {
      * @return the service
      */
     public IObjectStorageService getService(IEnumStorage.Types type) {
-        return beanFactory.getBean(getServiceBeanName(type.meaning()), IObjectStorageService.class);
+        String beanName = type == IEnumStorage.Types.AI_STOR_STORAGE
+                ? "AIStorStorageService"
+                : getServiceBeanName(type.meaning());
+        return beanFactory.getBean(beanName, IObjectStorageService.class);
     }
 
     private String getServiceBeanName(String type) {

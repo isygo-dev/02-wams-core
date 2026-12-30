@@ -7,7 +7,7 @@ import eu.isygoit.dto.exception.StorageConfigNotFoundException;
 import eu.isygoit.mapper.S3ConfigMapper;
 import eu.isygoit.model.StorageConfig;
 import eu.isygoit.repository.StorageConfigRepository;
-import eu.isygoit.service.ISmsMinIOApiService;
+import eu.isygoit.service.ISmsAIStorApiService;
 import eu.isygoit.service.IStorageConfigService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -26,7 +26,7 @@ public class StorageConfigService extends CrudTenantService<Long, StorageConfig,
     @Autowired
     private StorageConfigRepository storageConfigRepository;
     @Autowired
-    private ISmsMinIOApiService minIOApiService;
+    private ISmsAIStorApiService aiStorApiService;
 
     @Autowired
     private S3ConfigMapper s3ConfigMapper;
@@ -48,20 +48,20 @@ public class StorageConfigService extends CrudTenantService<Long, StorageConfig,
     @Override
     public StorageConfig afterUpdate(String senderTenant, StorageConfig storageConfig) {
         switch (storageConfig.getType()) {
-            case MINIO_STORAGE: {
-                minIOApiService.updateConnection(s3ConfigMapper.entityToDto(storageConfig));
+            case AI_STOR_STORAGE: {
+                aiStorApiService.updateConnection(s3ConfigMapper.entityToDto(storageConfig));
             }
             break;
             case CEPH_STORAGE: {
-                //minIOApiService.updateConnection(storageConfig);
+                //aiStorApiService.updateConnection(storageConfig);
             }
             break;
             case LAKEFS_STORAGE: {
-                //minIOApiService.updateConnection(storageConfig);
+                //aiStorApiService.updateConnection(storageConfig);
             }
             break;
             case OPENIO_STORAGE: {
-                //minIOApiService.updateConnection(storageConfig);
+                //aiStorApiService.updateConnection(storageConfig);
             }
             break;
         }

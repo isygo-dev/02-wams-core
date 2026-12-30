@@ -3,7 +3,7 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.model.StorageConfig;
 import eu.isygoit.service.IOpenIOApiService;
@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 public class OpenIOApiService implements IOpenIOApiService {
 
     @Autowired
-    private Map<String, MinioClient> minIoMap;
+    private Map<String, MinioClient> s3SdkClientMap;
 
     /**
      * Gets connection.
@@ -49,47 +49,47 @@ public class OpenIOApiService implements IOpenIOApiService {
     public MinioClient getConnection(StorageConfig config) {
 
         log.info("ok connection");
-        if (minIoMap.containsKey(config.getTenant())) {
-            return minIoMap.get(config.getTenant());
+        if (s3SdkClientMap.containsKey(config.getTenant())) {
+            return s3SdkClientMap.get(config.getTenant());
         }
-        MinioClient minioClient = new MinioClient.Builder().credentials(config.getUserName(),
+        MinioClient s3Client = new MinioClient.Builder().credentials(config.getUserName(),
                         config.getPassword())
                 .endpoint(config.getUrl()).build();
-        minIoMap.put(config.getTenant(), minioClient);
-        return minioClient;
+        s3SdkClientMap.put(config.getTenant(), s3Client);
+        return s3Client;
     }
 
     private boolean bucketExist(StorageConfig config, String bucketName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            return minioClientConnection.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
+            MinioClient s3Client = this.getConnection(config);
+            return s3Client.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
         } catch (Throwable e) {
             log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void makeBucket(StorageConfig config, String bucketName) {
         try {
             if (!this.bucketExist(config, bucketName)) {
-                MinioClient minioClientConnection = this.getConnection(config);
-                minioClientConnection.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
+                MinioClient s3Client = this.getConnection(config);
+                s3Client.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
             }
 
         } catch (Throwable e) {
             log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void uploadFile(StorageConfig config, String bucketName, String objectName, MultipartFile multipartFile, Map<String, String> tag) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
+            MinioClient s3Client = this.getConnection(config);
             if (!this.bucketExist(config, bucketName)) {
                 this.makeBucket(config, bucketName);
             }
 
-            minioClientConnection.putObject(PutObjectArgs.builder()
+            s3Client.putObject(PutObjectArgs.builder()
                     .bucket(bucketName)
                     .object(objectName)
                     .tags(tag)
@@ -98,28 +98,28 @@ public class OpenIOApiService implements IOpenIOApiService {
                     .build());
         } catch (Throwable e) {
             log.error("<Error>: Happened error when upload file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public byte[] getObject(StorageConfig config, String bucketName, String objectName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            InputStream stream = minioClientConnection.getObject(GetObjectArgs.builder()
+            MinioClient s3Client = this.getConnection(config);
+            InputStream stream = s3Client.getObject(GetObjectArgs.builder()
                     .bucket(bucketName)
                     .object(objectName)
                     .build());
             return IOUtils.toByteArray(stream);
         } catch (Throwable e) {
             log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public String getPresignedObjectUrl(StorageConfig config, String bucketName, String objectName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            return minioClientConnection.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            MinioClient s3Client = this.getConnection(config);
+            return s3Client.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET)
                     .bucket(bucketName)
                     .object(objectName)
@@ -127,21 +127,21 @@ public class OpenIOApiService implements IOpenIOApiService {
                     .build());
         } catch (Throwable e) {
             log.error("<Error>: ErrorResponseException, message : {}", e.getMessage());
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void deleteObject(StorageConfig config, String bucketName, String objectName) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            minioClientConnection.removeObject(RemoveObjectArgs.builder()
+            MinioClient s3Client = this.getConnection(config);
+            s3Client.removeObject(RemoveObjectArgs.builder()
                     .bucket(bucketName)
                     .object(objectName)
                     .build());
         } catch (Throwable e) {
             log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -151,8 +151,8 @@ public class OpenIOApiService implements IOpenIOApiService {
             List<FileStorageDto> allObject = this.getObjects(config, bucketName);
 
             for (FileStorageDto object : allObject) {
-                MinioClient minioClientConnection = this.getConnection(config);
-                Tags tagsList = minioClientConnection.getObjectTags(GetObjectTagsArgs.builder().
+                MinioClient s3Client = this.getConnection(config);
+                Tags tagsList = s3Client.getObjectTags(GetObjectTagsArgs.builder().
                         bucket(bucketName).
                         object(object.objectName)
                         .build());
@@ -177,14 +177,14 @@ public class OpenIOApiService implements IOpenIOApiService {
 
         } catch (Throwable e) {
             log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public List<FileStorageDto> getObjects(StorageConfig config, String bucketName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            Iterable<Result<Item>> results = minioClientConnection.listObjects(ListObjectsArgs.builder()
+            MinioClient s3Client = this.getConnection(config);
+            Iterable<Result<Item>> results = s3Client.listObjects(ListObjectsArgs.builder()
                     .bucket(bucketName)
                     .build());
             List<FileStorageDto> listFileStorageDto = new ArrayList<>();
@@ -201,14 +201,14 @@ public class OpenIOApiService implements IOpenIOApiService {
 
         } catch (Throwable e) {
             log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void updateTags(StorageConfig config, String bucketName, String objectName, Map<String, String> tags) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            minioClientConnection.setObjectTags(
+            MinioClient s3Client = this.getConnection(config);
+            s3Client.setObjectTags(
                     SetObjectTagsArgs.builder()
                             .bucket(bucketName)
                             .object(objectName)
@@ -217,15 +217,15 @@ public class OpenIOApiService implements IOpenIOApiService {
 
         } catch (Throwable e) {
             log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void deleteObjects(StorageConfig config, String bucketName, List<DeleteObject> objects) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            Iterable<Result<DeleteError>> results = minioClientConnection.removeObjects(
+            MinioClient s3Client = this.getConnection(config);
+            Iterable<Result<DeleteError>> results = s3Client.removeObjects(
                     RemoveObjectsArgs.builder().bucket(bucketName).objects(objects).build());
 
             for (Result<DeleteError> result : results) {
@@ -235,36 +235,35 @@ public class OpenIOApiService implements IOpenIOApiService {
             }
         } catch (Throwable e) {
             log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void deletebucket(StorageConfig config, String bucketName) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
+            MinioClient s3Client = this.getConnection(config);
             if (bucketExist(config, bucketName)) {
-                minioClientConnection.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
+                s3Client.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
             }
 
         } catch (Throwable e) {
             log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public List<BucketDto> getBuckets(StorageConfig config) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-
-            return minioClientConnection.listBuckets().stream().map(b -> BucketDto.builder()
+            MinioClient s3Client = this.getConnection(config);
+            return s3Client.listBuckets().stream().map(b -> BucketDto.builder()
                     .name(b.name())
                     .creationDate(b.creationDate().toLocalDateTime())
                     .build()).collect(Collectors.toList());
         } catch (Throwable e) {
             log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 

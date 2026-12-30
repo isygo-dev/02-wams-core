@@ -2,7 +2,7 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.model.StorageConfig;
 import eu.isygoit.s3.object.MetaData;
@@ -35,7 +35,7 @@ public class LakeFSStorageService implements IObjectStorageService {
 
             lakeFSApiService.uploadFile(config, bucketName, multipartFile.getOriginalFilename(), multipartFile, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -44,7 +44,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             return lakeFSApiService.getObjects(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -53,7 +53,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             return lakeFSApiService.getObject(config, bucketName, fileName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -62,7 +62,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             lakeFSApiService.deleteObject(config, bucketName, fileName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -71,7 +71,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             lakeFSApiService.updateTags(config, bucketName, objectName, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -80,7 +80,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             return lakeFSApiService.getObjectByTags(config, bucketName, tags, condition);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -89,7 +89,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             lakeFSApiService.deleteObjects(config, bucketName, objects);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -98,7 +98,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             lakeFSApiService.makeBucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -107,7 +107,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             lakeFSApiService.makeBucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -116,7 +116,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             lakeFSApiService.deletebucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -125,7 +125,7 @@ public class LakeFSStorageService implements IObjectStorageService {
         try {
             return lakeFSApiService.getBuckets(config);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 

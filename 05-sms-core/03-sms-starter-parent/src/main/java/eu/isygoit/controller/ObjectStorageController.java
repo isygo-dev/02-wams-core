@@ -8,7 +8,7 @@ import eu.isygoit.com.rest.controller.impl.ControllerExceptionHandler;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
 import eu.isygoit.dto.data.FileTagsDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.exception.handler.SmsExceptionHandler;
 import eu.isygoit.factory.StorageFactoryService;
@@ -87,7 +87,7 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             ByteArrayResource resource = new ByteArrayResource(data);
             return ResponseFactory.responseOk(resource);
         } catch (Throwable e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 

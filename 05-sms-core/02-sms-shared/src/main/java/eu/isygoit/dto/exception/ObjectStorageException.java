@@ -5,36 +5,36 @@ import eu.isygoit.exception.ManagedException;
 
 
 /**
- * The type Min io object exception.
+ * The type object storage exception.
  */
 @MsgLocale("minio.get.object.exception")
-public class MinIoObjectException extends ManagedException {
+public class ObjectStorageException extends ManagedException {
 
     /**
-     * Instantiates a new Min io object exception.
+     * Instantiates a new object storage exception.
      *
      * @param message the message
      */
-    public MinIoObjectException(String message) {
+    public ObjectStorageException(String message) {
         super(message);
     }
 
     /**
-     * Instantiates a new Min io object exception.
+     * Instantiates a new object storage exception.
      *
      * @param throwable the throwable
      */
-    public MinIoObjectException(Throwable throwable) {
+    public ObjectStorageException(Throwable throwable) {
         super(throwable);
     }
 
     /**
-     * Instantiates a new Min io object exception.
+     * Instantiates a new object storage exception.
      *
      * @param message the message
      * @param cause   the cause
      */
-    public MinIoObjectException(String message, Throwable cause) {
+    public ObjectStorageException(String message, Throwable cause) {
         super(message, cause);
     }
 }

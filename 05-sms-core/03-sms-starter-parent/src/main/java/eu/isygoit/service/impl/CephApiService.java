@@ -3,9 +3,10 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.model.StorageConfig;
+import eu.isygoit.s3.object.MetaData;
 import eu.isygoit.service.ICephApiService;
 import io.minio.*;
 import io.minio.http.Method;
@@ -13,16 +14,17 @@ import io.minio.messages.DeleteError;
 import io.minio.messages.DeleteObject;
 import io.minio.messages.Item;
 import io.minio.messages.Tags;
+import io.minio.messages.VersioningConfiguration;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +40,7 @@ import java.util.stream.Collectors;
 public class CephApiService implements ICephApiService {
 
     @Autowired
-    private Map<String, MinioClient> minIoMap;
+    private Map<String, MinioClient> s3SdkClientMap;
 
     /**
      * Gets connection.
@@ -47,143 +49,199 @@ public class CephApiService implements ICephApiService {
      * @return the connection
      */
     public MinioClient getConnection(StorageConfig config) {
-        if (minIoMap.containsKey(config.getTenant())) {
-            return minIoMap.get(config.getTenant());
+        validateConfig(config);
+        if (s3SdkClientMap.containsKey(config.getTenant())) {
+            return s3SdkClientMap.get(config.getTenant());
         }
-        MinioClient minioClient = new MinioClient.Builder().credentials(config.getUserName(),
-                        config.getPassword())
-                .endpoint(config.getUrl()).build();
-        minIoMap.put(config.getTenant(), minioClient);
-        return minioClient;
+        try {
+            MinioClient s3Client = MinioClient.builder()
+                    .credentials(config.getUserName(), config.getPassword())
+                    .endpoint(config.getUrl())
+                    .build();
+            s3SdkClientMap.put(config.getTenant(), s3Client);
+            return s3Client;
+        } catch (Exception e) {
+            log.error("Failed to create Ceph S3 client for tenant: {}", config.getTenant(), e);
+            throw new ObjectStorageException("Failed to initialize Ceph S3 client", e);
+        }
     }
 
     private boolean bucketExist(StorageConfig config, String bucketName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            return minioClientConnection.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            validateBucketName(bucketName);
+            MinioClient s3Client = this.getConnection(config);
+            return s3Client.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
+        } catch (Exception e) {
+            log.error("Failed to check Ceph bucket existence: {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void makeBucket(StorageConfig config, String bucketName) {
         try {
+            validateBucketName(bucketName);
             if (!this.bucketExist(config, bucketName)) {
-                MinioClient minioClientConnection = this.getConnection(config);
-                minioClientConnection.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
+                MinioClient s3Client = this.getConnection(config);
+                s3Client.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
             }
-
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to create Ceph bucket: {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void uploadFile(StorageConfig config, String bucketName, String objectName, MultipartFile multipartFile, Map<String, String> tag) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
+            validateObjectParams(bucketName, objectName);
+            if (multipartFile == null || multipartFile.isEmpty()) {
+                throw new IllegalArgumentException("Multipart file cannot be null or empty");
+            }
+            MinioClient s3Client = this.getConnection(config);
             if (!this.bucketExist(config, bucketName)) {
                 this.makeBucket(config, bucketName);
             }
 
-            minioClientConnection.putObject(PutObjectArgs.builder()
+            PutObjectArgs.Builder args = PutObjectArgs.builder()
                     .bucket(bucketName)
                     .object(objectName)
-                    .tags(tag)
-                    .contentType(multipartFile.getContentType())
-                    .stream(multipartFile.getInputStream(), multipartFile.getSize(), -1)
-                    .build());
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when upload file: {} ", e);
-            throw new MinIoObjectException(e);
+                    .contentType(StringUtils.hasText(multipartFile.getContentType())
+                            ? multipartFile.getContentType() : "application/octet-stream");
+            if (tag != null && !tag.isEmpty()) {
+                args.tags(tag);
+            }
+            try (InputStream inputStream = multipartFile.getInputStream()) {
+                s3Client.putObject(args.stream(inputStream, multipartFile.getSize(), -1).build());
+            }
+        } catch (Exception e) {
+            log.error("Failed to upload object {} to Ceph bucket {}", objectName, bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public byte[] getObject(StorageConfig config, String bucketName, String objectName) {
+        return getObject(config, bucketName, objectName, null);
+    }
+
+    @Override
+    public byte[] getObject(StorageConfig config, String bucketName, String objectName, String versionID) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            InputStream stream = minioClientConnection.getObject(GetObjectArgs.builder()
+            validateObjectParams(bucketName, objectName);
+            MinioClient s3Client = this.getConnection(config);
+            GetObjectArgs.Builder args = GetObjectArgs.builder()
                     .bucket(bucketName)
-                    .object(objectName)
-                    .build());
-            return IOUtils.toByteArray(stream);
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+                    .object(objectName);
+            if (StringUtils.hasText(versionID)) {
+                args.versionId(versionID);
+            }
+            try (InputStream stream = s3Client.getObject(args.build())) {
+                return IOUtils.toByteArray(stream);
+            }
+        } catch (Exception e) {
+            log.error("Failed to download Ceph object {} from bucket {}", objectName, bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public String getPresignedObjectUrl(StorageConfig config, String bucketName, String objectName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            return minioClientConnection.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            validateObjectParams(bucketName, objectName);
+            MinioClient s3Client = this.getConnection(config);
+            return s3Client.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET)
                     .bucket(bucketName)
                     .object(objectName)
                     .expiry(2, TimeUnit.HOURS)
                     .build());
-        } catch (Throwable e) {
-            log.error("<Error>: ErrorResponseException, message : {}", e.getMessage());
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to generate Ceph presigned URL for object {}", objectName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void deleteObject(StorageConfig config, String bucketName, String objectName) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            minioClientConnection.removeObject(RemoveObjectArgs.builder()
+            validateObjectParams(bucketName, objectName);
+            MinioClient s3Client = this.getConnection(config);
+            s3Client.removeObject(RemoveObjectArgs.builder()
                     .bucket(bucketName)
                     .object(objectName)
                     .build());
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to delete Ceph object {} from bucket {}", objectName, bucketName, e);
+            throw new ObjectStorageException(e);
+        }
+    }
+
+    @Override
+    public void setVersioningBucket(StorageConfig config, String bucketName, boolean status) {
+        try {
+            validateBucketName(bucketName);
+            if (!bucketExist(config, bucketName)) {
+                makeBucket(config, bucketName);
+            }
+            VersioningConfiguration versioningConfiguration = new VersioningConfiguration(
+                    status ? VersioningConfiguration.Status.ENABLED : VersioningConfiguration.Status.SUSPENDED,
+                    true);
+            getConnection(config).setBucketVersioning(SetBucketVersioningArgs.builder()
+                    .bucket(bucketName)
+                    .config(versioningConfiguration)
+                    .build());
+        } catch (Exception e) {
+            log.error("Failed to set Ceph bucket versioning for bucket {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public List<FileStorageDto> getObjectByTags(StorageConfig config, String bucketName, Map<String, String> tags, IEnumLogicalOperator.Types condition) {
         try {
-            List<FileStorageDto> listFileStorageDto = new ArrayList<>();
-            List<FileStorageDto> allObject = this.getObjects(config, bucketName);
+            validateBucketName(bucketName);
+            if (tags == null || tags.isEmpty()) {
+                throw new IllegalArgumentException("Tags cannot be null or empty");
+            }
+            if (condition == null) {
+                throw new IllegalArgumentException("Tag matching condition cannot be null");
+            }
+            List<FileStorageDto> matchingObjects = new ArrayList<>();
+            List<FileStorageDto> allObjects = this.getObjects(config, bucketName);
+            MinioClient s3Client = this.getConnection(config);
 
-            for (FileStorageDto object : allObject) {
-                MinioClient minioClientConnection = this.getConnection(config);
-                Tags tagsList = minioClientConnection.getObjectTags(GetObjectTagsArgs.builder().
+            for (FileStorageDto object : allObjects) {
+                Tags tagsList = s3Client.getObjectTags(GetObjectTagsArgs.builder().
                         bucket(bucketName).
                         object(object.objectName)
                         .build());
 
-                boolean accepted = false;
-                if (condition == IEnumLogicalOperator.Types.AND) {
-                    accepted = tagsList.get().values().containsAll(tags.values());
-                    object.tags = tags.values().stream().toList();
-                } else {
-                    accepted = !Collections.disjoint(tagsList.get().values(), tags.values());
-                    object.tags = tagsList.get().values().stream()
-                            .distinct()
-                            .filter(tags.values()::contains)
-                            .toList();
-                }
-
+                Map<String, String> objectTags = tagsList.get();
+                boolean accepted = condition == IEnumLogicalOperator.Types.AND
+                        ? objectTags.entrySet().containsAll(tags.entrySet())
+                        : tags.entrySet().stream().anyMatch(entry ->
+                        entry.getValue().equals(objectTags.get(entry.getKey())));
                 if (accepted) {
-                    listFileStorageDto.add(object);
+                    object.tags = tags.entrySet().stream()
+                            .filter(entry -> entry.getValue().equals(objectTags.get(entry.getKey())))
+                            .map(Map.Entry::getValue)
+                            .distinct()
+                            .toList();
+                    matchingObjects.add(object);
                 }
             }
-            return listFileStorageDto;
+            return matchingObjects;
 
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to filter Ceph objects by tags in bucket {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public List<FileStorageDto> getObjects(StorageConfig config, String bucketName) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            Iterable<Result<Item>> results = minioClientConnection.listObjects(ListObjectsArgs.builder()
+            validateBucketName(bucketName);
+            MinioClient s3Client = this.getConnection(config);
+            Iterable<Result<Item>> results = s3Client.listObjects(ListObjectsArgs.builder()
                     .bucket(bucketName)
+                    .recursive(true)
+                    .includeVersions(true)
                     .build());
             List<FileStorageDto> listFileStorageDto = new ArrayList<>();
             for (Result<Item> result : results) {
@@ -193,76 +251,146 @@ public class CephApiService implements ICephApiService {
                 fileObject.size = item.size();
                 fileObject.etag = item.etag();
                 fileObject.lastModified = item.lastModified();
+                fileObject.versionID = item.versionId();
+                fileObject.currentVersion = item.isLatest();
                 listFileStorageDto.add(fileObject);
             }
             return listFileStorageDto;
 
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to list objects in Ceph bucket {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void updateTags(StorageConfig config, String bucketName, String objectName, Map<String, String> tags) {
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            minioClientConnection.setObjectTags(
+            validateObjectParams(bucketName, objectName);
+            if (tags == null) {
+                throw new IllegalArgumentException("Tags cannot be null");
+            }
+            MinioClient s3Client = this.getConnection(config);
+            s3Client.setObjectTags(
                     SetObjectTagsArgs.builder()
                             .bucket(bucketName)
                             .object(objectName)
                             .tags(tags)
                             .build());
 
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when get list objects from minio: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to update tags for Ceph object {} in bucket {}", objectName, bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void deleteObjects(StorageConfig config, String bucketName, List<DeleteObject> objects) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-            Iterable<Result<DeleteError>> results = minioClientConnection.removeObjects(
+            validateBucketName(bucketName);
+            if (objects == null || objects.isEmpty()) {
+                throw new IllegalArgumentException("Objects list cannot be null or empty");
+            }
+            MinioClient s3Client = this.getConnection(config);
+            Iterable<Result<DeleteError>> results = s3Client.removeObjects(
                     RemoveObjectsArgs.builder().bucket(bucketName).objects(objects).build());
 
+            List<String> errors = new ArrayList<>();
             for (Result<DeleteError> result : results) {
                 DeleteError error = result.get();
-                System.out.println(
-                        "Error in deleting object " + error.objectName() + "; " + error.message());
+                errors.add(error.objectName() + ": " + error.message());
             }
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+            if (!errors.isEmpty()) {
+                throw new ObjectStorageException("Failed to delete Ceph objects: " + String.join("; ", errors));
+            }
+        } catch (Exception e) {
+            log.error("Failed to delete multiple objects from Ceph bucket {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public void deletebucket(StorageConfig config, String bucketName) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
+            validateBucketName(bucketName);
+            MinioClient s3Client = this.getConnection(config);
             if (bucketExist(config, bucketName)) {
-                minioClientConnection.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
+                s3Client.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
             }
 
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to delete Ceph bucket {}", bucketName, e);
+            throw new ObjectStorageException(e);
         }
     }
 
     public List<BucketDto> getBuckets(StorageConfig config) {
 
         try {
-            MinioClient minioClientConnection = this.getConnection(config);
-
-            return minioClientConnection.listBuckets().stream().map(b -> BucketDto.builder()
+            validateConfig(config);
+            MinioClient s3Client = this.getConnection(config);
+            return s3Client.listBuckets().stream().map(b -> BucketDto.builder()
                     .name(b.name())
-                    .creationDate(b.creationDate().toLocalDateTime())
+                    .creationDate(b.creationDate() != null ? b.creationDate().toLocalDateTime() : null)
                     .build()).collect(Collectors.toList());
-        } catch (Throwable e) {
-            log.error("<Error>: Happened error when removing file: {} ", e);
-            throw new MinIoObjectException(e);
+        } catch (Exception e) {
+            log.error("Failed to list Ceph buckets for tenant {}", config != null ? config.getTenant() : null, e);
+            throw new ObjectStorageException(e);
+        }
+    }
+
+    @Override
+    public MetaData getMetaData(StorageConfig config, String bucketName, String objectName, String versionID) {
+        try {
+            validateObjectParams(bucketName, objectName);
+            MinioClient s3Client = this.getConnection(config);
+            StatObjectArgs.Builder statArgs = StatObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(objectName);
+            GetObjectTagsArgs.Builder tagArgs = GetObjectTagsArgs.builder()
+                    .bucket(bucketName)
+                    .object(objectName);
+            if (StringUtils.hasText(versionID)) {
+                statArgs.versionId(versionID);
+                tagArgs.versionId(versionID);
+            }
+            StatObjectResponse stat = s3Client.statObject(statArgs.build());
+            Map<String, String> objectTags = s3Client.getObjectTags(tagArgs.build()).get();
+            return MetaData.builder()
+                    .bucketName(bucketName)
+                    .objectName(objectName)
+                    .size(stat.size())
+                    .contentType(stat.contentType())
+                    .etag(stat.etag())
+                    .versionID(stat.versionId())
+                    .currentVersion(!StringUtils.hasText(versionID))
+                    .lastModified(stat.lastModified() != null ? stat.lastModified().toString() : null)
+                    .tags(objectTags)
+                    .build();
+        } catch (Exception e) {
+            log.error("Failed to retrieve metadata for Ceph object {} in bucket {}", objectName, bucketName, e);
+            throw new ObjectStorageException(e);
+        }
+    }
+
+    private void validateConfig(StorageConfig config) {
+        if (config == null || !StringUtils.hasText(config.getTenant())
+                || !StringUtils.hasText(config.getUrl())
+                || !StringUtils.hasText(config.getUserName())
+                || !StringUtils.hasText(config.getPassword())) {
+            throw new IllegalArgumentException("Invalid Ceph storage configuration");
+        }
+    }
+
+    private void validateBucketName(String bucketName) {
+        if (!StringUtils.hasText(bucketName)) {
+            throw new IllegalArgumentException("Bucket name cannot be empty");
+        }
+    }
+
+    private void validateObjectParams(String bucketName, String objectName) {
+        validateBucketName(bucketName);
+        if (!StringUtils.hasText(objectName)) {
+            throw new IllegalArgumentException("Object name cannot be empty");
         }
     }
 

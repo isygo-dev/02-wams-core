@@ -5,9 +5,9 @@ import org.springframework.context.annotation.Configuration;
 
 
 /**
- * The type Minio configuration.
+ * AIStor-specific Spring configuration.
  */
 @Configuration
-public class MinioConfiguration {
+public class AIStorConfiguration {
 
 }

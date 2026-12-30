@@ -2,7 +2,7 @@ package eu.isygoit.service.impl;
 
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
-import eu.isygoit.dto.exception.MinIoObjectException;
+import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.model.StorageConfig;
 import eu.isygoit.s3.object.MetaData;
@@ -35,7 +35,7 @@ public class OpenIOStorageService implements IObjectStorageService {
 
             openIOApiService.uploadFile(config, bucketName, multipartFile.getOriginalFilename(), multipartFile, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -44,7 +44,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             return openIOApiService.getObject(config, bucketName, fileName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -53,7 +53,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             openIOApiService.deleteObject(config, bucketName, fileName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -62,7 +62,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             openIOApiService.updateTags(config, bucketName, objectName, tags);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -71,7 +71,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             return openIOApiService.getObjectByTags(config, bucketName, tags, condition);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -80,7 +80,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             openIOApiService.deleteObjects(config, bucketName, objects);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -89,7 +89,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             return openIOApiService.getObjects(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -98,7 +98,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             openIOApiService.makeBucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -107,7 +107,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             openIOApiService.makeBucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -116,7 +116,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             openIOApiService.deletebucket(config, bucketName);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
@@ -125,7 +125,7 @@ public class OpenIOStorageService implements IObjectStorageService {
         try {
             return openIOApiService.getBuckets(config);
         } catch (Exception e) {
-            throw new MinIoObjectException(e);
+            throw new ObjectStorageException(e);
         }
     }
 
