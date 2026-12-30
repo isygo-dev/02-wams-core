@@ -5,10 +5,12 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.OptionalParameter;
@@ -18,6 +20,7 @@ import com.vaadin.flow.spring.annotation.SpringComponent;
 import eu.isygoit.dto.common.PaginatedResponseDto;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.StorageConfigDto;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.sms.ObjectStorageService;
@@ -71,12 +74,14 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     private StatCard totalFilesCard;
     private StatCard totalSizeCard;
     private StatCard uniqueTagsCard;
+    private Button previousPageButton;
+    private Button nextPageButton;
+    private Span pageLabel;
+    private HorizontalLayout cursorNavigation;
     private List<StorageConfigDto> storageConfigs = new ArrayList<>();
     private List<BucketDto> buckets = new ArrayList<>();
-    private List<FileItem> allFiles = new ArrayList<>();
-    // True when the next fetchPage() must query the backend for the objects of the selected bucket.
-    // Search and page changes only re-filter the cached list.
-    private boolean remoteReloadNeeded = true;
+    private final Map<Integer, String> pageCursors = new HashMap<>();
+    private boolean hasNextPage;
     private boolean updatingSelectors;
     private StorageConfigDto selectedStorageConfig;
     private BucketDto selectedBucket;
@@ -137,19 +142,43 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     @Override
     protected Component buildPreToolbarContent() {
         totalFilesCard = new StatCard(VaadinIcon.FILE, StatCard.Variant.PRIMARY,
-                I18n.t("sms.objects.stats.total.files"), "0");
+                I18n.t("sms.objects.stats.page.files"), "0");
         totalSizeCard = new StatCard(VaadinIcon.HARDDRIVE, StatCard.Variant.PRIMARY,
-                I18n.t("sms.objects.stats.total.size"), "0 B");
+                I18n.t("sms.objects.stats.page.size"), "0 B");
         uniqueTagsCard = new StatCard(VaadinIcon.TAGS, StatCard.Variant.PRIMARY,
-                I18n.t("sms.objects.stats.unique.tags"), "0");
-        return new StatCardGrid(totalFilesCard, totalSizeCard, uniqueTagsCard);
+                I18n.t("sms.objects.stats.page.tags"), "0");
+        StatCardGrid stats = new StatCardGrid(totalFilesCard, totalSizeCard, uniqueTagsCard);
+        previousPageButton = new Button(new Icon(VaadinIcon.ANGLE_LEFT));
+        previousPageButton.setAriaLabel(I18n.t("sms.objects.pagination.previous"));
+        previousPageButton.addClickListener(event -> {
+            if (currentPage > 0) {
+                loadPage(currentPage - 1);
+            }
+        });
+        nextPageButton = new Button(new Icon(VaadinIcon.ANGLE_RIGHT));
+        nextPageButton.setAriaLabel(I18n.t("sms.objects.pagination.next"));
+        nextPageButton.addClickListener(event -> {
+            if (hasNextPage) {
+                loadPage(currentPage + 1);
+            }
+        });
+        pageLabel = new Span();
+        cursorNavigation = new HorizontalLayout(previousPageButton, pageLabel, nextPageButton);
+        cursorNavigation.setAlignItems(HorizontalLayout.Alignment.CENTER);
+        cursorNavigation.setPadding(false);
+        cursorNavigation.setSpacing(true);
+
+        HorizontalLayout header = new HorizontalLayout(stats, cursorNavigation);
+        header.setWidthFull();
+        header.setAlignItems(HorizontalLayout.Alignment.CENTER);
+        header.setFlexGrow(1, stats);
+        return header;
     }
 
-    private void updateStats() {
-        long totalFiles = allFiles.size();
-        long totalSize = allFiles.stream().mapToLong(FileItem::getSize).sum();
-        long uniqueTags = allFiles.stream().flatMap(f -> f.getTags().stream()).distinct().count();
-        totalFilesCard.setValue(String.valueOf(totalFiles));
+    private void updateStats(List<FileItem> files) {
+        long totalSize = files.stream().mapToLong(FileItem::getSize).sum();
+        long uniqueTags = files.stream().flatMap(f -> f.getTags().stream()).distinct().count();
+        totalFilesCard.setValue(String.valueOf(files.size()));
         totalSizeCard.setValue(formatSize(totalSize));
         uniqueTagsCard.setValue(String.valueOf(uniqueTags));
     }
@@ -158,58 +187,64 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     @Override
     protected PaginatedResponseDto<FileItem> fetchPage(int page, int size) {
         if (selectedBucket == null || selectedStorageConfig == null) {
-            allFiles = new ArrayList<>();
-            remoteReloadNeeded = true;
-            updateStats();
+            resetPageState();
+            hasNextPage = false;
+            updateStats(List.of());
             return null;
         }
-        if (remoteReloadNeeded) {
-            ResponseEntity<List<FileStorageDto>> response =
-                    objectStorageService.getObjects(selectedStorageConfig.getTenant(), selectedBucket.getName());
-            List<FileItem> files = parseFileResponse(response.getBody());
-            allFiles = files != null ? files : new ArrayList<>();
-            updateStats();
-            if (allFiles.isEmpty()) showWarning(I18n.t("sms.objects.view.no.files"));
-            remoteReloadNeeded = false;
+        if (page > 0 && !pageCursors.containsKey(page)) {
+            throw new IllegalStateException("No continuation cursor is available for the requested page");
         }
 
-        String search = searchField.getValue() == null ? "" : searchField.getValue();
-        String normalizedSearch = search.toLowerCase(Locale.ROOT);
-        List<FileItem> filtered = allFiles.stream()
-                .filter(f -> normalizedSearch.isBlank()
-                        || (f.getFileName() != null
-                        && f.getFileName().toLowerCase(Locale.ROOT).contains(normalizedSearch))
-                        || f.getTags().stream().filter(Objects::nonNull)
-                        .anyMatch(tag -> tag.toLowerCase(Locale.ROOT).contains(normalizedSearch)))
-                .collect(Collectors.toList());
-
-        int total = filtered.size();
-        int totalPagesCount = (int) Math.ceil((double) total / size);
-        int safePage = totalPagesCount == 0 ? 0 : Math.min(page, totalPagesCount - 1);
-        int start = safePage * size;
-        int end = Math.min(start + size, total);
-        List<FileItem> pageContent = new ArrayList<>(filtered.subList(start, end));
+        ObjectStoragePageDto response = objectStorageService
+                .getObjectsPage(selectedStorageConfig.getTenant(), selectedBucket.getName(), size,
+                        pageCursors.get(page))
+                .getBody();
+        if (response == null) {
+            throw new IllegalStateException("Storage service returned an empty page response");
+        }
+        List<FileItem> pageContent = parseFileResponse(response.getContent());
+        boolean hasMore = response.isHasMore();
+        if (hasMore && (response.getNextCursor() == null || response.getNextCursor().isBlank())) {
+            throw new IllegalStateException("Storage service indicated more objects without a continuation cursor");
+        }
+        if (hasMore) {
+            pageCursors.put(page + 1, response.getNextCursor());
+            pageCursors.keySet().removeIf(pageNumber -> pageNumber > page + 1);
+        } else {
+            pageCursors.keySet().removeIf(pageNumber -> pageNumber > page);
+        }
+        hasNextPage = hasMore;
+        updateStats(pageContent);
+        if (page == 0 && pageContent.isEmpty()) showWarning(I18n.t("sms.objects.view.no.files"));
 
         return PaginatedResponseDto.<FileItem>builder()
                 .content(pageContent)
-                .totalElements(total)
-                .totalPages(totalPagesCount)
-                .pageNumber(safePage)
+                .totalElements(-1)
+                .totalPages(1)
+                .pageNumber(page)
                 .pageSize(size)
                 .build();
     }
 
     /**
-     * Search (file name / tags) is applied over the whole cached list in {@link #fetchPage(int, int)}.
+     * The search is intentionally limited to the currently loaded page.
      */
     @Override
     protected boolean matchesSearch(FileItem item, String search) {
-        return true;
+        if (search == null || search.isBlank()) {
+            return true;
+        }
+        String normalizedSearch = search.toLowerCase(Locale.ROOT);
+        return (item.getFileName() != null
+                && item.getFileName().toLowerCase(Locale.ROOT).contains(normalizedSearch))
+                || item.getTags().stream().filter(Objects::nonNull)
+                .anyMatch(tag -> tag.toLowerCase(Locale.ROOT).contains(normalizedSearch));
     }
 
     @Override
     protected void onSearchChanged() {
-        loadPage(0);
+        applyLocalFilter();
     }
 
     private void loadStorageConfigs() {
@@ -311,8 +346,13 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     }
 
     private void loadFiles() {
-        remoteReloadNeeded = true;
+        resetPageState();
         loadPage(0);
+    }
+
+    private void resetPageState() {
+        pageCursors.clear();
+        hasNextPage = false;
     }
 
     // ----- File parsing with path extraction -----
@@ -392,8 +432,8 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     }
 
     private void clearFiles() {
-        allFiles = new ArrayList<>();
-        remoteReloadNeeded = true;
+        resetPageState();
+        updateStats(List.of());
         loadPage(0);
     }
 
@@ -449,6 +489,7 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
         pageSizeSelector.addValueChangeListener(event -> {
             if (event.getValue() != null && event.getValue() != pageSize) {
                 pageSize = event.getValue();
+                resetPageState();
                 loadPage(0);
             }
         });
@@ -456,13 +497,12 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     }
 
     /**
-     * Floating refresh: re-query the objects of the selected bucket from the backend while keeping
-     * the selected tenant/bucket, search text, current page and page size.
+     * Restart the cursor sequence after refreshing the selected bucket.
      */
     @Override
     protected void onRefreshRequested() {
-        remoteReloadNeeded = true;
-        super.onRefreshRequested();
+        resetPageState();
+        loadPage(0);
     }
 
     /**
@@ -490,6 +530,12 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     @Override
     public void showLoading(boolean show) {
         super.showLoading(show);
+        if (cursorNavigation != null) {
+            previousPageButton.setEnabled(!show && currentPage > 0);
+            nextPageButton.setEnabled(!show && hasNextPage);
+            pageLabel.setText(I18n.t("sms.objects.pagination.page", currentPage + 1));
+            cursorNavigation.setVisible(!show && (currentPage > 0 || hasNextPage));
+        }
         createBucketButton.setEnabled(!show && selectedStorageConfig != null);
         createButton.setEnabled(!show && selectedBucket != null);
         tenantSelector.setEnabled(!show);

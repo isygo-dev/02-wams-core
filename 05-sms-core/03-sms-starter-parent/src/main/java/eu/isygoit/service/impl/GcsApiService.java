@@ -10,6 +10,7 @@ import com.google.cloud.storage.BucketInfo;
 import com.google.cloud.storage.HttpMethod;
 import com.google.cloud.storage.Storage;
 import com.google.cloud.storage.StorageOptions;
+import com.google.api.gax.paging.Page;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
@@ -126,6 +127,33 @@ public class GcsApiService {
         return blobs.stream()
                 .map(blob -> toDto(blob, latestGenerationByName.get(blob.getName())))
                 .collect(Collectors.toList());
+    }
+
+    public eu.isygoit.dto.data.ObjectStoragePageDto getObjectsPage(
+            StorageConfig config, String bucketName, int pageSize, String cursor) {
+        validatePageSize(pageSize);
+        Storage storage = getConnection(config);
+        List<Storage.BlobListOption> options = new ArrayList<>();
+        options.add(Storage.BlobListOption.pageSize((long) pageSize));
+        if (StringUtils.hasText(cursor)) {
+            options.add(Storage.BlobListOption.pageToken(cursor));
+        }
+        Page<Blob> page = storage.list(bucketName, options.toArray(new Storage.BlobListOption[0]));
+        List<FileStorageDto> content = stream(page.getValues())
+                .map(blob -> toDto(blob, generation(blob)))
+                .collect(Collectors.toList());
+        String nextCursor = page.getNextPageToken();
+        return eu.isygoit.dto.data.ObjectStoragePageDto.builder()
+                .content(content)
+                .nextCursor(nextCursor)
+                .hasMore(StringUtils.hasText(nextCursor))
+                .build();
+    }
+
+    private void validatePageSize(int pageSize) {
+        if (pageSize < 1 || pageSize > 500) {
+            throw new IllegalArgumentException("Page size must be between 1 and 500");
+        }
     }
 
     public List<FileStorageDto> getObjectByTags(StorageConfig config, String bucketName,

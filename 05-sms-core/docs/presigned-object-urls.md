@@ -33,6 +33,12 @@ URLs are bearer credentials: do not log,
 persist, or expose them beyond their intended recipient, and choose the shortest
 practical expiration.
 
+Multipart part URL requests may include `expirationSeconds` (1–604800). SMS uses
+the configured default when the field is omitted and caps the requested value
+at `sms.storage.presigned-url.maximum-expiration`. The response `expiresAt`
+reflects the effective duration. Callers managing upload sessions should request
+an expiration no later than their own session deadline.
+
 Tenant credentials and endpoints remain in the storage configuration database.
 Provider defaults such as endpoint, region, and S3 path-style addressing can be
 set in `sms.storage.providers`; a non-empty tenant value takes precedence.

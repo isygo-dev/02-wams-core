@@ -9,6 +9,7 @@ import eu.isygoit.dto.data.MultipartUploadDto;
 import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
 import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.PresignedUrlDto;
 import eu.isygoit.dto.data.PresignedUrlRequestDto;
 import eu.isygoit.dto.data.StorageObjectMetadataDto;
@@ -133,6 +134,15 @@ public interface ObjectStorageServiceApi {
     ResponseEntity<List<FileStorageDto>> getObjects(
             @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
             @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName);
+
+    @Operation(summary = "List objects page",
+            description = "Returns a bounded page of current objects and an opaque cursor for the next page.")
+    @GetMapping(path = "/getObjects/page")
+    ResponseEntity<ObjectStoragePageDto> getObjectsPage(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @RequestParam(name = "pageSize", defaultValue = "100") int pageSize,
+            @RequestParam(name = "cursor", required = false) String cursor);
 
 
     /**
@@ -352,7 +362,8 @@ public interface ObjectStorageServiceApi {
             @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName);
 
     @Operation(summary = "Generate multipart part URL",
-            description = "Returns a time-limited URL that can upload one part directly to S3-compatible storage.")
+            description = "Returns a time-limited URL that can upload one part directly to S3-compatible storage. "
+                    + "An optional expirationSeconds value is capped by SMS storage policy.")
     @PostMapping(path = "/multipart/part-url", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<MultipartUploadPartUrlDto> getMultipartUploadPartUrl(
             @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,

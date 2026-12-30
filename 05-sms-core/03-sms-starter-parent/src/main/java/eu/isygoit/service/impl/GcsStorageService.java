@@ -3,6 +3,7 @@ package eu.isygoit.service.impl;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.PresignedUrlDto;
 import eu.isygoit.dto.data.PresignedUrlRequestDto;
 import eu.isygoit.dto.data.StorageObjectMetadataDto;
@@ -36,14 +37,21 @@ public class GcsStorageService implements IObjectStorageService {
     @Override
     public void upload(StorageConfig config, String bucketName, String path, Map<String, String> tags,
                        MultipartFile multipartFile) {
+        upload(config, bucketName, path,
+                multipartFile == null ? null : multipartFile.getOriginalFilename(), tags, multipartFile);
+    }
+
+    @Override
+    public void upload(StorageConfig config, String bucketName, String path, String fileName,
+                       Map<String, String> tags, MultipartFile multipartFile) {
         try {
-            if (multipartFile == null || !StringUtils.hasText(multipartFile.getOriginalFilename())) {
-                throw new IllegalArgumentException("Multipart file and original filename are required");
+            if (multipartFile == null || !StringUtils.hasText(fileName)) {
+                throw new IllegalArgumentException("Multipart file and destination filename are required");
             }
             String normalizedPath = path == null ? "" : path.replaceAll("^/+|/+$", "");
             String objectName = StringUtils.hasText(normalizedPath)
-                    ? normalizedPath + "/" + multipartFile.getOriginalFilename()
-                    : multipartFile.getOriginalFilename();
+                    ? normalizedPath + "/" + fileName
+                    : fileName;
             gcsApiService.upload(config, normalizeBucketName(bucketName), objectName, multipartFile, tags);
         } catch (Exception e) {
             throw new ObjectStorageException("GCS upload failed", e);
@@ -102,6 +110,16 @@ public class GcsStorageService implements IObjectStorageService {
             return gcsApiService.getObjects(config, normalizeBucketName(bucketName));
         } catch (Exception e) {
             throw new ObjectStorageException("GCS object listing failed", e);
+        }
+    }
+
+    @Override
+    public ObjectStoragePageDto getObjectsPage(StorageConfig config, String bucketName, int pageSize, String cursor) {
+        try {
+            return gcsApiService.getObjectsPage(
+                    config, normalizeBucketName(bucketName), pageSize, cursor);
+        } catch (Exception e) {
+            throw new ObjectStorageException("GCS object page listing failed", e);
         }
     }
 

@@ -16,11 +16,11 @@ import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.dto.common.LinkedFileResponseDto;
 import eu.isygoit.dto.common.PaginatedResponseDto;
 import eu.isygoit.exception.handler.DmsExceptionHandler;
-import eu.isygoit.service.impl.LinkedFileStreamingResource;
 import eu.isygoit.mapper.LinkedFileMapper;
 import eu.isygoit.model.LinkedFile;
 import eu.isygoit.service.ILinkedFileService;
 import eu.isygoit.service.RequestContextService;
+import eu.isygoit.service.impl.LinkedFileStreamingResource;
 import feign.FeignException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -297,9 +297,14 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
 
             // Remote resources are streams, not local files. "multipart/form-data" is a request format,
             // not a file download response.
-            String contentType = resource instanceof LinkedFileStreamingResource
-                    ? ((LinkedFileStreamingResource) resource).getContentType()
-                    : FileDownloadResponses.resolveContentType(resource, resource.getFilename());
+            String contentType = null;
+            if (resource instanceof LinkedFileStreamingResource) {
+                contentType = ((LinkedFileStreamingResource) resource).getContentType();
+            }
+            if (contentType == null || contentType.isBlank()
+                    || "application/octet-stream".equalsIgnoreCase(contentType)) {
+                contentType = FileDownloadResponses.resolveContentType(resource, resource.getFilename());
+            }
 
             ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_TYPE, contentType)

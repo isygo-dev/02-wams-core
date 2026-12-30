@@ -7,6 +7,7 @@ import eu.isygoit.dto.data.MultipartUploadDto;
 import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
 import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.PresignedUrlDto;
 import eu.isygoit.dto.data.PresignedUrlRequestDto;
 import eu.isygoit.dto.data.StorageObjectMetadataDto;
@@ -27,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.services.s3.model.Bucket;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 
 import java.io.InputStream;
 import java.time.ZoneId;
@@ -60,15 +62,22 @@ public class S3CompatibleStorageService implements IObjectStorageService {
     @Override
     public void upload(StorageConfig config, String bucketName, String path, Map<String, String> tags,
                        MultipartFile multipartFile) {
+        upload(config, bucketName, path,
+                multipartFile == null ? null : multipartFile.getOriginalFilename(), tags, multipartFile);
+    }
+
+    @Override
+    public void upload(StorageConfig config, String bucketName, String path, String fileName,
+                       Map<String, String> tags, MultipartFile multipartFile) {
         try {
-            if (multipartFile == null || !StringUtils.hasText(multipartFile.getOriginalFilename())) {
-                throw new IllegalArgumentException("Multipart file and original filename are required");
+            if (multipartFile == null || !StringUtils.hasText(fileName)) {
+                throw new IllegalArgumentException("Multipart file and destination filename are required");
             }
             String normalizedPath = path == null ? "" : path.replaceAll("^/+|/+$", "");
             MetaData metadata = MetaData.builder()
                     .bucketName(normalizeBucketName(bucketName))
                     .path(normalizedPath)
-                    .objectName(multipartFile.getOriginalFilename())
+                    .objectName(fileName)
                     .tags(tags)
                     .contentType(multipartFile.getContentType())
                     .build();
@@ -134,6 +143,40 @@ public class S3CompatibleStorageService implements IObjectStorageService {
             return objects.stream().map(fileStorageMapper::entityToDto).collect(Collectors.toList());
         } catch (Exception e) {
             throw new ObjectStorageException(e);
+        }
+    }
+
+    @Override
+    public ObjectStoragePageDto getObjectsPage(StorageConfig config, String bucketName, int pageSize, String cursor) {
+        if (pageSize < 1 || pageSize > 500) {
+            throw new IllegalArgumentException("Page size must be between 1 and 500");
+        }
+        try {
+            var request = ListObjectsV2Request.builder()
+                    .bucket(normalizeBucketName(bucketName))
+                    .maxKeys(pageSize)
+                    .continuationToken(StringUtils.hasText(cursor) ? cursor : null)
+                    .build();
+            var response = s3ApiService.getConnection(toS3Config(config)).listObjectsV2(request);
+            if (response.isTruncated() && !StringUtils.hasText(response.nextContinuationToken())) {
+                throw new IllegalStateException("S3 listing response was truncated without a continuation token");
+            }
+            List<FileStorageDto> content = response.contents().stream().map(object -> {
+                FileStorageDto dto = new FileStorageDto();
+                dto.objectName = object.key();
+                dto.size = object.size();
+                dto.etag = object.eTag();
+                dto.lastModified = object.lastModified().atZone(ZoneId.systemDefault());
+                dto.currentVersion = true;
+                return dto;
+            }).collect(Collectors.toList());
+            return ObjectStoragePageDto.builder()
+                    .content(content)
+                    .nextCursor(response.isTruncated() ? response.nextContinuationToken() : null)
+                    .hasMore(response.isTruncated())
+                    .build();
+        } catch (Exception e) {
+            throw new ObjectStorageException("Unable to list the requested object page", e);
         }
     }
 
@@ -293,10 +336,14 @@ public class S3CompatibleStorageService implements IObjectStorageService {
                     || !StringUtils.hasText(request.getUploadId())) {
                 throw new IllegalArgumentException("Multipart upload request requires object name and upload ID");
             }
-            long expirationSeconds = storageProperties.getDefaultExpirationSeconds();
-            if (expirationSeconds > storageProperties.getMaximumExpirationSeconds()) {
-                expirationSeconds = storageProperties.getMaximumExpirationSeconds();
+            long expirationSeconds = request.getExpirationSeconds() == null
+                    ? storageProperties.getDefaultExpirationSeconds()
+                    : request.getExpirationSeconds();
+            if (expirationSeconds < 1
+                    || expirationSeconds > PresignedUrlRequestDto.MAX_EXPIRATION_SECONDS) {
+                throw new IllegalArgumentException("Multipart URL expiration must be between 1 and 604800 seconds");
             }
+            expirationSeconds = Math.min(expirationSeconds, storageProperties.getMaximumExpirationSeconds());
             String url = s3ApiService.getPresignedUploadPartUrl(toS3Config(config),
                     normalizeBucketName(bucketName), request.getObjectName(), request.getUploadId(),
                     request.getPartNumber(), expirationSeconds);

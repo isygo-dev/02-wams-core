@@ -10,6 +10,7 @@ import com.azure.storage.blob.models.BlobItem;
 import com.azure.storage.blob.models.BlobListDetails;
 import com.azure.storage.blob.models.BlobProperties;
 import com.azure.storage.blob.models.ListBlobsOptions;
+import com.azure.core.http.rest.PagedResponse;
 import com.azure.storage.blob.sas.BlobSasPermission;
 import com.azure.storage.blob.sas.BlobServiceSasSignatureValues;
 import com.azure.storage.common.StorageSharedKeyCredential;
@@ -120,6 +121,35 @@ public class AzureBlobApiService {
                 .filter(item -> !item.isDeleted() && !Boolean.TRUE.equals(item.isPrefix()))
                 .map(this::toFileDto)
                 .collect(Collectors.toList());
+    }
+
+    public eu.isygoit.dto.data.ObjectStoragePageDto getObjectsPage(
+            StorageConfig config, String containerName, int pageSize, String cursor) {
+        validatePageSize(pageSize);
+        validateContainerName(containerName);
+        BlobContainerClient container = getConnection(config).getBlobContainerClient(containerName);
+        BlobListDetails details = new BlobListDetails().setRetrieveMetadata(true).setRetrieveTags(true);
+        ListBlobsOptions options = new ListBlobsOptions().setDetails(details);
+        PagedResponse<BlobItem> page = container.listBlobs(options, null)
+                .iterableByPage(cursor, pageSize)
+                .iterator()
+                .next();
+        List<FileStorageDto> content = page.getValue().stream()
+                .filter(item -> !item.isDeleted() && !Boolean.TRUE.equals(item.isPrefix()))
+                .map(this::toFileDto)
+                .collect(Collectors.toList());
+        String nextCursor = page.getContinuationToken();
+        return eu.isygoit.dto.data.ObjectStoragePageDto.builder()
+                .content(content)
+                .nextCursor(nextCursor)
+                .hasMore(StringUtils.hasText(nextCursor))
+                .build();
+    }
+
+    private void validatePageSize(int pageSize) {
+        if (pageSize < 1 || pageSize > 500) {
+            throw new IllegalArgumentException("Page size must be between 1 and 500");
+        }
     }
 
     public List<FileStorageDto> getObjectByTags(StorageConfig config, String containerName,

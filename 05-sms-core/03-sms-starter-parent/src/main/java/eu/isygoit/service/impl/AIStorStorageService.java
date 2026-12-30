@@ -3,6 +3,7 @@ package eu.isygoit.service.impl;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.PresignedUrlDto;
 import eu.isygoit.dto.data.PresignedUrlMethod;
 import eu.isygoit.dto.data.PresignedUrlRequestDto;
@@ -58,14 +59,24 @@ public class AIStorStorageService implements IObjectStorageService {
 
     @Override
     public void upload(StorageConfig config, String bucketName, String path, Map<String, String> tags, MultipartFile multipartFile) {
+        upload(config, bucketName, path,
+                multipartFile == null ? null : multipartFile.getOriginalFilename(), tags, multipartFile);
+    }
+
+    @Override
+    public void upload(StorageConfig config, String bucketName, String path, String fileName,
+                       Map<String, String> tags, MultipartFile multipartFile) {
         try {
-            log.info("Uploading file to bucket: {}, path: {}, fileName: {}", bucketName, path, multipartFile.getOriginalFilename());
+            if (multipartFile == null || !StringUtils.hasText(fileName)) {
+                throw new IllegalArgumentException("Multipart file and destination filename are required");
+            }
+            log.info("Uploading file to bucket: {}, path: {}, fileName: {}", bucketName, path, fileName);
 
             // Build MetaData
             MetaData metaData = MetaData.builder()
                     .bucketName(bucketName)
                     .path(path)
-                    .objectName(multipartFile.getOriginalFilename())
+                    .objectName(fileName)
                     .tags(tags)
                     .contentType(multipartFile.getContentType())
                     .build();
@@ -147,6 +158,52 @@ public class AIStorStorageService implements IObjectStorageService {
                     .collect(Collectors.toList());
         } catch (Exception e) {
             throw new ObjectStorageException(e);
+        }
+    }
+
+    @Override
+    public ObjectStoragePageDto getObjectsPage(StorageConfig config, String bucketName, int pageSize, String cursor) {
+        validatePageRequest(pageSize);
+        try {
+            Iterable<io.minio.Result<io.minio.messages.Item>> results = aiStorService
+                    .getConnection(toS3Config(config))
+                    .listObjects(io.minio.ListObjectsArgs.builder()
+                            .bucket(bucketName.toLowerCase())
+                            .recursive(true)
+                            .startAfter(StringUtils.hasText(cursor) ? cursor : null)
+                            .maxKeys(pageSize + 1)
+                            .build());
+            List<FileStorageDto> content = new java.util.ArrayList<>(pageSize);
+            String nextCursor = null;
+            boolean hasMore = false;
+            for (io.minio.Result<io.minio.messages.Item> result : results) {
+                io.minio.messages.Item item = result.get();
+                if (content.size() == pageSize) {
+                    hasMore = true;
+                    break;
+                }
+                FileStorage file = new FileStorage();
+                file.objectName = item.objectName();
+                file.size = item.size();
+                file.etag = item.etag();
+                file.lastModified = item.lastModified();
+                file.currentVersion = true;
+                content.add(fileStorageMapper.entityToDto(file));
+                nextCursor = item.objectName();
+            }
+            return ObjectStoragePageDto.builder()
+                    .content(content)
+                    .nextCursor(hasMore ? nextCursor : null)
+                    .hasMore(hasMore)
+                    .build();
+        } catch (Exception e) {
+            throw new ObjectStorageException("Unable to list the requested object page", e);
+        }
+    }
+
+    private void validatePageRequest(int pageSize) {
+        if (pageSize < 1 || pageSize > 500) {
+            throw new IllegalArgumentException("Page size must be between 1 and 500");
         }
     }
 

@@ -13,6 +13,7 @@ import eu.isygoit.dto.data.MultipartUploadDto;
 import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
 import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.PresignedUrlDto;
 import eu.isygoit.dto.data.PresignedUrlRequestDto;
 import eu.isygoit.dto.data.StorageObjectMetadataDto;
@@ -29,6 +30,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -64,10 +66,15 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             Map<String, String> tags,
             MultipartFile file) {
         try {
+            if (!StringUtils.hasText(fileName) || ".".equals(fileName) || "..".equals(fileName)
+                    || fileName.contains("/") || fileName.contains("\\")) {
+                throw new IllegalArgumentException("A single destination filename is required");
+            }
             StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
             storageFactoryService.getService(config.getType()).upload(config,
                     bucketName.toLowerCase(),
                     path.replace("#", "/").toLowerCase(),
+                    fileName,
                     tags,
                     file);
             return ResponseFactory.responseOk();
@@ -103,6 +110,11 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
                 @Override
                 public String getFilename() {
                     return fileName;
+                }
+
+                @Override
+                public long contentLength() {
+                    return metadata.getSize();
                 }
             });
         } catch (Throwable e) {
@@ -140,6 +152,25 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             return ResponseFactory.responseOk(storageFactoryService.getService(config.getType())
                     .getObjects(config,
                             bucketName.toLowerCase()));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<ObjectStoragePageDto> getObjectsPage(
+            String tenant, String bucketName, int pageSize, String cursor) {
+        try {
+            if (pageSize < 1 || pageSize > 500) {
+                throw new IllegalArgumentException("Page size must be between 1 and 500");
+            }
+            if (cursor != null && cursor.length() > 4096) {
+                throw new IllegalArgumentException("Cursor exceeds the maximum supported length");
+            }
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            return ResponseFactory.responseOk(storageFactoryService.getService(config.getType())
+                    .getObjectsPage(config, bucketName, pageSize, cursor));
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
             return getBackExceptionResponse(e);

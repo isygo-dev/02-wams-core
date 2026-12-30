@@ -22,4 +22,11 @@ public class MultipartUploadPartRequestDto {
     @Min(1)
     @Max(10000)
     private int partNumber;
+    @Min(1)
+    @Max(PresignedUrlRequestDto.MAX_EXPIRATION_SECONDS)
+    private Long expirationSeconds;
+
+    public MultipartUploadPartRequestDto(String objectName, String uploadId, int partNumber) {
+        this(objectName, uploadId, partNumber, null);
+    }
 }

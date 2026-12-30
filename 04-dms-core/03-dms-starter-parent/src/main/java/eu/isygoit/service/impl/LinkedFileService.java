@@ -36,7 +36,6 @@ import eu.isygoit.repository.CategoryRepository;
 import eu.isygoit.repository.LinkedFileRepository;
 import eu.isygoit.repository.LinkedFileUploadSessionRepository;
 import eu.isygoit.service.ILinkedFileService;
-import eu.isygoit.service.impl.LinkedFileStreamingResource;
 import feign.Response;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
@@ -53,6 +52,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.FileNotFoundException;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -60,6 +60,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -466,15 +467,28 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         if (partNumber < 1 || partNumber > partCount) {
             throw new StoreFileException("Multipart part number is outside the expected range");
         }
+        Instant now = Instant.now();
+        long remainingSessionSeconds = Duration.between(now, session.getExpiresAt()).getSeconds();
+        if (remainingSessionSeconds < 1) {
+            throw new StoreFileException("Upload session is too close to expiration to issue a part URL");
+        }
+        long partUrlExpirationSeconds = Math.min(
+                appProperties.getPresignedUploadExpirationSeconds(), remainingSessionSeconds);
         MultipartUploadPartRequestDto request = new MultipartUploadPartRequestDto(
                 smsObjectKey(session.getPath(), session.getStorageObjectName()),
-                session.getMultipartUploadId(), partNumber);
+                session.getMultipartUploadId(), partNumber, partUrlExpirationSeconds);
         ResponseEntity<MultipartUploadPartUrlDto> response = smsStorageLinkedFileService.getMultipartUploadPartUrl(
                 senderTenant, senderTenant, request);
         if (response == null || !response.getStatusCode().is2xxSuccessful()
                 || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())
-                || response.getBody().getPartNumber() != partNumber) {
+                || response.getBody().getPartNumber() != partNumber
+                || response.getBody().getExpiresAt() == null) {
             throw new DmsStorageUnavailableException("SMS did not return a valid multipart part URL");
+        }
+        if (!response.getBody().getExpiresAt().isAfter(Instant.now())
+                || response.getBody().getExpiresAt().isAfter(session.getExpiresAt())) {
+            throw new DmsStorageUnavailableException(
+                    "SMS returned a multipart part URL that exceeds the upload session lifetime");
         }
         validatePresignedUrl(response.getBody().getUrl());
         return LinkedFileUploadPartUrlDto.builder()
@@ -752,7 +766,6 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
             Optional<String> contentLengthHeader = response.headers().entrySet().stream()
                     .filter(header -> "content-length".equalsIgnoreCase(header.getKey()))
                     .flatMap(header -> header.getValue().stream())
-                    .findFirst()
                     .findFirst();
             contentLength = contentLengthHeader.map(Long::parseLong).orElse(-1L);
             if (contentLengthHeader.isPresent() && contentLength < 0) {
@@ -765,7 +778,16 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
 
         try {
             InputStream input = response.body().asInputStream();
-            return new LinkedFileStreamingResource(input, displayFileName, contentType, contentLength);
+            return new LinkedFileStreamingResource(new FilterInputStream(input) {
+                @Override
+                public void close() throws IOException {
+                    try {
+                        super.close();
+                    } finally {
+                        response.body().close();
+                    }
+                }
+            }, displayFileName, contentType, contentLength);
         } catch (IOException e) {
             response.body().close();
             throw e;

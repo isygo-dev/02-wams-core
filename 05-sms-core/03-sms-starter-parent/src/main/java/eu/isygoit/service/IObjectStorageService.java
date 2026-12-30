@@ -7,6 +7,7 @@ import eu.isygoit.dto.data.MultipartUploadDto;
 import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
 import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
 import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.ObjectStoragePageDto;
 import eu.isygoit.dto.data.PresignedUrlDto;
 import eu.isygoit.dto.data.PresignedUrlRequestDto;
 import eu.isygoit.dto.data.StorageObjectMetadataDto;
@@ -35,6 +36,11 @@ public interface IObjectStorageService {
      * @param multipartFile the multipart file
      */
     void upload(StorageConfig config, String bucketName, String path, Map<String, String> tags, MultipartFile multipartFile);
+
+    default void upload(StorageConfig config, String bucketName, String path, String fileName,
+                        Map<String, String> tags, MultipartFile multipartFile) {
+        upload(config, bucketName, path, tags, multipartFile);
+    }
 
     /**
      * Download byte [ ].
@@ -89,6 +95,8 @@ public interface IObjectStorageService {
      * @return the objects
      */
     List<FileStorageDto> getObjects(StorageConfig config, String bucketName);
+
+    ObjectStoragePageDto getObjectsPage(StorageConfig config, String bucketName, int pageSize, String cursor);
 
     /**
      * Delete objects.
