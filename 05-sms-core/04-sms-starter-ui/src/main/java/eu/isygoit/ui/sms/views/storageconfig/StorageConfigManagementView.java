@@ -71,9 +71,14 @@ public class StorageConfigManagementView extends AbstractPaginatedView<StorageCo
     @Override
     protected boolean configureGrid(Grid<StorageConfigDto> grid) {
         grid.addColumn(StorageConfigDto::getId).setHeader("ID").setAutoWidth(true);
-        grid.addColumn(StorageConfigDto::getTenant).setHeader("Tenant").setFlexGrow(1);
-        grid.addColumn(StorageConfigDto::getType).setHeader("Type").setAutoWidth(true);
-        grid.addColumn(StorageConfigDto::getUserName).setHeader("User").setAutoWidth(true);
+        grid.addColumn(StorageConfigDto::getTenant)
+                .setHeader(I18n.t("sms.storageconfig.card.tenant")).setFlexGrow(1);
+        grid.addComponentColumn(config -> SmsEnumTag.ofOrUnknown(config.getType(), "sms.enum.storage"))
+                .setHeader(I18n.t("sms.storageconfig.dialog.field.type")).setAutoWidth(true);
+        grid.addColumn(config -> config.getType() == IEnumStorage.Types.GCS
+                        ? I18n.t("sms.storageconfig.dialog.field.username.gcs") + ": " + config.getUserName()
+                        : config.getUserName())
+                .setHeader(I18n.t("sms.storageconfig.card.username")).setAutoWidth(true);
         addCardActionsColumn(grid);
         return true;
     }
@@ -126,7 +131,8 @@ public class StorageConfigManagementView extends AbstractPaginatedView<StorageCo
     protected List<Component> buildToolbarActions() {
         pageSizeSelect.setItems(5, 10, 20, 50);
         pageSizeSelect.setValue(pageSize);
-        pageSizeSelect.setWidth("100px");
+        pageSizeSelect.setLabel(I18n.t("sms.view.page.size"));
+        pageSizeSelect.setWidth("150px");
         pageSizeSelect.addValueChangeListener(event -> {
             if (event.getValue() != null && event.getValue() != pageSize) {
                 pageSize = event.getValue();

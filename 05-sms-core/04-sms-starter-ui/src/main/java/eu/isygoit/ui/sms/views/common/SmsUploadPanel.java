@@ -12,14 +12,12 @@ import com.vaadin.flow.theme.lumo.LumoUtility;
 import eu.isygoit.exception.StorageException;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.ui.common.dialog.DialogLayout;
-import eu.isygoit.ui.common.dialog.DialogUploads;
 import eu.isygoit.ui.common.files.LinkedFilesSupport;
 import eu.isygoit.util.ByteArrayMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 /**
  * Single-file upload widget of the SMS dialogs: drop zone, selected file
@@ -32,13 +30,6 @@ public final class SmsUploadPanel extends VerticalLayout {
      * Maximum size of one uploaded object (100 MB).
      */
     public static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
-
-    /**
-     * Document types of the shared dialogs plus text, archive and data formats.
-     */
-    public static final String[] ACCEPTED_MIME_TYPES = Stream.concat(
-            Stream.of(DialogUploads.DOCUMENT_MIME_TYPES),
-            Stream.of("text/plain", "application/zip", "application/json", "text/csv")).toArray(String[]::new);
 
     private final MemoryBuffer memoryBuffer = new MemoryBuffer();
     private final Span fileNameDisplay = new Span();
@@ -65,7 +56,6 @@ public final class SmsUploadPanel extends VerticalLayout {
         upload.setDropAllowed(true);
         upload.setMaxFiles(1);
         upload.setMaxFileSize(MAX_FILE_BYTES);
-        upload.setAcceptedFileTypes(ACCEPTED_MIME_TYPES);
         upload.addClassName("wams-upload-component");
 
         fileNameDisplay.setText(I18n.t("sms.objects.dialog.upload.no.file.selected"));

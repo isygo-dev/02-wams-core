@@ -42,6 +42,7 @@ public class BucketManagementView extends AbstractPaginatedView<BucketDto> {
     private final ObjectStorageService objectStorageService;
     private final StorageConfigService storageConfigService;
     private final ComboBox<StorageConfigDto> tenantSelector = new ComboBox<>();
+    private final ComboBox<Integer> pageSizeSelector = new ComboBox<>();
     private List<BucketDto> allBuckets = new ArrayList<>();
     // True when the next fetchPage() must query the backend (tenant change, refresh, create/delete...).
     // Search and page changes only re-filter the cached list.
@@ -100,7 +101,9 @@ public class BucketManagementView extends AbstractPaginatedView<BucketDto> {
 
         String search = searchField.getValue() == null ? "" : searchField.getValue();
         List<BucketDto> filtered = allBuckets.stream()
-                .filter(b -> search.isBlank() || (b.getName() != null && b.getName().toLowerCase().contains(search.toLowerCase())))
+                .filter(b -> search.isBlank() || (b.getName() != null
+                        && b.getName().toLowerCase(java.util.Locale.ROOT)
+                        .contains(search.toLowerCase(java.util.Locale.ROOT))))
                 .collect(Collectors.toList());
 
         int total = filtered.size();
@@ -220,6 +223,21 @@ public class BucketManagementView extends AbstractPaginatedView<BucketDto> {
         return List.of(tenantSelector);
     }
 
+    @Override
+    protected List<Component> buildToolbarActions() {
+        pageSizeSelector.setItems(10, 20, 50, 100);
+        pageSizeSelector.setValue(pageSize);
+        pageSizeSelector.setLabel(I18n.t("sms.view.page.size"));
+        pageSizeSelector.setWidth("150px");
+        pageSizeSelector.addValueChangeListener(event -> {
+            if (event.getValue() != null && event.getValue() != pageSize) {
+                pageSize = event.getValue();
+                loadPage(0);
+            }
+        });
+        return List.of(pageSizeSelector);
+    }
+
     /**
      * Floating refresh: re-query the buckets of the selected tenant from the backend while keeping
      * the selected tenant, search text, current page and page size.
@@ -235,6 +253,7 @@ public class BucketManagementView extends AbstractPaginatedView<BucketDto> {
         super.showLoading(show);
         tenantSelector.setEnabled(!show);
         searchField.setEnabled(!show);
+        pageSizeSelector.setEnabled(!show);
     }
 
     // ─── Helpers / shell hooks ───────────────────────────────────────────────
