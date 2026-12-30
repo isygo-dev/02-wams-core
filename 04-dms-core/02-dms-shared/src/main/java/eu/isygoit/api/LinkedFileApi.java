@@ -9,20 +9,25 @@ import eu.isygoit.dto.common.LinkedFileUploadRequestDto;
 import eu.isygoit.dto.common.LinkedFileUploadSessionDto;
 import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.dto.common.LinkedFileResponseDto;
+import eu.isygoit.dto.common.PaginatedResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 
@@ -75,17 +80,25 @@ public interface LinkedFileApi extends ILinkedFileApi<LinkedFileRequestDto> {
      * @param newName the new name
      * @return the response entity
      */
-    @Operation(summary = "Rename file Api",
-            description = "Rename file")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200",
-                    description = "Api executed successfully",
-                    content = {@Content(mediaType = "application/json",
-                            schema = @Schema(implementation = LinkedFileResponseDto.class))})
-    })
+    @Deprecated
+    @Operation(summary = "Rename file (legacy)",
+            description = "Legacy GET mutation. Use PUT /{code}/name instead.",
+            deprecated = true)
     @GetMapping(path = "/renameFile")
     ResponseEntity<LinkedFileResponseDto> renameFile(
             @RequestParam(name = RestApiConstants.CODE) String code,
+            @RequestParam(name = RestApiConstants.NEW_NAME) String newName);
+
+    @Operation(summary = "Rename file",
+            description = "Updates the displayed name of a linked file.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "File renamed",
+                    content = {@Content(mediaType = "application/json",
+                            schema = @Schema(implementation = LinkedFileResponseDto.class))})
+    })
+    @PutMapping(path = "/{code}/name")
+    ResponseEntity<LinkedFileResponseDto> renameFileWithPut(
+            @PathVariable String code,
             @RequestParam(name = RestApiConstants.NEW_NAME) String newName);
 
     /**
@@ -105,6 +118,43 @@ public interface LinkedFileApi extends ILinkedFileApi<LinkedFileRequestDto> {
     @GetMapping(path = "/searchByCategories")
     ResponseEntity<List<LinkedFileResponseDto>> searchByCategories(
             @RequestParam(name = RestApiConstants.CATEGORIES, required = false) List<String> categories);
+
+    @Operation(summary = "List linked files by page",
+            description = "Returns a tenant-scoped page ordered by creation date descending, then ID descending.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Page of linked files",
+                    content = {@Content(mediaType = "application/json",
+                            schema = @Schema(implementation = PaginatedResponseDto.class))})
+    })
+    @GetMapping(path = "/page")
+    ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> findPage(
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(100) int size);
+
+    @Operation(summary = "Search linked files by tags with pagination")
+    @GetMapping(path = "/page/tags")
+    ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> searchByTagsPage(
+            @RequestParam(name = RestApiConstants.TAGS) List<String> tags,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(100) int size);
+
+    @Operation(summary = "Search linked files by categories with pagination")
+    @GetMapping(path = "/page/categories")
+    ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> searchByCategoriesPage(
+            @RequestParam(name = RestApiConstants.CATEGORIES) List<String> categories,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(100) int size);
+
+    @Operation(summary = "Search linked files with combined filters and pagination",
+            description = "Applies optional name/code text, comma-separated tag terms (any match), and category filters "
+                    + "together before pagination. Empty filters are ignored; pages are ordered by creation date and ID descending.")
+    @GetMapping(path = "/page/search")
+    ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> searchPage(
+            @RequestParam(name = "query", required = false) @Size(max = 255) String query,
+            @RequestParam(name = "tags", required = false) @Size(max = 2048) String tags,
+            @RequestParam(name = "category", required = false) @Size(max = 80) String category,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(100) int size);
 
     @Operation(summary = "Generate a temporary linked-file download URL",
             description = "Returns a short-lived URL for direct download of a remotely stored file.")

@@ -13,6 +13,7 @@ import eu.isygoit.remote.dms.CategoryService;
 import eu.isygoit.remote.dms.LinkedFileService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.dms.views.common.DmsActionDialog;
+import eu.isygoit.ui.dms.views.common.DmsDirectUploadPanel;
 import eu.isygoit.ui.dms.views.common.DmsDialogSupport;
 import eu.isygoit.ui.dms.views.common.DmsUploadPanel;
 import eu.isygoit.ui.dms.views.linkedFile.LinkedFileManagementView;
@@ -43,8 +44,11 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
     private final LinkedFileManagementView parentView;
     private final LinkedFileService linkedFileService;
     private final CategoryService categoryService;
+    private final boolean directUploadEnabled;
+    private final long maximumDirectUploadFileSize;
 
     private DmsUploadPanel uploadPanel;
+    private DmsDirectUploadPanel directUploadPanel;
     private TextField tagsField;
     private TextField pathField;
     private ComboBox<String> categoryComboBox;
@@ -52,11 +56,15 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
     public UploadLinkedFileDialog(LinkedFileManagementView parentView,
                                   LinkedFileService linkedFileService,
                                   CategoryService categoryService,
+                                  boolean directUploadEnabled,
+                                  long maximumDirectUploadFileSize,
                                   Runnable onSuccess) {
         super(I18n.t("dms.linkedfile.dialog.upload.title"), onSuccess);
         this.parentView = parentView;
         this.linkedFileService = linkedFileService;
         this.categoryService = categoryService;
+        this.directUploadEnabled = directUploadEnabled;
+        this.maximumDirectUploadFileSize = maximumDirectUploadFileSize;
 
         setOkButtonText(I18n.t("dms.linkedfile.dialog.upload.button"));
         DialogLayout.size(this, DialogLayout.WIDTH_M);
@@ -121,7 +129,12 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
     }
 
     private void buildForm() {
-        uploadPanel = new DmsUploadPanel(this::enableOkButton);
+        if (directUploadEnabled) {
+            directUploadPanel = new DmsDirectUploadPanel(linkedFileService, maximumDirectUploadFileSize,
+                    this::enableOkButton, this::onDirectUploadCompleted, this::onDirectUploadFailed);
+        } else {
+            uploadPanel = new DmsUploadPanel(this::enableOkButton);
+        }
 
         categoryComboBox = new ComboBox<>(I18n.t("dms.linkedfile.dialog.field.category"));
         categoryComboBox.setPlaceholder(I18n.t("dms.linkedfile.dialog.field.category.placeholder"));
@@ -155,7 +168,7 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
         form.setColspan(tagsField, 2);
 
         VerticalLayout stack = DialogLayout.stack();
-        stack.add(uploadPanel, form);
+        stack.add(directUploadEnabled ? directUploadPanel : uploadPanel, form);
         addContent(stack);
     }
 
@@ -188,7 +201,7 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
 
     @Override
     protected boolean onOk() {
-        if (uploadPanel.getUploadedFile() == null) {
+        if (directUploadEnabled ? !directUploadPanel.hasSelectedFile() : uploadPanel.getUploadedFile() == null) {
             append(I18n.t("dms.linkedfile.dialog.upload.no.file"));
             return false;
         }
@@ -212,17 +225,30 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
             return false;
         }
 
+        String selectedCategory = categoryComboBox.getValue();
+        boolean hasCategory = selectedCategory != null && !selectedCategory.isEmpty();
+        if (path == null || path.isEmpty()) {
+            path = hasCategory ? selectedCategory : DEFAULT_PATH;
+        }
+
+        if (directUploadEnabled) {
+            parentView.showLoading(true);
+            beginAsyncAction();
+            try {
+                directUploadPanel.startUpload(path, hasCategory ? selectedCategory : null, tagMap);
+                return false;
+            } catch (Exception e) {
+                parentView.showLoading(false);
+                failAsyncAction(I18n.t("dms.linkedfile.dialog.upload.error", e.getMessage()));
+                log.error("Failed to start direct upload", e);
+                return false;
+            }
+        }
+
         parentView.showLoading(true);
         try {
-            String selectedCategory = categoryComboBox.getValue();
-            boolean hasCategory = selectedCategory != null && !selectedCategory.isEmpty();
-
             LinkedFileRequestDto request = new LinkedFileRequestDto();
             request.setOriginalFileName(uploadPanel.getUploadedFileName());
-            // Path: the field when provided, otherwise the category, otherwise the default folder.
-            if (path == null || path.isEmpty()) {
-                path = hasCategory ? selectedCategory : DEFAULT_PATH;
-            }
             request.setPath(path);
             request.setFile(uploadPanel.getUploadedFile());
 
@@ -251,5 +277,16 @@ public class UploadLinkedFileDialog extends DmsActionDialog {
             parentView.showLoading(false);
         }
         return false;
+    }
+
+    private void onDirectUploadCompleted(String code) {
+        parentView.showLoading(false);
+        log.info("Direct upload completed for document {}", code);
+        completeAsyncAction(I18n.t("dms.linkedfile.dialog.upload.success"));
+    }
+
+    private void onDirectUploadFailed(String message) {
+        parentView.showLoading(false);
+        failAsyncAction(I18n.t("dms.linkedfile.dialog.upload.error", message));
     }
 }

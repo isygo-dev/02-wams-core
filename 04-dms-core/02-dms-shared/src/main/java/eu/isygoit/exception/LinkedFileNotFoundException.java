@@ -1,12 +1,13 @@
 package eu.isygoit.exception;
 
 import eu.isygoit.annotation.MsgLocale;
+import org.springframework.http.HttpStatus;
 
 
 /**
  * The type Linked file not found exception.
  */
-@MsgLocale("linked.file.not.found.exception")
+@MsgLocale(value = "linked.file.not.found.exception", httpStatus = HttpStatus.NOT_FOUND)
 public class LinkedFileNotFoundException extends ManagedException {
 
     /**

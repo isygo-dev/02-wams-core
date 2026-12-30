@@ -39,6 +39,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -57,6 +59,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -103,13 +106,15 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
      */
     @Override
     public String upload(String senderTenant, LinkedFileRequestDto dto, MultipartFile file) throws IOException {
-        validateSinglePathSegment(senderTenant, "tenant");
-        String normalizedPath = normalizeRelativePath(dto.getPath(), false);
-        validateFileName(file.getOriginalFilename());
-
-        if (file.isEmpty()) {
-            throw new StoreFileException("Cannot upload an empty file");
+        if (dto == null || file == null) {
+            throw new BadRequestException("Upload metadata and file are required");
         }
+        if (file.isEmpty()) {
+            throw new BadRequestException("Cannot upload an empty file");
+        }
+        validateSinglePathSegment(senderTenant, "tenant");
+        String normalizedPath = validateUploadMetadata(file.getOriginalFilename(), dto.getPath(),
+                file.getContentType(), dto.getFileCategory(), dto.getTags());
         CRC16CRC32Helper.Checksums checksums;
         try (InputStream input = file.getInputStream()) {
             checksums = CRC16CRC32Helper.calculate(input);
@@ -218,17 +223,19 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                     dto.getTags(), file
             );
             if (!response.getStatusCode().is2xxSuccessful()) {
-                throw new StoreFileException("Remote storage refused file " + file.getOriginalFilename()
+                throw new DmsStorageUnavailableException("Remote storage refused file " + file.getOriginalFilename()
                         + " (status " + response.getStatusCode() + ")");
             }
             log.info("Remote upload success: tenant={}, file={}, tags={}",
                     senderTenant, file.getOriginalFilename(), dto.getTags());
+        } catch (DmsStorageUnavailableException e) {
+            throw e;
         } catch (StoreFileException e) {
             throw e;
         } catch (Exception e) {
             // do not save a file record whose content never reached the storage
             log.error("Remote storage error", e);
-            throw new StoreFileException("Unable to store file remotely: " + file.getOriginalFilename(), e);
+            throw new DmsStorageUnavailableException("Unable to store file remotely", e);
         }
     }
 
@@ -318,7 +325,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
 
         if (response == null || !response.getStatusCode().is2xxSuccessful()
                 || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())) {
-            throw new StoreFileException("SMS did not return a valid presigned download URL");
+            throw new DmsStorageUnavailableException("SMS did not return a valid presigned download URL");
         }
 
         PresignedUrlDto signedUrl = response.getBody();
@@ -339,31 +346,18 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
             throw new StoreFileException("Upload metadata is required");
         }
         validateSinglePathSegment(senderTenant, "tenant");
-        validateFileName(request.getOriginalFileName());
-        if (request.getOriginalFileName().length() > SchemaConstantSize.FILE_NAME_SIZE) {
-            throw new StoreFileException("File name exceeds the supported length");
-        }
-        String normalizedPath = normalizeRelativePath(request.getPath(), false);
-        if (normalizedPath.length() > SchemaConstantSize.S_UPLOAD_PATH) {
-            throw new StoreFileException("Storage path exceeds the supported length");
-        }
+        String normalizedPath = validateUploadMetadata(request.getOriginalFileName(), request.getPath(),
+                request.getContentType(), request.getFileCategory(), request.getTags());
         long fileSize = request.getSize() == null ? 0 : request.getSize();
         if (fileSize < 1 || fileSize > appProperties.getPresignedUploadMaxFileSizeBytes()) {
-            throw new StoreFileException("File size is outside the configured direct-upload limits");
+            throw new BadRequestException("File size is outside the configured direct-upload limits");
         }
-        validateContentType(request.getContentType());
-
         String code = getNextCode();
         validateFileCode(code);
         if (linkedFileRepository.findByCodeIgnoreCase(code).isPresent()) {
             throw new StoreFileException("Generated file code is already in use");
         }
         String extension = FilenameUtils.getExtension(request.getOriginalFileName());
-        if (extension.length() > SchemaConstantSize.EXTENSION_SIZE
-                || StringUtils.hasText(request.getFileCategory())
-                && request.getFileCategory().length() > SchemaConstantSize.S_NAME) {
-            throw new StoreFileException("Upload metadata exceeds the supported field lengths");
-        }
         String storageObjectName = code + (StringUtils.hasText(extension) ? "." + extension : "");
         if (storageObjectName.length() > SchemaConstantSize.FILE_NAME_SIZE) {
             throw new StoreFileException("Generated storage object name exceeds the supported length");
@@ -397,7 +391,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                     senderTenant, senderTenant, smsObjectKey(normalizedPath, storageObjectName));
             if (response == null || !response.getStatusCode().is2xxSuccessful()
                     || response.getBody() == null || !StringUtils.hasText(response.getBody().getUploadId())) {
-                throw new StoreFileException("SMS did not return a valid multipart upload session");
+                throw new DmsStorageUnavailableException("SMS did not return a valid multipart upload session");
             }
             session.setMultipartUploadId(response.getBody().getUploadId());
             try {
@@ -428,11 +422,11 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                 senderTenant, senderTenant, toSmsPath(normalizedPath), storageObjectName, options);
         if (response == null || !response.getStatusCode().is2xxSuccessful()
                 || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())) {
-            throw new StoreFileException("SMS did not return a valid presigned upload URL");
+            throw new DmsStorageUnavailableException("SMS did not return a valid presigned upload URL");
         }
         PresignedUrlDto signedUrl = response.getBody();
         if (signedUrl.getMethod() != PresignedUrlMethod.PUT) {
-            throw new StoreFileException("SMS returned a presigned URL with an unexpected HTTP method");
+            throw new DmsStorageUnavailableException("SMS returned a presigned URL with an unexpected HTTP method");
         }
         validatePresignedUrl(signedUrl.getUrl());
         uploadSessionRepository.saveAndFlush(session);
@@ -469,7 +463,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         if (response == null || !response.getStatusCode().is2xxSuccessful()
                 || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())
                 || response.getBody().getPartNumber() != partNumber) {
-            throw new StoreFileException("SMS did not return a valid multipart part URL");
+            throw new DmsStorageUnavailableException("SMS did not return a valid multipart part URL");
         }
         validatePresignedUrl(response.getBody().getUrl());
         return LinkedFileUploadPartUrlDto.builder()
@@ -509,7 +503,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                     getUploadedObjectMetadata(session);
                 } catch (RuntimeException metadataFailure) {
                     completionFailure.addSuppressed(metadataFailure);
-                    throw new StoreFileException("SMS could not complete the multipart upload", completionFailure);
+                    throw new DmsStorageUnavailableException("SMS could not complete the multipart upload", completionFailure);
                 }
             }
         } else if (request != null && request.getParts() != null && !request.getParts().isEmpty()) {
@@ -629,10 +623,44 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
     }
 
     private void validateContentType(String contentType) {
-        if (contentType != null && (contentType.length() > 255
+        if (contentType != null && (contentType.length() > SchemaConstantSize.S_UPLOAD_CONTENT_TYPE
                 || contentType.chars().anyMatch(character -> character < 0x20 || character == 0x7f))) {
-            throw new StoreFileException("Invalid content type");
+            throw new BadRequestException("Invalid content type");
         }
+    }
+
+    private String validateUploadMetadata(String originalFileName, String path,
+                                          String contentType, String fileCategory, Map<String, String> tags) {
+        validateFileName(originalFileName);
+        if (originalFileName.length() > SchemaConstantSize.FILE_NAME_SIZE
+                || FilenameUtils.getExtension(originalFileName).length() > SchemaConstantSize.EXTENSION_SIZE) {
+            throw new BadRequestException("File name or extension exceeds the supported length");
+        }
+        String normalizedPath = normalizeRelativePath(path, false);
+        if (normalizedPath.length() > SchemaConstantSize.S_UPLOAD_PATH) {
+            throw new BadRequestException("Storage path exceeds the supported length");
+        }
+        if (StringUtils.hasText(fileCategory) && fileCategory.length() > SchemaConstantSize.S_NAME) {
+            throw new BadRequestException("File category exceeds the supported length");
+        }
+        validateContentType(contentType);
+        validateTags(tags);
+        return normalizedPath;
+    }
+
+    private void validateTags(Map<String, String> tags) {
+        if (tags == null) {
+            return;
+        }
+        if (tags.size() > SchemaConstantSize.S_UPLOAD_TAG_COUNT) {
+            throw new BadRequestException("Upload contains too many tags");
+        }
+        tags.forEach((key, value) -> {
+            if (!StringUtils.hasText(key) || key.length() > SchemaConstantSize.S_UPLOAD_TAG_KEY
+                    || value == null || value.length() > SchemaConstantSize.S_UPLOAD_TAG_VALUE) {
+                throw new BadRequestException("Upload contains an invalid tag");
+            }
+        });
     }
 
     private LinkedFileUploadSession findPendingUploadSession(String senderTenant, String sessionId) {
@@ -675,7 +703,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                 session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
                 session.getStorageObjectName(), null);
         if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-            throw new StoreFileException("SMS did not confirm the uploaded object");
+            throw new DmsStorageUnavailableException("SMS did not confirm the uploaded object");
         }
         return response.getBody();
     }
@@ -685,7 +713,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                 session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
                 session.getStorageObjectName(), null);
         if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-            throw new StoreFileException("SMS could not provide the uploaded content for validation");
+            throw new DmsStorageUnavailableException("SMS could not provide the uploaded content for validation");
         }
         try (InputStream input = response.getBody().getInputStream()) {
             return CRC16CRC32Helper.calculate(input);
@@ -710,7 +738,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                     return;
                 } catch (RuntimeException deleteFailure) {
                     abortFailure.addSuppressed(deleteFailure);
-                    throw new StoreFileException("SMS refused multipart upload cleanup", abortFailure);
+                    throw new DmsStorageUnavailableException("SMS refused multipart upload cleanup", abortFailure);
                 }
             }
             deleteRemoteUploadObject(session);
@@ -724,7 +752,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                 session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
                 session.getStorageObjectName());
         if (response == null || !response.getStatusCode().is2xxSuccessful()) {
-            throw new StoreFileException("SMS refused deletion of the unpublished upload object");
+            throw new DmsStorageUnavailableException("SMS refused deletion of the unpublished upload object");
         }
     }
 
@@ -739,10 +767,10 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
             String scheme = uri.getScheme();
             if (!uri.isAbsolute() || !StringUtils.hasText(uri.getHost())
                     || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
-                throw new StoreFileException("SMS returned an invalid presigned URL");
+                throw new DmsStorageUnavailableException("SMS returned an invalid presigned URL");
             }
         } catch (IllegalArgumentException e) {
-            throw new StoreFileException("SMS returned an invalid presigned URL", e);
+            throw new DmsStorageUnavailableException("SMS returned an invalid presigned URL", e);
         }
     }
 
@@ -789,7 +817,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                 toSmsPath(normalizeRelativePath(file.getPath(), true)),
                 remoteObjectName(file));
         if (response == null || !response.getStatusCode().is2xxSuccessful()) {
-            throw new StoreFileException("Remote storage refused deletion of file " + file.getOriginalFileName()
+            throw new DmsStorageUnavailableException("Remote storage refused deletion of file " + file.getOriginalFileName()
                     + (response != null ? " (status " + response.getStatusCode() + ")" : ""));
         }
     }
@@ -938,17 +966,17 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
             if (allowEmpty) {
                 return "";
             }
-            throw new StoreFileException("Storage path must not be empty");
+            throw new BadRequestException("Storage path must not be empty");
         }
         String normalized = path.replace('\\', '/');
         if (normalized.startsWith("/") || normalized.matches("^[A-Za-z]:.*")
                 || normalized.indexOf('#') >= 0) {
-            throw new StoreFileException("Storage path must be relative and cannot contain '#'");
+            throw new BadRequestException("Storage path must be relative and cannot contain '#'");
         }
         String[] segments = normalized.split("/", -1);
         for (String segment : segments) {
             if (segment.isBlank() || ".".equals(segment) || "..".equals(segment)) {
-                throw new StoreFileException("Storage path contains an invalid segment");
+                throw new BadRequestException("Storage path contains an invalid segment");
             }
         }
         return String.join("/", segments);
@@ -961,7 +989,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
     private void validateSinglePathSegment(String value, String name) {
         if (!StringUtils.hasText(value) || value.contains("/") || value.contains("\\")
                 || ".".equals(value) || "..".equals(value) || value.matches("^[A-Za-z]:.*")) {
-            throw new StoreFileException("Invalid " + name + " path segment");
+            throw new BadRequestException("Invalid " + name + " path segment");
         }
     }
 
@@ -970,7 +998,13 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
     }
 
     private void validateFileName(String fileName) {
+        if (!StringUtils.hasText(fileName)) {
+            throw new BadRequestException("File name is required");
+        }
         validateSinglePathSegment(fileName, "file name");
+        if (fileName.length() > SchemaConstantSize.FILE_NAME_SIZE) {
+            throw new BadRequestException("File name exceeds the supported length");
+        }
     }
 
     /**
@@ -978,7 +1012,28 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
      */
     @Override
     public List<LinkedFile> searchByTags(String tenant, List<String> tags) {
-        return linkedFileRepository.findByTenantIgnoreCaseAndTagsIn(tenant, tags);
+        String normalizedTags = normalizeTagTerms(tags);
+        return normalizedTags == null ? findAll(tenant)
+                : linkedFileRepository.searchByTagTerms(tenant, normalizedTags);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LinkedFile> searchByTags(String tenant, List<String> tags, Pageable pageable) {
+        String normalizedTags = normalizeTagTerms(tags);
+        return normalizedTags == null ? findAll(tenant, pageable)
+                : linkedFileRepository.searchPage(tenant, null, normalizedTags, null, pageable);
+    }
+
+    private String normalizeTagTerms(List<String> tags) {
+        if (tags == null) {
+            return null;
+        }
+        String normalized = tags.stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .collect(java.util.stream.Collectors.joining(","));
+        return StringUtils.hasText(normalized) ? normalized : null;
     }
 
     /**
@@ -987,6 +1042,18 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
     @Override
     public List<LinkedFile> searchByCategories(String tenant, List<String> categories) {
         return linkedFileRepository.findByTenantIgnoreCaseAndFileCategoryIn(tenant, categories);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LinkedFile> searchByCategories(String tenant, List<String> categories, Pageable pageable) {
+        return linkedFileRepository.findByTenantIgnoreCaseAndFileCategoryIn(tenant, categories, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<LinkedFile> searchPage(String tenant, String query, String tags, String category, Pageable pageable) {
+        return linkedFileRepository.searchPage(tenant, query, tags, category, pageable);
     }
 
     /**

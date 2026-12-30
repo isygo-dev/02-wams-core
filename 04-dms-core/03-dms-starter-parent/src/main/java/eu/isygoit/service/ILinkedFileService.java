@@ -9,6 +9,8 @@ import eu.isygoit.dto.common.LinkedFileUploadSessionDto;
 import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.model.LinkedFile;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -38,6 +40,8 @@ public interface ILinkedFileService extends ICrudTenantServiceOperations<Long, L
      * @throws IOException the io exception
      */
     List<LinkedFile> searchByTags(String tenant, List<String> tags) throws IOException;
+
+    Page<LinkedFile> searchByTags(String tenant, List<String> tags, Pageable pageable);
 
     /**
      * Delete file.
@@ -79,6 +83,10 @@ public interface ILinkedFileService extends ICrudTenantServiceOperations<Long, L
      * @throws IOException the io exception
      */
     List<LinkedFile> searchByCategories(String tenant, List<String> categories) throws IOException;
+
+    Page<LinkedFile> searchByCategories(String tenant, List<String> categories, Pageable pageable);
+
+    Page<LinkedFile> searchPage(String tenant, String query, String tags, String category, Pageable pageable);
 
     /**
      * Download resource.

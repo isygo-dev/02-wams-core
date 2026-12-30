@@ -7,8 +7,6 @@ import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
-import com.vaadin.flow.component.notification.Notification;
-import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.Route;
@@ -23,14 +21,14 @@ import eu.isygoit.remote.dms.LinkedFileService;
 import eu.isygoit.ui.common.view.AbstractPaginatedView;
 import eu.isygoit.ui.dms.layout.DmsMainLayout;
 import eu.isygoit.ui.dms.views.linkedFile.dialog.UploadLinkedFileDialog;
-import feign.FeignException;
 import jakarta.annotation.security.PermitAll;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 
-import java.util.*;
+import java.util.List;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -45,19 +43,21 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
     private final TextField tagsField = new TextField();
     private final ComboBox<String> categoryFilterComboBox = new ComboBox<>();
 
-    // The linked-file search endpoints return a plain List (no pagination
-    // support server-side), so paging is done in-memory over the filtered list.
-    private List<LinkedFileResponseDto> allFiles = new ArrayList<>();
-    // True when the next fetchPage() must query the backend again (initial load, refresh,
-    // tags/category change, upload...). Free-text search and page changes only re-filter allFiles.
-    private boolean remoteReloadNeeded = true;
     private boolean suppressFilterEvents = false;
     private String currentTenant;
+    private final boolean directUploadEnabled;
+    private final long maximumDirectUploadFileSize;
 
     @Autowired
-    public LinkedFileManagementView(LinkedFileService linkedFileService, CategoryService categoryService) {
+    public LinkedFileManagementView(LinkedFileService linkedFileService,
+                                    CategoryService categoryService,
+                                    @Value("${app.dms.presigned-upload.enabled:false}") boolean directUploadEnabled,
+                                    @Value("${app.dms.local-storage:true}") boolean localStorage,
+                                    @Value("${app.dms.presigned-upload.max-file-size-bytes:5368709120}") long maximumDirectUploadFileSize) {
         this.linkedFileService = linkedFileService;
         this.categoryService = categoryService;
+        this.directUploadEnabled = directUploadEnabled && !localStorage;
+        this.maximumDirectUploadFileSize = maximumDirectUploadFileSize;
         this.pageSize = 10;
 
         // Get tenant from security context or use default
@@ -77,143 +77,25 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
 
     @Override
     protected PaginatedResponseDto<LinkedFileResponseDto> fetchPage(int page, int size) {
-        if (remoteReloadNeeded) {
-            allFiles = new ArrayList<>();
-            allFiles = loadAllFilesFromBackend();
-            remoteReloadNeeded = false;
-            if (allFiles.isEmpty()) {
-                Notification.show(I18n.t("dms.linkedfile.view.no.files"), 3000, Notification.Position.BOTTOM_END)
-                        .addThemeVariants(NotificationVariant.LUMO_WARNING);
-            }
-        }
-
-        List<LinkedFileResponseDto> filtered = applyFilters(allFiles);
-        int total = filtered.size();
-        int totalPagesCount = total == 0 ? 0 : (int) Math.ceil((double) total / size);
-        int safePage = totalPagesCount == 0 ? 0 : Math.min(page, totalPagesCount - 1);
-        int start = safePage * size;
-        int end = Math.min(start + size, total);
-        List<LinkedFileResponseDto> pageContent = start < total
-                ? new ArrayList<>(filtered.subList(start, end))
-                : new ArrayList<>();
-
-        return PaginatedResponseDto.<LinkedFileResponseDto>builder()
-                .content(pageContent)
-                .totalElements(total)
-                .totalPages(totalPagesCount)
-                .pageNumber(safePage)
-                .pageSize(size)
-                .build();
-    }
-
-    private List<LinkedFileResponseDto> loadAllFilesFromBackend() {
-        String selectedCategory = categoryFilterComboBox.getValue();
-        String tagsQuery = tagsField.getValue();
-
-        List<LinkedFileResponseDto> results;
-        if (selectedCategory != null && !selectedCategory.isBlank()) {
-            // A category is selected: query it directly instead of
-            // fetching everything and filtering client-side.
-            results = searchByCategoriesSafe(Arrays.asList(selectedCategory));
-        } else if (tagsQuery != null && !tagsQuery.isBlank()) {
-            // Split comma-separated tag terms so the backend gets ["high", "urgent"]
-            // rather than a single literal "high, urgent" — same split the client
-            // filter uses, so the two stay consistent.
-            List<String> tags = Arrays.stream(tagsQuery.split(","))
-                    .map(String::trim)
-                    .filter(t -> !t.isEmpty())
-                    .collect(Collectors.toList());
-            results = searchByTagsSafe(tags);
-        } else {
-            // An empty filter asks the backend for all files belonging to this tenant.
-            results = searchByCategoriesSafe(List.of());
-        }
-
-        Map<String, LinkedFileResponseDto> byCode = new LinkedHashMap<>();
-        for (LinkedFileResponseDto file : results) {
-            byCode.putIfAbsent(file.getCode(), file);
-        }
-        return new ArrayList<>(byCode.values());
-    }
-
-    private List<LinkedFileResponseDto> searchByCategoriesSafe(List<String> categories) {
-        try {
-            ResponseEntity<List<LinkedFileResponseDto>> response = linkedFileService.searchByCategories(categories);
-            return response.getBody() != null ? response.getBody() : List.of();
-        } catch (FeignException ex) {
-            log.warn("Failed to search by categories: {}", categories, ex);
-            return List.of();
-        }
-    }
-
-    private List<LinkedFileResponseDto> searchByTagsSafe(List<String> tags) {
-        try {
-            ResponseEntity<List<LinkedFileResponseDto>> response = linkedFileService.searchByTags(tags);
-            return response.getBody() != null ? response.getBody() : List.of();
-        } catch (FeignException ex) {
-            log.warn("Failed to search by tags: {}", tags, ex);
-            return List.of();
-        }
-    }
-
-    private List<LinkedFileResponseDto> applyFilters(List<LinkedFileResponseDto> files) {
-        String searchText = searchField.getValue() != null ? searchField.getValue().toLowerCase().trim() : "";
-        String tagsText = tagsField.getValue() != null ? tagsField.getValue().toLowerCase().trim() : "";
-        String selectedCategory = categoryFilterComboBox.getValue();
-
-        // Split the tag filter once. Supports both "high" and "priority:high, color:red".
-        List<String> searchTags = tagsText.isEmpty()
-                ? List.of()
-                : Arrays.stream(tagsText.split(","))
+        String query = StringUtils.hasText(searchField.getValue()) ? searchField.getValue().trim() : null;
+        String tags = StringUtils.hasText(tagsField.getValue())
+                ? java.util.Arrays.stream(tagsField.getValue().split(","))
                 .map(String::trim)
-                .filter(t -> !t.isEmpty())
-                .collect(Collectors.toList());
-
-        return files.stream()
-                .filter(file -> {
-                    if (!searchText.isEmpty()) {
-                        boolean matchesName = file.getOriginalFileName() != null &&
-                                file.getOriginalFileName().toLowerCase().contains(searchText);
-                        boolean matchesCode = file.getCode() != null &&
-                                file.getCode().toLowerCase().contains(searchText);
-                        if (!matchesName && !matchesCode) {
-                            return false;
-                        }
-                    }
-
-                    if (!searchTags.isEmpty()) {
-                        // getTags() is never null: it returns the explicit tags when set,
-                        // otherwise derived mimetype/category/extension values — same
-                        // contract used by LinkedFileCard and FileDetailsViewDialog.
-                        Map<String, String> tagMap = file.getTags();
-                        boolean hasMatchingTag = searchTags.stream().anyMatch(searchTag ->
-                                tagMap.entrySet().stream().anyMatch(entry -> {
-                                    String key = entry.getKey() != null ? entry.getKey().toLowerCase() : "";
-                                    String value = entry.getValue() != null ? entry.getValue().toLowerCase() : "";
-                                    return key.contains(searchTag)
-                                            || value.contains(searchTag)
-                                            || (key + ":" + value).contains(searchTag);
-                                })
-                        );
-                        if (!hasMatchingTag) {
-                            return false;
-                        }
-                    }
-
-                    // Single String category in LinkedFileResponseDto.
-                    if (StringUtils.hasText(selectedCategory)) {
-                        if (!selectedCategory.equals(file.getFileCategory())) {
-                            return false;
-                        }
-                    }
-
-                    return true;
-                })
-                .collect(Collectors.toList());
+                .filter(StringUtils::hasText)
+                .collect(Collectors.joining(","))
+                : null;
+        String category = StringUtils.hasText(categoryFilterComboBox.getValue())
+                ? categoryFilterComboBox.getValue().trim() : null;
+        ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> response =
+                linkedFileService.searchPage(query, tags, category, page, size);
+        if (response.getBody() == null) {
+            throw new IllegalStateException("Document service returned an empty page response");
+        }
+        return response.getBody();
     }
 
     /**
-     * Free-text search is applied over the whole cached list in {@link #fetchPage(int, int)}.
+     * All filters are applied by the document service as part of the paged query.
      */
     @Override
     protected boolean matchesSearch(LinkedFileResponseDto item, String search) {
@@ -221,8 +103,7 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
     }
 
     /**
-     * Free-text search has no matching backend endpoint, so it only re-filters whatever was
-     * already fetched — no new network call.
+     * Re-query the backend so search results and page totals remain consistent.
      */
     @Override
     protected void onSearchChanged() {
@@ -232,13 +113,12 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
     }
 
     /**
-     * Forces a new backend query (tags/category/refresh/upload), then shows the first page.
+     * Re-query the backend after a filter change or upload.
      */
     private void reloadFromBackend() {
         if (suppressFilterEvents) {
             return;
         }
-        remoteReloadNeeded = true;
         loadPage(0);
     }
 
@@ -250,7 +130,6 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
         if (suppressFilterEvents) {
             return;
         }
-        remoteReloadNeeded = true;
         refresh();
     }
 
@@ -290,7 +169,8 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
 
     @Override
     protected void openCreateDialog() {
-        new UploadLinkedFileDialog(this, linkedFileService, categoryService, this::reloadFromBackend).open();
+        new UploadLinkedFileDialog(this, linkedFileService, categoryService, directUploadEnabled,
+                maximumDirectUploadFileSize, this::reloadFromBackend).open();
     }
 
     // ─── Toolbar ─────────────────────────────────────────────────────────────
@@ -299,9 +179,6 @@ public class LinkedFileManagementView extends AbstractPaginatedView<LinkedFileRe
     protected List<Component> buildToolbarFilters() {
         loadCategories();
 
-        // Tags and category, unlike free-text search, ARE backed by real
-        // searchByTags/searchByCategories endpoints — route their value
-        // changes into a fresh server-side query.
         tagsField.setPlaceholder(I18n.t("dms.linkedfile.view.tags.placeholder"));
         tagsField.setClearButtonVisible(true);
         tagsField.setValueChangeMode(ValueChangeMode.LAZY);

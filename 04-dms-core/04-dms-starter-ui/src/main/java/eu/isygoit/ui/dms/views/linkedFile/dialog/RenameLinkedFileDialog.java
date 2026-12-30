@@ -87,7 +87,7 @@ public class RenameLinkedFileDialog extends DmsActionDialog {
 
         parentView.showLoading(true);
         try {
-            ResponseEntity<LinkedFileResponseDto> response = linkedFileService.renameFile(file.getCode(), newName);
+            ResponseEntity<LinkedFileResponseDto> response = linkedFileService.renameFileWithPut(file.getCode(), newName);
             if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
                 append(I18n.t("dms.linkedfile.dialog.rename.failed", response.getStatusCodeValue()));
                 return false;

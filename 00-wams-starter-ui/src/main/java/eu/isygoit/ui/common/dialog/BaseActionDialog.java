@@ -27,6 +27,7 @@ public abstract class BaseActionDialog extends Dialog {
     private final Button cancelButton;
     private final StringBuilder msgBuilder = new StringBuilder();
     private Runnable onSuccess;
+    private boolean asyncActionPending;
 
     public BaseActionDialog(String title, Runnable onSuccess) {
         this(title);
@@ -104,6 +105,44 @@ public abstract class BaseActionDialog extends Dialog {
         errorSpan.setVisible(false);
     }
 
+    protected final void beginAsyncAction() {
+        asyncActionPending = true;
+        okButton.setEnabled(false);
+        cancelButton.setEnabled(false);
+        setCloseOnEsc(false);
+        setCloseOnOutsideClick(false);
+    }
+
+    protected final void completeAsyncAction() {
+        completeAsyncAction(null);
+    }
+
+    protected final void completeAsyncAction(String successMessage) {
+        if (!asyncActionPending) {
+            return;
+        }
+        asyncActionPending = false;
+        close();
+        if (onSuccess != null) {
+            onSuccess.run();
+        }
+        if (successMessage != null && !successMessage.isBlank()) {
+            showSuccess(successMessage);
+        }
+    }
+
+    protected final void failAsyncAction(String message) {
+        if (!asyncActionPending) {
+            return;
+        }
+        asyncActionPending = false;
+        okButton.setEnabled(true);
+        cancelButton.setEnabled(true);
+        setCloseOnEsc(true);
+        setCloseOnOutsideClick(true);
+        showError(message);
+    }
+
     // ------------------------------------------------------------------------
     // Private helpers
     // ------------------------------------------------------------------------
@@ -129,7 +168,7 @@ public abstract class BaseActionDialog extends Dialog {
                 if (!msgBuilder.isEmpty()) {
                     showSuccess(msgBuilder.toString());
                 }
-            } else {
+            } else if (!asyncActionPending) {
                 showError(msgBuilder.toString());
             }
         });

@@ -14,19 +14,29 @@ import eu.isygoit.dto.common.LinkedFileUploadRequestDto;
 import eu.isygoit.dto.common.LinkedFileUploadSessionDto;
 import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.dto.common.LinkedFileResponseDto;
+import eu.isygoit.dto.common.PaginatedResponseDto;
 import eu.isygoit.exception.handler.DmsExceptionHandler;
 import eu.isygoit.mapper.LinkedFileMapper;
+import eu.isygoit.model.LinkedFile;
 import eu.isygoit.service.ILinkedFileService;
 import eu.isygoit.service.RequestContextService;
+import feign.FeignException;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,6 +63,45 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
     private RequestContextService requestContextService;
 
     @Override
+    public ResponseEntity getBackExceptionResponse(Throwable exception) {
+        if (hasCause(exception, FeignException.class)) {
+            log.warn("Document storage service is unavailable");
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body("Document storage service is unavailable");
+        }
+        return super.getBackExceptionResponse(exception);
+    }
+
+    @ExceptionHandler({ConstraintViolationException.class, MethodArgumentNotValidException.class,
+            HttpMessageNotReadableException.class})
+    public ResponseEntity<String> handleInvalidRequest(Exception exception) {
+        log.debug("Rejected invalid DMS request: {}", exception.getMessage());
+        return ResponseEntity.badRequest().body("Invalid DMS request");
+    }
+
+    private boolean hasCause(Throwable exception, Class<? extends Throwable> type) {
+        Throwable current = exception;
+        while (current != null) {
+            if (type.isInstance(current)) {
+                return true;
+            }
+            if (current.getCause() == current) {
+                break;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private void logApiException(Throwable exception) {
+        if (hasCause(exception, FeignException.class)) {
+            log.error("DMS API call failed because a remote dependency is unavailable");
+        } else {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, exception);
+        }
+    }
+
+    @Override
     public ResponseEntity<List<LinkedFileResponseDto>> searchByTags(
             @RequestParam(name = RestApiConstants.TAGS, required = false) List<String> tags) {
         String tenant = requestContextService.getCurrentContext().getSenderTenant();
@@ -62,7 +111,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                     isUnfiltered(tags) ? linkedFileService.findAll(tenant) : linkedFileService.searchByTags(tenant, tags));
             return ResponseFactory.responseOk(list);
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -75,7 +124,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
             linkedFileService.deleteFile(tenant, code);
             return ResponseFactory.responseOk(true);
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -88,7 +137,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
         try {
             return ResponseFactory.responseOk(linkedFileMapper.entityToDto(linkedFileService.searchByOriginalFileName(tenant, originalFileName)));
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -97,12 +146,21 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
     public ResponseEntity<LinkedFileResponseDto> renameFile(
             String code,
             String newName) {
+        return renameFileForTenant(code, newName);
+    }
+
+    @Override
+    public ResponseEntity<LinkedFileResponseDto> renameFileWithPut(String code, String newName) {
+        return renameFileForTenant(code, newName);
+    }
+
+    private ResponseEntity<LinkedFileResponseDto> renameFileForTenant(String code, String newName) {
         String tenant = requestContextService.getCurrentContext().getSenderTenant();
         log.info("rename file by tenant: {} / code: {} to new name: {}", tenant, code, newName);
         try {
             return ResponseFactory.responseOk(linkedFileMapper.entityToDto(linkedFileService.renameFile(tenant, code, newName)));
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -121,9 +179,81 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
             }
             return ResponseFactory.responseOk(list);
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
+    }
+
+    @Override
+    public ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> findPage(int page, int size) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            return ResponseFactory.responseOk(toPageResponse(linkedFileService.findAll(tenant, pageable(page, size))));
+        } catch (Throwable e) {
+            logApiException(e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> searchByTagsPage(
+            List<String> tags, int page, int size) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            Page<LinkedFile> result = isUnfiltered(tags)
+                    ? linkedFileService.findAll(tenant, pageable(page, size))
+                    : linkedFileService.searchByTags(tenant, tags, PageRequest.of(page, size));
+            return ResponseFactory.responseOk(toPageResponse(result));
+        } catch (Throwable e) {
+            logApiException(e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> searchByCategoriesPage(
+            List<String> categories, int page, int size) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            Page<LinkedFile> result = isUnfiltered(categories)
+                    ? linkedFileService.findAll(tenant, pageable(page, size))
+                    : linkedFileService.searchByCategories(tenant, categories, pageable(page, size));
+            return ResponseFactory.responseOk(toPageResponse(result));
+        } catch (Throwable e) {
+            logApiException(e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PaginatedResponseDto<LinkedFileResponseDto>> searchPage(
+            String query, String tags, String category, int page, int size) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        String normalizedQuery = StringUtils.hasText(query) ? query.trim() : null;
+        String normalizedTags = StringUtils.hasText(tags) ? tags : null;
+        String normalizedCategory = StringUtils.hasText(category) ? category.trim() : null;
+        try {
+            return ResponseFactory.responseOk(toPageResponse(linkedFileService.searchPage(
+                    tenant, normalizedQuery, normalizedTags, normalizedCategory, PageRequest.of(page, size))));
+        } catch (Throwable e) {
+            logApiException(e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    private PageRequest pageable(int page, int size) {
+        return PageRequest.of(page, size, Sort.by(Sort.Order.desc("createDate"), Sort.Order.desc("id")));
+    }
+
+    private PaginatedResponseDto<LinkedFileResponseDto> toPageResponse(Page<LinkedFile> page) {
+        Page<LinkedFileResponseDto> mapped = page.map(linkedFileMapper::entityToDto);
+        return PaginatedResponseDto.<LinkedFileResponseDto>builder()
+                .content(mapped.getContent())
+                .totalElements(mapped.getTotalElements())
+                .totalPages(mapped.getTotalPages())
+                .pageNumber(mapped.getNumber())
+                .pageSize(mapped.getSize())
+                .build();
     }
 
     private boolean isUnfiltered(List<String> values) {
@@ -148,7 +278,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                     .build());
         } catch (Throwable e) {
             // Use log.error (not log.info) so the stack trace is recorded.
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -176,7 +306,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                             "attachment; filename=\"" + resource.getFilename() + "\"")
                     .body(resource);
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -194,7 +324,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                             .header(HttpHeaders.CACHE_CONTROL, "no-store")
                             .build());
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -207,7 +337,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                     .header(HttpHeaders.CACHE_CONTROL, "no-store")
                     .body(linkedFileService.initializeUpload(tenant, request));
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -220,7 +350,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                     .header(HttpHeaders.CACHE_CONTROL, "no-store")
                     .body(linkedFileService.getUploadPartUrl(tenant, sessionId, partNumber));
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -233,7 +363,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
             return ResponseFactory.responseOk(linkedFileMapper.entityToDto(
                     linkedFileService.completeUpload(tenant, sessionId, request)));
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }
@@ -245,7 +375,7 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
             linkedFileService.cancelUpload(tenant, sessionId);
             return ResponseEntity.noContent().build();
         } catch (Throwable e) {
-            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            logApiException(e);
             return getBackExceptionResponse(e);
         }
     }

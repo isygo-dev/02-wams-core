@@ -1,10 +1,10 @@
-# Plan — fiabilisation et évolution du stockage DMS
+# Plan et suivi — fiabilisation et évolution du stockage DMS
 
 ## Objectif
 
 Fiabiliser la gestion documentaire DMS (stockage local ou SMS), réduire les transferts mémoire inutiles, clarifier les contrats API et permettre au client DMS d’obtenir une URL pré-signée SMS pour télécharger un document sans faire transiter son contenu par DMS.
 
-Ce document est un plan uniquement : aucun code applicatif n’est modifié à cette étape.
+Ce document conserve le plan initial et suit les étapes implémentées ainsi que les validations restant à effectuer par l’équipe.
 
 ## État observé
 
@@ -99,7 +99,7 @@ Ce document est un plan uniquement : aucun code applicatif n’est modifié à c
 
 ### Étape 4 — Ajouter l’upload direct pré-signé vers SMS
 
-**État d’avancement : API serveur en cours.** Les contrats DMS PUT/multipart, les sessions JPA tenant-bound, leur expiration/annulation, la vérification de taille et les sommes CRC à la finalisation sont ajoutés. Le CRC est calculé en relisant le contenu depuis SMS afin de conserver `no-duplicate`. L’intégration navigateur Vaadin et la validation CORS fournisseur restent à faire ; l’upload direct reste donc désactivé par défaut et l’UI conserve le flux proxifié.
+**État d’avancement : implémentation en attente de validation fournisseur.** Les contrats DMS PUT/multipart, les sessions JPA tenant-bound, leur expiration/annulation, la vérification de taille et les sommes CRC à la finalisation sont ajoutés. Le CRC est calculé en relisant le contenu depuis SMS afin de conserver `no-duplicate`. L’UI Vaadin sait transférer les fichiers directement depuis le navigateur, suivre la progression, finaliser et annuler une session après échec. Elle sélectionne ce flux uniquement si `app.dms.presigned-upload.enabled=true` et si le stockage local est désactivé ; sinon l’upload proxifié existant est conservé. La configuration CORS SMS doit autoriser PUT et exposer l’en-tête `ETag` pour multipart. L’option reste désactivée par défaut jusqu’à validation de cette configuration et du parcours bout en bout.
 
 - Ajouter un endpoint DMS d’initialisation d’upload qui valide le tenant depuis le contexte authentifié, les métadonnées et les contraintes de fichier ; générer un code/une clé stable avant de demander une URL SMS PUT.
 - Pour les fichiers dépassant un seuil configurable ou selon la capacité du fournisseur, orchestrer les routes SMS multipart déjà disponibles : initiation, URLs signées par partie, finalisation et annulation. Ne pas exposer au client un `tenant`, bucket ou objet arbitraire.
@@ -126,11 +126,15 @@ Ce document est un plan uniquement : aucun code applicatif n’est modifié à c
 
 ### Étape 5 — Clarifier et optimiser les API documentaires
 
+**Avancement : implémentée, vérifications runtime restantes.** La route de renommage non sûre en GET est conservée pour compatibilité et marquée obsolète ; le client Vaadin utilise désormais la nouvelle route PUT. Le contrat commun de téléchargement décrit maintenant un contenu binaire `application/octet-stream` dans OpenAPI. Les routes additives paginées sont tenant-bound, avec tri stable et limite de 100 résultats ; la vue Vaadin utilise maintenant `GET /page/search` pour filtrer et paginer côté serveur (recherche nom/code, tags, catégorie, filtres combinables). Les routes historiques non paginées restent disponibles. Les uploads directs et proxifiés valident maintenant nom/extension, chemin, catégorie, type MIME et tags. Les erreurs de requête invalide renvoient 400, les documents absents 404 et les erreurs Feign de stockage 503. La configuration Springdoc de `document-service.yml` a été remise au format YAML attendu.
+
 - Introduire pagination et tri explicites pour les listes de documents et les recherches ; conserver une limite par défaut/maximale et documenter le comportement des filtres vides.
 - Corriger les métadonnées OpenAPI des réponses de téléchargement et documenter le nouveau contrat de lien temporaire.
 - Remplacer les mutations GET par des verbes HTTP adaptés sur de nouvelles routes compatibles avec une version d’API, puis marquer les anciennes routes comme dépréciées.
 - Appliquer validation de requête aux champs du DTO upload et aux noms/chemins, sans confondre nom de présentation et clé physique.
 - Uniformiser les codes d’erreur pour document absent, requête invalide et indisponibilité SMS.
+
+La recherche combinée traite les termes tags séparés par des virgules comme des correspondances partielles insensibles à la casse (au moins un terme), sur les tags JSON ou les valeurs dérivées MIME/extension/catégorie. La recherche texte porte sur le nom affiché ou le code. Les filtres vides sont ignorés.
 
 **Fichiers principalement concernés**
 
@@ -148,10 +152,9 @@ Ce document est un plan uniquement : aucun code applicatif n’est modifié à c
 
 ### Étape 6 — Fermer les écarts de compatibilité et documenter les options
 
-- Vérifier la configuration locale/distance, les valeurs par défaut et le comportement en l’absence du service SMS.
-- Décrire les options de stockage, les clés historiques, la durée de vie des URLs, les exigences CORS et la migration de schéma dans la documentation DMS existante.
-- Mettre à jour uniquement les tests déjà présents si une assertion devient obsolète ; aucun nouveau test automatisé n’est créé dans le cadre du rôle développeur du dépôt.
-- Faire exécuter par l’humain les tests/build Maven des modules concernés et vérifier manuellement local/SMS, changement de nom, expiration de lien et accès inter-tenant.
+**État : documentation et procédure de déploiement ajoutées ; validation runtime à effectuer.** `docs/dms-storage-operations.md` décrit les valeurs par défaut et le mode local/SMS, le comportement en indisponibilité SMS, les clés historiques, la signification des options pré-signées, CORS multipart, et les précautions de migration de schéma. L’examen du module n’a pas trouvé de migration SQL versionnée pour les nouveaux champs de stockage/la table des sessions ; les environnements qui n’utilisent pas `ddl-auto: update` doivent préparer une migration via leur mécanisme de déploiement. Aucun nouveau test automatisé n’a été ajouté.
+
+À faire dans l’environnement de validation : exécuter les builds/tests existants DMS et vérifier local/SMS, renommage, liens expirés, accès inter-tenant, et, avant activation, le flux PUT/multipart avec CORS et `ETag`. Ces commandes/tests ne sont pas lancés par l’agent conformément aux règles du dépôt.
 
 ## Ordre recommandé
 
