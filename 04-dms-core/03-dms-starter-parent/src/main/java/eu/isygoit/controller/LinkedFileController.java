@@ -7,6 +7,11 @@ import eu.isygoit.com.rest.controller.constants.CtrlConstants;
 import eu.isygoit.com.rest.controller.impl.ControllerExceptionHandler;
 import eu.isygoit.com.rest.service.media.FileDownloadResponses;
 import eu.isygoit.constants.RestApiConstants;
+import eu.isygoit.dto.common.LinkedFileDownloadUrlDto;
+import eu.isygoit.dto.common.LinkedFileUploadCompleteRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadPartUrlDto;
+import eu.isygoit.dto.common.LinkedFileUploadRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadSessionDto;
 import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.dto.common.LinkedFileResponseDto;
 import eu.isygoit.exception.handler.DmsExceptionHandler;
@@ -17,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -27,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The type Linked file controller.
@@ -168,6 +175,75 @@ public class LinkedFileController extends ControllerExceptionHandler implements 
                     .header(HttpHeaders.CONTENT_DISPOSITION,
                             "attachment; filename=\"" + resource.getFilename() + "\"")
                     .body(resource);
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<LinkedFileDownloadUrlDto> getDownloadUrl(String code) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            Optional<LinkedFileDownloadUrlDto> downloadUrl = linkedFileService.getDownloadUrl(tenant, code);
+            return downloadUrl
+                    .map(url -> ResponseEntity.ok()
+                            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                            .body(url))
+                    .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED)
+                            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                            .build());
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<LinkedFileUploadSessionDto> initializeUpload(LinkedFileUploadRequestDto request) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .body(linkedFileService.initializeUpload(tenant, request));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<LinkedFileUploadPartUrlDto> getUploadPartUrl(String sessionId, int partNumber) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .body(linkedFileService.getUploadPartUrl(tenant, sessionId, partNumber));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<LinkedFileResponseDto> completeUpload(
+            String sessionId, LinkedFileUploadCompleteRequestDto request) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            return ResponseFactory.responseOk(linkedFileMapper.entityToDto(
+                    linkedFileService.completeUpload(tenant, sessionId, request)));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<Void> cancelUpload(String sessionId) {
+        String tenant = requestContextService.getCurrentContext().getSenderTenant();
+        try {
+            linkedFileService.cancelUpload(tenant, sessionId);
+            return ResponseEntity.noContent().build();
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
             return getBackExceptionResponse(e);

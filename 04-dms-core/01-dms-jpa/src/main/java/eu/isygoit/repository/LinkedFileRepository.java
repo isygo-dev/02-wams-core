@@ -23,6 +23,11 @@ public interface LinkedFileRepository extends JpaPagingAndSortingTenantAndCodeAs
      */
     List<LinkedFile> findByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(String tenant /*senderTenant*/, String originalFileName);
 
+    Optional<LinkedFile> findFirstByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(
+            String tenant, String originalFileName);
+
+    long countByTenantIgnoreCaseAndOriginalFileName(String tenant, String originalFileName);
+
     /**
      * Find by tenant ignore case and original file name and check cancel false and version optional.
      *

@@ -6,6 +6,7 @@ import eu.isygoit.model.LinkedFile;
 import eu.isygoit.remote.sms.SmsStorageLinkedFileService;
 import eu.isygoit.repository.CategoryRepository;
 import eu.isygoit.repository.LinkedFileRepository;
+import eu.isygoit.repository.LinkedFileUploadSessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +35,8 @@ class LinkedFileServiceTest {
     @Mock
     private LinkedFileRepository linkedFileRepository;
     @Mock
+    private LinkedFileUploadSessionRepository uploadSessionRepository;
+    @Mock
     private CategoryRepository categoryRepository;
     @Mock
     private SmsStorageLinkedFileService smsStorageLinkedFileService;
@@ -44,6 +47,7 @@ class LinkedFileServiceTest {
         linkedFileService = spy(new LinkedFileService(
                 appProperties,
                 linkedFileRepository,
+                uploadSessionRepository,
                 categoryRepository,
                 smsStorageLinkedFileService));
     }

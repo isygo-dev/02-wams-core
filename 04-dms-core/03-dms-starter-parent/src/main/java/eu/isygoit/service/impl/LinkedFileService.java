@@ -6,36 +6,59 @@ import eu.isygoit.annotation.InjectRepository;
 import eu.isygoit.com.rest.service.tenancy.CodeAssignableTenantService;
 import eu.isygoit.config.AppProperties;
 import eu.isygoit.constants.TenantConstants;
+import eu.isygoit.dto.common.LinkedFileDownloadUrlDto;
 import eu.isygoit.dto.common.LinkedFileRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadCompleteRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadPartUrlDto;
+import eu.isygoit.dto.common.LinkedFileUploadRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadSessionDto;
+import eu.isygoit.dto.data.MultipartUploadCompletionDto;
+import eu.isygoit.dto.data.MultipartUploadDto;
+import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
+import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
+import eu.isygoit.dto.data.PresignedUrlDto;
+import eu.isygoit.dto.data.PresignedUrlMethod;
+import eu.isygoit.dto.data.PresignedUrlRequestDto;
+import eu.isygoit.dto.data.StorageObjectMetadataDto;
 import eu.isygoit.exception.*;
-import eu.isygoit.helper.CRC16Helper;
-import eu.isygoit.helper.CRC32Helper;
-import eu.isygoit.helper.FileHelper;
+import eu.isygoit.helper.CRC16CRC32Helper;
 import eu.isygoit.model.AppNextCode;
 import eu.isygoit.model.Category;
 import eu.isygoit.model.LinkedFile;
+import eu.isygoit.model.LinkedFileUploadSession;
 import eu.isygoit.model.extendable.NextCodeModel;
 import eu.isygoit.model.schema.SchemaColumnConstantName;
+import eu.isygoit.model.schema.SchemaConstantSize;
 import eu.isygoit.remote.kms.KmsIncrementalKeyService;
 import eu.isygoit.remote.sms.SmsStorageLinkedFileService;
 import eu.isygoit.repository.CategoryRepository;
 import eu.isygoit.repository.LinkedFileRepository;
+import eu.isygoit.repository.LinkedFileUploadSessionRepository;
 import eu.isygoit.service.ILinkedFileService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The type Linked file service.
@@ -50,18 +73,26 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
 
     private static final String STORAGE_BACKEND_LOCAL = "LOCAL";
     private static final String STORAGE_BACKEND_SMS = "SMS";
+    private static final String UPLOAD_STATUS_PENDING = "PENDING";
+    private static final String UPLOAD_STATUS_COMPLETED = "COMPLETED";
+    private static final String UPLOAD_STATUS_CANCELLED = "CANCELLED";
+    private static final String UPLOAD_STATUS_EXPIRED = "EXPIRED";
+    private static final long MIN_MULTIPART_PART_SIZE_BYTES = 5L * 1024 * 1024;
 
     private final AppProperties appProperties;
     private final LinkedFileRepository linkedFileRepository;
+    private final LinkedFileUploadSessionRepository uploadSessionRepository;
     private final CategoryRepository categoryRepository;
     private final SmsStorageLinkedFileService smsStorageLinkedFileService;
 
     public LinkedFileService(AppProperties appProperties,
                              LinkedFileRepository linkedFileRepository,
+                             LinkedFileUploadSessionRepository uploadSessionRepository,
                              CategoryRepository categoryRepository,
                              SmsStorageLinkedFileService smsStorageLinkedFileService) {
         this.appProperties = appProperties;
         this.linkedFileRepository = linkedFileRepository;
+        this.uploadSessionRepository = uploadSessionRepository;
         this.categoryRepository = categoryRepository;
         this.smsStorageLinkedFileService = smsStorageLinkedFileService;
     }
@@ -76,18 +107,24 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         String normalizedPath = normalizeRelativePath(dto.getPath(), false);
         validateFileName(file.getOriginalFilename());
 
-        byte[] content = file.getInputStream().readAllBytes();
-        long crc16 = CRC16Helper.calculate(content);
-        long crc32 = CRC32Helper.calculate(content);
+        if (file.isEmpty()) {
+            throw new StoreFileException("Cannot upload an empty file");
+        }
+        CRC16CRC32Helper.Checksums checksums;
+        try (InputStream input = file.getInputStream()) {
+            checksums = CRC16CRC32Helper.calculate(input);
+        }
 
-        // Check for file duplication based on name and CRCs
-        List<LinkedFile> existingFiles = linkedFileRepository
-                .findByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(senderTenant, dto.getOriginalFileName());
+        String originalFileName = file.getOriginalFilename();
+        long existingCount = linkedFileRepository
+                .countByTenantIgnoreCaseAndOriginalFileName(senderTenant, originalFileName);
 
-        if (appProperties.getDoNotDuplicate() && !existingFiles.isEmpty()) {
-            var lastFile = existingFiles.get(existingFiles.size() - 1); // Java 21 preferred; or get(size - 1)
-            if (crc32 == lastFile.getCrc32() && crc16 == lastFile.getCrc16()) {
-                throw new FileAlreadyExistsException("Duplicate file: " + file.getOriginalFilename());
+        if (appProperties.getDoNotDuplicate() && existingCount > 0) {
+            LinkedFile latestFile = linkedFileRepository
+                    .findFirstByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(senderTenant, originalFileName)
+                    .orElseThrow(() -> new IllegalStateException("File count and latest file query are inconsistent"));
+            if (checksums.crc32() == latestFile.getCrc32() && checksums.crc16() == latestFile.getCrc16()) {
+                throw new FileAlreadyExistsException("Duplicate file: " + originalFileName);
             }
         }
 
@@ -122,8 +159,8 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
 
 
         // Build LinkedFile entity
-        LinkedFile linkedFile = buildLinkedFile(senderTenant, normalizedPath, dto, file, content.length,
-                crc16, crc32, category, existingFiles.size());
+        LinkedFile linkedFile = buildLinkedFile(senderTenant, normalizedPath, dto, file, checksums.size(),
+                checksums.crc16(), checksums.crc32(), category, existingCount);
 
         // Update existing record if same code already exists
         if (existingByCode != null) {
@@ -148,7 +185,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
      */
     private LinkedFile buildLinkedFile(String senderTenant, String normalizedPath, LinkedFileRequestDto dto,
                                        MultipartFile file, long fileSize,
-                                       long crc16, long crc32, Category category, int existingCount) {
+                                       long crc16, long crc32, Category category, long existingCount) {
         return LinkedFile.builder()
                 .code(dto.getCode())
                 .originalFileName(file.getOriginalFilename())
@@ -211,10 +248,13 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
         }
 
         Path target = resolveLocalDirectory(senderTenant, normalizedPath, true);
-        FileHelper.saveMultipartFile(target, dto.getCode(), file,
-                FilenameUtils.getExtension(file.getOriginalFilename()),
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE,
-                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.SYNC);
+        Path targetFile = target.resolve(dto.getCode() + "." + FilenameUtils.getExtension(file.getOriginalFilename()));
+        try (InputStream input = file.getInputStream();
+             var output = Files.newOutputStream(targetFile,
+                     StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.SYNC)) {
+            input.transferTo(output);
+        }
     }
 
     /**
@@ -238,6 +278,471 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
                 throw new FileNotFoundException("Remote file not found");
             }
             return response.getBody();
+        }
+    }
+
+    @Override
+    public Optional<LinkedFileDownloadUrlDto> getDownloadUrl(String senderTenant, String code) {
+        if (!appProperties.isPresignedUrlEnabled()) {
+            return Optional.empty();
+        }
+
+        long expirationSeconds = appProperties.getPresignedUrlExpirationSeconds();
+        if (expirationSeconds < 1 || expirationSeconds > PresignedUrlRequestDto.MAX_EXPIRATION_SECONDS) {
+            throw new IllegalStateException("Configured presigned URL expiration must be between 1 and "
+                    + PresignedUrlRequestDto.MAX_EXPIRATION_SECONDS + " seconds");
+        }
+
+        LinkedFile file = linkedFileRepository.findByTenantIgnoreCaseAndCodeIgnoreCase(senderTenant, code)
+                .orElseThrow(() -> new LinkedFileNotFoundException(
+                        "with senderTenant: " + senderTenant + "/code:" + code));
+        if (isLocalStorage(file)) {
+            return Optional.empty();
+        }
+
+        PresignedUrlRequestDto request = new PresignedUrlRequestDto();
+        request.setMethod(PresignedUrlMethod.GET);
+        request.setExpirationSeconds(expirationSeconds);
+        String downloadFileName = StringUtils.hasText(file.getOriginalFileName())
+                ? file.getOriginalFileName() : file.getCode();
+        request.setResponseContentDisposition(ContentDisposition.attachment()
+                .filename(downloadFileName, StandardCharsets.UTF_8)
+                .build()
+                .toString());
+        ResponseEntity<PresignedUrlDto> response = smsStorageLinkedFileService.getPresignedUrl(
+                file.getTenant(),
+                file.getTenant(),
+                toSmsPath(normalizeRelativePath(file.getPath(), true)),
+                remoteObjectName(file),
+                request);
+
+        if (response == null || !response.getStatusCode().is2xxSuccessful()
+                || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())) {
+            throw new StoreFileException("SMS did not return a valid presigned download URL");
+        }
+
+        PresignedUrlDto signedUrl = response.getBody();
+        validatePresignedUrl(signedUrl.getUrl());
+        return Optional.of(LinkedFileDownloadUrlDto.builder()
+                .url(signedUrl.getUrl())
+                .expiresAt(signedUrl.getExpiresAt())
+                .build());
+    }
+
+    @Override
+    public LinkedFileUploadSessionDto initializeUpload(String senderTenant, LinkedFileUploadRequestDto request) {
+        validateDirectUploadConfiguration();
+        if (Boolean.TRUE.equals(appProperties.getLocalStorageActive())) {
+            throw new StoreFileException("Direct upload is available only for SMS-backed storage");
+        }
+        if (request == null) {
+            throw new StoreFileException("Upload metadata is required");
+        }
+        validateSinglePathSegment(senderTenant, "tenant");
+        validateFileName(request.getOriginalFileName());
+        if (request.getOriginalFileName().length() > SchemaConstantSize.FILE_NAME_SIZE) {
+            throw new StoreFileException("File name exceeds the supported length");
+        }
+        String normalizedPath = normalizeRelativePath(request.getPath(), false);
+        if (normalizedPath.length() > SchemaConstantSize.S_UPLOAD_PATH) {
+            throw new StoreFileException("Storage path exceeds the supported length");
+        }
+        long fileSize = request.getSize() == null ? 0 : request.getSize();
+        if (fileSize < 1 || fileSize > appProperties.getPresignedUploadMaxFileSizeBytes()) {
+            throw new StoreFileException("File size is outside the configured direct-upload limits");
+        }
+        validateContentType(request.getContentType());
+
+        String code = getNextCode();
+        validateFileCode(code);
+        if (linkedFileRepository.findByCodeIgnoreCase(code).isPresent()) {
+            throw new StoreFileException("Generated file code is already in use");
+        }
+        String extension = FilenameUtils.getExtension(request.getOriginalFileName());
+        if (extension.length() > SchemaConstantSize.EXTENSION_SIZE
+                || StringUtils.hasText(request.getFileCategory())
+                && request.getFileCategory().length() > SchemaConstantSize.S_NAME) {
+            throw new StoreFileException("Upload metadata exceeds the supported field lengths");
+        }
+        String storageObjectName = code + (StringUtils.hasText(extension) ? "." + extension : "");
+        if (storageObjectName.length() > SchemaConstantSize.FILE_NAME_SIZE) {
+            throw new StoreFileException("Generated storage object name exceeds the supported length");
+        }
+        boolean multipart = fileSize > appProperties.getPresignedUploadMultipartThresholdBytes();
+        long partSize = appProperties.getPresignedUploadMultipartPartSizeBytes();
+        if (multipart && (fileSize - 1) / partSize + 1 > 10_000) {
+            throw new StoreFileException("File requires more than the supported multipart part count");
+        }
+
+        Instant expiresAt = Instant.now().plusSeconds(appProperties.getPresignedUploadSessionExpirationSeconds());
+        LinkedFileUploadSession session = LinkedFileUploadSession.builder()
+                .id(UUID.randomUUID().toString())
+                .tenant(senderTenant)
+                .code(code)
+                .originalFileName(request.getOriginalFileName())
+                .path(normalizedPath)
+                .extension(extension)
+                .contentType(request.getContentType())
+                .fileCategory(request.getFileCategory())
+                .tags(request.getTags())
+                .expectedSize(fileSize)
+                .storageObjectName(storageObjectName)
+                .multipart(multipart)
+                .status(UPLOAD_STATUS_PENDING)
+                .expiresAt(expiresAt)
+                .build();
+
+        if (multipart) {
+            ResponseEntity<MultipartUploadDto> response = smsStorageLinkedFileService.initiateMultipartUpload(
+                    senderTenant, senderTenant, smsObjectKey(normalizedPath, storageObjectName));
+            if (response == null || !response.getStatusCode().is2xxSuccessful()
+                    || response.getBody() == null || !StringUtils.hasText(response.getBody().getUploadId())) {
+                throw new StoreFileException("SMS did not return a valid multipart upload session");
+            }
+            session.setMultipartUploadId(response.getBody().getUploadId());
+            try {
+                uploadSessionRepository.saveAndFlush(session);
+            } catch (RuntimeException e) {
+                try {
+                    smsStorageLinkedFileService.abortMultipartUpload(senderTenant, senderTenant,
+                            smsObjectKey(normalizedPath, storageObjectName), session.getMultipartUploadId());
+                } catch (RuntimeException cleanupFailure) {
+                    e.addSuppressed(cleanupFailure);
+                }
+                throw e;
+            }
+            return LinkedFileUploadSessionDto.builder()
+                    .sessionId(session.getId())
+                    .code(code)
+                    .multipart(true)
+                    .partSizeBytes(partSize)
+                    .expiresAt(expiresAt)
+                    .build();
+        }
+
+        PresignedUrlRequestDto options = new PresignedUrlRequestDto();
+        options.setMethod(PresignedUrlMethod.PUT);
+        options.setExpirationSeconds(appProperties.getPresignedUploadExpirationSeconds());
+        options.setContentType(request.getContentType());
+        ResponseEntity<PresignedUrlDto> response = smsStorageLinkedFileService.getPresignedUrl(
+                senderTenant, senderTenant, toSmsPath(normalizedPath), storageObjectName, options);
+        if (response == null || !response.getStatusCode().is2xxSuccessful()
+                || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())) {
+            throw new StoreFileException("SMS did not return a valid presigned upload URL");
+        }
+        PresignedUrlDto signedUrl = response.getBody();
+        if (signedUrl.getMethod() != PresignedUrlMethod.PUT) {
+            throw new StoreFileException("SMS returned a presigned URL with an unexpected HTTP method");
+        }
+        validatePresignedUrl(signedUrl.getUrl());
+        uploadSessionRepository.saveAndFlush(session);
+        return LinkedFileUploadSessionDto.builder()
+                .sessionId(session.getId())
+                .code(code)
+                .multipart(false)
+                .url(signedUrl.getUrl())
+                .method(signedUrl.getMethod().name())
+                .requiredHeaders(signedUrl.getRequiredHeaders())
+                .expiresAt(signedUrl.getExpiresAt())
+                .build();
+    }
+
+    @Override
+    public LinkedFileUploadPartUrlDto getUploadPartUrl(String senderTenant, String sessionId, int partNumber) {
+        if (!appProperties.isPresignedUploadEnabled()) {
+            throw new StoreFileException("Direct upload is disabled");
+        }
+        LinkedFileUploadSession session = findPendingUploadSession(senderTenant, sessionId);
+        if (!session.isMultipart()) {
+            throw new StoreFileException("Upload session does not use multipart transfer");
+        }
+        long partSize = appProperties.getPresignedUploadMultipartPartSizeBytes();
+        long partCount = (session.getExpectedSize() - 1) / partSize + 1;
+        if (partNumber < 1 || partNumber > partCount) {
+            throw new StoreFileException("Multipart part number is outside the expected range");
+        }
+        MultipartUploadPartRequestDto request = new MultipartUploadPartRequestDto(
+                smsObjectKey(session.getPath(), session.getStorageObjectName()),
+                session.getMultipartUploadId(), partNumber);
+        ResponseEntity<MultipartUploadPartUrlDto> response = smsStorageLinkedFileService.getMultipartUploadPartUrl(
+                senderTenant, senderTenant, request);
+        if (response == null || !response.getStatusCode().is2xxSuccessful()
+                || response.getBody() == null || !StringUtils.hasText(response.getBody().getUrl())
+                || response.getBody().getPartNumber() != partNumber) {
+            throw new StoreFileException("SMS did not return a valid multipart part URL");
+        }
+        validatePresignedUrl(response.getBody().getUrl());
+        return LinkedFileUploadPartUrlDto.builder()
+                .url(response.getBody().getUrl())
+                .partNumber(partNumber)
+                .expiresAt(response.getBody().getExpiresAt())
+                .build();
+    }
+
+    @Override
+    @Transactional(noRollbackFor = FileAlreadyExistsException.class)
+    public LinkedFile completeUpload(String senderTenant, String sessionId,
+                                    LinkedFileUploadCompleteRequestDto request) {
+        LinkedFileUploadSession session = uploadSessionRepository
+                .findForUpdateByIdAndTenant(sessionId, senderTenant)
+                .orElseThrow(() -> new LinkedFileNotFoundException("Upload session not found"));
+        if (UPLOAD_STATUS_COMPLETED.equals(session.getStatus())) {
+            return linkedFileRepository.findByTenantIgnoreCaseAndCodeIgnoreCase(senderTenant, session.getCode())
+                    .orElseThrow(() -> new IllegalStateException("Completed upload has no linked-file record"));
+        }
+        requireActiveSession(session);
+
+        if (session.isMultipart()) {
+            List<LinkedFileUploadCompleteRequestDto.Part> parts = request == null ? null : request.getParts();
+            validateMultipartParts(session, parts);
+            MultipartUploadCompletionDto completion = new MultipartUploadCompletionDto(
+                    smsObjectKey(session.getPath(), session.getStorageObjectName()),
+                    session.getMultipartUploadId(),
+                    parts.stream()
+                            .sorted(Comparator.comparingInt(LinkedFileUploadCompleteRequestDto.Part::getPartNumber))
+                            .map(part -> new MultipartUploadCompletionDto.Part(part.getPartNumber(), part.getEtag()))
+                            .toList());
+            try {
+                smsStorageLinkedFileService.completeMultipartUpload(senderTenant, senderTenant, completion);
+            } catch (RuntimeException completionFailure) {
+                try {
+                    getUploadedObjectMetadata(session);
+                } catch (RuntimeException metadataFailure) {
+                    completionFailure.addSuppressed(metadataFailure);
+                    throw new StoreFileException("SMS could not complete the multipart upload", completionFailure);
+                }
+            }
+        } else if (request != null && request.getParts() != null && !request.getParts().isEmpty()) {
+            throw new StoreFileException("Single-part upload completion must not include multipart parts");
+        }
+
+        StorageObjectMetadataDto metadata = getUploadedObjectMetadata(session);
+        if (metadata.getSize() != session.getExpectedSize()) {
+            throw new StoreFileException("Uploaded object size does not match the initialized upload");
+        }
+        CRC16CRC32Helper.Checksums checksums = calculateRemoteChecksums(session);
+        if (checksums.size() != session.getExpectedSize()) {
+            throw new StoreFileException("Uploaded object content size does not match the initialized upload");
+        }
+
+        long existingCount = linkedFileRepository
+                .countByTenantIgnoreCaseAndOriginalFileName(senderTenant, session.getOriginalFileName());
+        if (Boolean.TRUE.equals(appProperties.getDoNotDuplicate()) && existingCount > 0) {
+            LinkedFile latestFile = linkedFileRepository
+                    .findFirstByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(
+                            senderTenant, session.getOriginalFileName())
+                    .orElseThrow(() -> new IllegalStateException("File count and latest file query are inconsistent"));
+            if (checksums.crc32() == latestFile.getCrc32() && checksums.crc16() == latestFile.getCrc16()) {
+                deleteRemoteUploadObject(session);
+                session.setStatus(UPLOAD_STATUS_CANCELLED);
+                uploadSessionRepository.save(session);
+                throw new FileAlreadyExistsException("Duplicate file: " + session.getOriginalFileName());
+            }
+        }
+
+        Category category = resolveCategory(session.getFileCategory());
+        LinkedFile linkedFile = LinkedFile.builder()
+                .code(session.getCode())
+                .originalFileName(session.getOriginalFileName())
+                .extension(session.getExtension())
+                .tenant(senderTenant)
+                .tags(session.getTags())
+                .crc16(checksums.crc16())
+                .crc32(checksums.crc32())
+                .size(checksums.size())
+                .path(session.getPath())
+                .fileCategory(category == null ? null : category.getName())
+                .mimetype(session.getContentType())
+                .version(existingCount + 1)
+                .storageBackend(STORAGE_BACKEND_SMS)
+                .storageObjectName(session.getStorageObjectName())
+                .build();
+        linkedFileRepository.save(linkedFile);
+        session.setStatus(UPLOAD_STATUS_COMPLETED);
+        uploadSessionRepository.save(session);
+        return linkedFile;
+    }
+
+    @Override
+    public void cancelUpload(String senderTenant, String sessionId) {
+        LinkedFileUploadSession session = uploadSessionRepository
+                .findForUpdateByIdAndTenant(sessionId, senderTenant)
+                .orElseThrow(() -> new LinkedFileNotFoundException("Upload session not found"));
+        if (UPLOAD_STATUS_CANCELLED.equals(session.getStatus())
+                || UPLOAD_STATUS_EXPIRED.equals(session.getStatus())) {
+            return;
+        }
+        if (UPLOAD_STATUS_COMPLETED.equals(session.getStatus())) {
+            throw new StoreFileException("A completed upload cannot be cancelled");
+        }
+        cleanupRemoteUpload(session);
+        session.setStatus(UPLOAD_STATUS_CANCELLED);
+        uploadSessionRepository.save(session);
+    }
+
+    @Scheduled(fixedDelayString = "${app.dms.presigned-upload.cleanup-delay-ms:600000}")
+    public void cleanupExpiredUploadSessions() {
+        Instant now = Instant.now();
+        List<LinkedFileUploadSession> expired =
+                uploadSessionRepository.findAllByStatusAndExpiresAtBefore(UPLOAD_STATUS_PENDING, now);
+        for (LinkedFileUploadSession session : expired) {
+            try {
+                cleanupRemoteUpload(session);
+                session.setStatus(UPLOAD_STATUS_EXPIRED);
+                uploadSessionRepository.save(session);
+            } catch (Exception e) {
+                log.warn("Failed to clean up expired DMS upload session {}", session.getId(), e);
+            }
+        }
+        List<LinkedFileUploadSession> terminal = uploadSessionRepository.findAllByStatusInAndExpiresAtBefore(
+                List.of(UPLOAD_STATUS_CANCELLED, UPLOAD_STATUS_EXPIRED), now);
+        for (LinkedFileUploadSession session : terminal) {
+            try {
+                if (UPLOAD_STATUS_CANCELLED.equals(session.getStatus()) && !session.isMultipart()) {
+                    cleanupRemoteUpload(session);
+                }
+                uploadSessionRepository.delete(session);
+            } catch (Exception e) {
+                log.warn("Failed to remove terminal DMS upload session {}", session.getId(), e);
+            }
+        }
+        List<LinkedFileUploadSession> completed = uploadSessionRepository
+                .findAllByStatusInAndExpiresAtBefore(List.of(UPLOAD_STATUS_COMPLETED), now);
+        uploadSessionRepository.deleteAll(completed);
+    }
+
+    private void validateDirectUploadConfiguration() {
+        if (!appProperties.isPresignedUploadEnabled()) {
+            throw new StoreFileException("Direct upload is disabled");
+        }
+        long expiration = appProperties.getPresignedUploadExpirationSeconds();
+        long sessionExpiration = appProperties.getPresignedUploadSessionExpirationSeconds();
+        long threshold = appProperties.getPresignedUploadMultipartThresholdBytes();
+        long partSize = appProperties.getPresignedUploadMultipartPartSizeBytes();
+        long maximumSize = appProperties.getPresignedUploadMaxFileSizeBytes();
+        if (expiration < 1 || expiration > PresignedUrlRequestDto.MAX_EXPIRATION_SECONDS
+                || sessionExpiration < expiration || sessionExpiration > PresignedUrlRequestDto.MAX_EXPIRATION_SECONDS
+                || threshold < 1 || partSize < MIN_MULTIPART_PART_SIZE_BYTES
+                || maximumSize < 1 || threshold > maximumSize) {
+            throw new IllegalStateException("Direct-upload settings are outside the supported ranges");
+        }
+    }
+
+    private void validateContentType(String contentType) {
+        if (contentType != null && (contentType.length() > 255
+                || contentType.chars().anyMatch(character -> character < 0x20 || character == 0x7f))) {
+            throw new StoreFileException("Invalid content type");
+        }
+    }
+
+    private LinkedFileUploadSession findPendingUploadSession(String senderTenant, String sessionId) {
+        LinkedFileUploadSession session = uploadSessionRepository.findByIdAndTenantIgnoreCase(sessionId, senderTenant)
+                .orElseThrow(() -> new LinkedFileNotFoundException("Upload session not found"));
+        requireActiveSession(session);
+        return session;
+    }
+
+    private void requireActiveSession(LinkedFileUploadSession session) {
+        if (!UPLOAD_STATUS_PENDING.equals(session.getStatus())) {
+            throw new StoreFileException("Upload session is no longer active");
+        }
+        if (!session.getExpiresAt().isAfter(Instant.now())) {
+            throw new StoreFileException("Upload session has expired");
+        }
+    }
+
+    private void validateMultipartParts(LinkedFileUploadSession session,
+                                        List<LinkedFileUploadCompleteRequestDto.Part> parts) {
+        if (parts == null || parts.isEmpty()) {
+            throw new StoreFileException("Multipart completion requires uploaded parts");
+        }
+        long partSize = appProperties.getPresignedUploadMultipartPartSizeBytes();
+        long expectedPartCount = (session.getExpectedSize() - 1) / partSize + 1;
+        if (parts.size() != expectedPartCount
+                || parts.stream().anyMatch(part -> part == null || !StringUtils.hasText(part.getEtag())
+                || part.getEtag().length() > 1024
+                || part.getEtag().chars().anyMatch(character -> character < 0x20 || character == 0x7f))
+                || parts.stream().map(LinkedFileUploadCompleteRequestDto.Part::getPartNumber).distinct().count()
+                != parts.size()
+                || parts.stream().anyMatch(part -> part.getPartNumber() < 1
+                || part.getPartNumber() > expectedPartCount)) {
+            throw new StoreFileException("Multipart completion parts do not match the initialized upload");
+        }
+    }
+
+    private StorageObjectMetadataDto getUploadedObjectMetadata(LinkedFileUploadSession session) {
+        ResponseEntity<StorageObjectMetadataDto> response = smsStorageLinkedFileService.getMetadata(
+                session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
+                session.getStorageObjectName(), null);
+        if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            throw new StoreFileException("SMS did not confirm the uploaded object");
+        }
+        return response.getBody();
+    }
+
+    private CRC16CRC32Helper.Checksums calculateRemoteChecksums(LinkedFileUploadSession session) {
+        ResponseEntity<Resource> response = smsStorageLinkedFileService.download(
+                session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
+                session.getStorageObjectName(), null);
+        if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            throw new StoreFileException("SMS could not provide the uploaded content for validation");
+        }
+        try (InputStream input = response.getBody().getInputStream()) {
+            return CRC16CRC32Helper.calculate(input);
+        } catch (IOException e) {
+            throw new StoreFileException("Unable to validate uploaded content from SMS", e);
+        }
+    }
+
+    private void cleanupRemoteUpload(LinkedFileUploadSession session) {
+        if (session.isMultipart() && StringUtils.hasText(session.getMultipartUploadId())) {
+            try {
+                ResponseEntity<Object> response = smsStorageLinkedFileService.abortMultipartUpload(
+                        session.getTenant(), session.getTenant(),
+                        smsObjectKey(session.getPath(), session.getStorageObjectName()),
+                        session.getMultipartUploadId());
+                if (response != null && response.getStatusCode().is2xxSuccessful()) {
+                    return;
+                }
+            } catch (RuntimeException abortFailure) {
+                try {
+                    deleteRemoteUploadObject(session);
+                    return;
+                } catch (RuntimeException deleteFailure) {
+                    abortFailure.addSuppressed(deleteFailure);
+                    throw new StoreFileException("SMS refused multipart upload cleanup", abortFailure);
+                }
+            }
+            deleteRemoteUploadObject(session);
+        } else {
+            deleteRemoteUploadObject(session);
+        }
+    }
+
+    private void deleteRemoteUploadObject(LinkedFileUploadSession session) {
+        ResponseEntity<Object> response = smsStorageLinkedFileService.delete(
+                session.getTenant(), session.getTenant(), toSmsPath(session.getPath()),
+                session.getStorageObjectName());
+        if (response == null || !response.getStatusCode().is2xxSuccessful()) {
+            throw new StoreFileException("SMS refused deletion of the unpublished upload object");
+        }
+    }
+
+    private String smsObjectKey(String normalizedPath, String fileName) {
+        String smsPath = normalizedPath.toLowerCase(java.util.Locale.ROOT);
+        return StringUtils.hasText(smsPath) ? smsPath + "/" + fileName : fileName;
+    }
+
+    private void validatePresignedUrl(String url) {
+        try {
+            URI uri = URI.create(url);
+            String scheme = uri.getScheme();
+            if (!uri.isAbsolute() || !StringUtils.hasText(uri.getHost())
+                    || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
+                throw new StoreFileException("SMS returned an invalid presigned URL");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new StoreFileException("SMS returned an invalid presigned URL", e);
         }
     }
 
@@ -311,9 +816,7 @@ public class LinkedFileService extends CodeAssignableTenantService<Long, LinkedF
      */
     @Override
     public LinkedFile searchByOriginalFileName(String senderTenant, String originalFileName) throws IOException {
-        return linkedFileRepository.findByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(senderTenant, originalFileName)
-                .stream()
-                .reduce((first, second) -> second) // Get last (most recent)
+        return linkedFileRepository.findFirstByTenantIgnoreCaseAndOriginalFileNameOrderByCreateDateDesc(senderTenant, originalFileName)
                 .orElseThrow(() -> new FileNotFoundException("File not found with tenant:" + senderTenant + " originalFileName:" + originalFileName));
     }
 

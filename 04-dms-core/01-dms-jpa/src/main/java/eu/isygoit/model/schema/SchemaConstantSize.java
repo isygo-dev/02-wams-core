@@ -5,6 +5,11 @@ package eu.isygoit.model.schema;
  */
 public interface SchemaConstantSize extends ComSchemaConstantSize {
 
+    int S_UPLOAD_PATH = 255;
+    int S_UPLOAD_CONTENT_TYPE = 255;
+    int S_UPLOAD_STATUS = 16;
+    int S_UUID = 36;
+
     /**
      * The constant S_TOKEN.
      */

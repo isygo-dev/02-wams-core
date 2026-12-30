@@ -3,6 +3,7 @@ package eu.isygoit.ui.dms.views.linkedFile;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -13,6 +14,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.StreamResource;
 import com.vaadin.flow.theme.lumo.LumoUtility;
+import eu.isygoit.dto.common.LinkedFileDownloadUrlDto;
 import eu.isygoit.dto.common.LinkedFileResponseDto;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.dms.LinkedFileService;
@@ -134,10 +136,39 @@ public class LinkedFileCard extends BaseCodeAssignableCard<LinkedFileManagementV
     private void downloadFile() {
         parentView.showLoading(true);
         try {
+            ResponseEntity<LinkedFileDownloadUrlDto> downloadUrlResponse =
+                    objectService.getDownloadUrl(file.getCode());
+            if (downloadUrlResponse.getStatusCode().is2xxSuccessful()
+                    && downloadUrlResponse.getBody() != null
+                    && StringUtils.hasText(downloadUrlResponse.getBody().getUrl())) {
+                UI.getCurrent().getPage().open(downloadUrlResponse.getBody().getUrl(), "_blank");
+                return;
+            }
+            if (downloadUrlResponse.getStatusCode().value() != 501) {
+                showDownloadError();
+                return;
+            }
+            downloadThroughDms();
+        } catch (FeignException ex) {
+            if (ex.status() == 501) {
+                downloadThroughDms();
+                return;
+            }
+            log.error("Failed to generate direct download URL", ex);
+            showDownloadError();
+        } catch (Exception ex) {
+            log.error("Failed to generate direct download URL", ex);
+            showDownloadError();
+        } finally {
+            parentView.showLoading(false);
+        }
+    }
+
+    private void downloadThroughDms() {
+        try {
             ResponseEntity<Resource> response = objectService.download(file.getCode());
             if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                Notification.show(I18n.t("dms.linkedfile.card.download.error"), 5000, Notification.Position.BOTTOM_END)
-                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+                showDownloadError();
                 return;
             }
 
@@ -152,15 +183,16 @@ public class LinkedFileCard extends BaseCodeAssignableCard<LinkedFileManagementV
             downloadAnchor.getElement().executeJs("this.click(); this.remove();");
         } catch (FeignException ex) {
             log.error("Download failed", ex);
-            Notification.show(I18n.t("dms.linkedfile.card.download.error"), 5000, Notification.Position.BOTTOM_END)
-                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            showDownloadError();
         } catch (IOException ex) {
             log.error("Failed to read downloaded file content", ex);
-            Notification.show(I18n.t("dms.linkedfile.card.download.error"), 5000, Notification.Position.BOTTOM_END)
-                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
-        } finally {
-            parentView.showLoading(false);
+            showDownloadError();
         }
+    }
+
+    private void showDownloadError() {
+        Notification.show(I18n.t("dms.linkedfile.card.download.error"), 5000, Notification.Position.BOTTOM_END)
+                .addThemeVariants(NotificationVariant.LUMO_ERROR);
     }
 
     @Override

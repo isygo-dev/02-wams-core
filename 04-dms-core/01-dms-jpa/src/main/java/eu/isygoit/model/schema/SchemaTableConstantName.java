@@ -16,6 +16,8 @@ public interface SchemaTableConstantName extends ComSchemaTableConstantName {
      */
     String T_LINKED_FILE = "T_LINKED_FILE";
 
+    String T_LINKED_FILE_UPLOAD_SESSION = "T_LINKED_FILE_UPLOAD_SESSION";
+
 
     /**
      * The constant T_CATEGORY.

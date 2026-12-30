@@ -99,6 +99,8 @@ Ce document est un plan uniquement : aucun code applicatif n’est modifié à c
 
 ### Étape 4 — Ajouter l’upload direct pré-signé vers SMS
 
+**État d’avancement : API serveur en cours.** Les contrats DMS PUT/multipart, les sessions JPA tenant-bound, leur expiration/annulation, la vérification de taille et les sommes CRC à la finalisation sont ajoutés. Le CRC est calculé en relisant le contenu depuis SMS afin de conserver `no-duplicate`. L’intégration navigateur Vaadin et la validation CORS fournisseur restent à faire ; l’upload direct reste donc désactivé par défaut et l’UI conserve le flux proxifié.
+
 - Ajouter un endpoint DMS d’initialisation d’upload qui valide le tenant depuis le contexte authentifié, les métadonnées et les contraintes de fichier ; générer un code/une clé stable avant de demander une URL SMS PUT.
 - Pour les fichiers dépassant un seuil configurable ou selon la capacité du fournisseur, orchestrer les routes SMS multipart déjà disponibles : initiation, URLs signées par partie, finalisation et annulation. Ne pas exposer au client un `tenant`, bucket ou objet arbitraire.
 - Faire envoyer le contenu directement du navigateur vers le stockage SMS avec les méthodes et en-têtes exigés par `PresignedUrlDto`. Pour Vaadin, définir le contrat entre les endpoints DMS et le composant frontend ; vérifier les règles CORS pour PUT, multipart et les en-têtes ETag.

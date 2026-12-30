@@ -1,6 +1,11 @@
 package eu.isygoit.service;
 
 import eu.isygoit.com.rest.service.tenancy.ICrudTenantServiceOperations;
+import eu.isygoit.dto.common.LinkedFileDownloadUrlDto;
+import eu.isygoit.dto.common.LinkedFileUploadCompleteRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadPartUrlDto;
+import eu.isygoit.dto.common.LinkedFileUploadRequestDto;
+import eu.isygoit.dto.common.LinkedFileUploadSessionDto;
 import eu.isygoit.dto.common.LinkedFileRequestDto;
 import eu.isygoit.model.LinkedFile;
 import org.springframework.core.io.Resource;
@@ -8,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The interface Linked file service.
@@ -82,4 +88,14 @@ public interface ILinkedFileService extends ICrudTenantServiceOperations<Long, L
      * @throws IOException the io exception
      */
     Resource download(String tenant, String code) throws IOException;
+
+    Optional<LinkedFileDownloadUrlDto> getDownloadUrl(String tenant, String code);
+
+    LinkedFileUploadSessionDto initializeUpload(String tenant, LinkedFileUploadRequestDto request);
+
+    LinkedFileUploadPartUrlDto getUploadPartUrl(String tenant, String sessionId, int partNumber);
+
+    LinkedFile completeUpload(String tenant, String sessionId, LinkedFileUploadCompleteRequestDto request);
+
+    void cancelUpload(String tenant, String sessionId);
 }

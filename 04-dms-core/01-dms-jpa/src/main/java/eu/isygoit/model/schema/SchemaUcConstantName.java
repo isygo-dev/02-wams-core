@@ -38,4 +38,5 @@ public interface SchemaUcConstantName extends ComSchemaUcConstantName {
      * The constant UC_LINKED_FILE_CODE.
      */
     String UC_LINKED_FILE_CODE = "UC_LINKED_FILE_CODE";
+    String UC_LINKED_FILE_UPLOAD_SESSION_CODE = "UC_LINKED_FILE_UPLOAD_SESSION_CODE";
 }

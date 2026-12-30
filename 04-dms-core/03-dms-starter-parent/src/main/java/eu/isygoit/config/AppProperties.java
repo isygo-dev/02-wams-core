@@ -16,6 +16,30 @@ public class AppProperties extends ComAppProperties {
     @Value("${app.dms.no-duplicate}")
     private Boolean doNotDuplicate;
 
+    @Value("${app.dms.presigned-url.enabled:false}")
+    private boolean presignedUrlEnabled;
+
+    @Value("${app.dms.presigned-url.expiration-seconds:7200}")
+    private long presignedUrlExpirationSeconds;
+
+    @Value("${app.dms.presigned-upload.enabled:false}")
+    private boolean presignedUploadEnabled;
+
+    @Value("${app.dms.presigned-upload.expiration-seconds:900}")
+    private long presignedUploadExpirationSeconds;
+
+    @Value("${app.dms.presigned-upload.session-expiration-seconds:1800}")
+    private long presignedUploadSessionExpirationSeconds;
+
+    @Value("${app.dms.presigned-upload.multipart-threshold-bytes:52428800}")
+    private long presignedUploadMultipartThresholdBytes;
+
+    @Value("${app.dms.presigned-upload.multipart-part-size-bytes:10485760}")
+    private long presignedUploadMultipartPartSizeBytes;
+
+    @Value("${app.dms.presigned-upload.max-file-size-bytes:5368709120}")
+    private long presignedUploadMaxFileSizeBytes;
+
     /**
      * When true, the application refuses to start if a security-critical setting is missing or still has its
      * well-known default value (internal HMAC key, JWT secret). Default false only logs warnings.

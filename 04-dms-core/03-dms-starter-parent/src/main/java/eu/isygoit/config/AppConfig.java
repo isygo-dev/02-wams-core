@@ -10,6 +10,7 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cloud.openfeign.support.SpringEncoder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -20,6 +21,7 @@ import java.util.Map;
 @Configuration
 @EnableCaching //https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html
 @EnableConfigurationProperties(AppProperties.class)
+@EnableScheduling
 public class AppConfig {
 
     /**
