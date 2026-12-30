@@ -64,4 +64,10 @@ public class LinkedFile extends LinkedFileModel<Long> implements ITenantAssignab
     @Criteria(1)
     @Column(name = ComSchemaColumnConstantName.C_CATEGORY, length = SchemaConstantSize.S_NAME)
     private String fileCategory;
+
+    @Column(name = SchemaColumnConstantName.C_STORAGE_BACKEND, length = 16)
+    private String storageBackend;
+
+    @Column(name = SchemaColumnConstantName.C_STORAGE_OBJECT_NAME, length = SchemaConstantSize.FILE_NAME_SIZE)
+    private String storageObjectName;
 }

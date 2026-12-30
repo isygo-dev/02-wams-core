@@ -34,6 +34,9 @@ public interface SchemaColumnConstantName extends ComSchemaColumnConstantName {
      */
     String C_PATH = "PATH";
 
+    String C_STORAGE_BACKEND = "STORAGE_BACKEND";
+    String C_STORAGE_OBJECT_NAME = "STORAGE_OBJECT_NAME";
+
 
     /**
      * The constant C_TENANT.
