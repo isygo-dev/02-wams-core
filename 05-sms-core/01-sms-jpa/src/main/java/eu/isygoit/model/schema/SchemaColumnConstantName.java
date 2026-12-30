@@ -35,4 +35,5 @@ public interface SchemaColumnConstantName extends ComSchemaColumnConstantName {
     String C_USER_NAME = "USER_NAME";
     String C_NAMESPACE = "NAMESPACE";
     String C_REGION = "REGION";
+    String C_API_VERSION = "API_VERSION";
 }

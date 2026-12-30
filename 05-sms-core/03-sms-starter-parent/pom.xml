@@ -111,6 +111,16 @@
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.google.cloud</groupId>
+            <artifactId>google-cloud-storage</artifactId>
+            <version>2.82.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-storage-blob</artifactId>
+            <version>12.37.2</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -125,5 +135,3 @@
         </resources>
     </build>
 </project>
-
-

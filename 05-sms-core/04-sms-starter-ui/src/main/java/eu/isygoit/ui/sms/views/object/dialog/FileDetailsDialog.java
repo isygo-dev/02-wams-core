@@ -9,8 +9,8 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import eu.isygoit.i18n.I18n;
+import eu.isygoit.dto.data.StorageObjectMetadataDto;
 import eu.isygoit.remote.sms.ObjectStorageService;
-import eu.isygoit.s3.object.MetaData;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.common.files.LinkedFilesSupport;
 import eu.isygoit.ui.sms.views.common.SmsDetailsDialog;
@@ -94,9 +94,9 @@ public class FileDetailsDialog extends SmsDetailsDialog {
         metadataLayout.add(new Span(I18n.t("sms.objects.details.loading.metadata")));
 
         try {
-            ResponseEntity<MetaData> response = objectStorageService.getMetadata(
+            ResponseEntity<StorageObjectMetadataDto> response = objectStorageService.getMetadata(
                     tenant, bucketName, file.getPath(), file.getFileName(), file.getVersionID());
-            MetaData meta = response.getBody();
+            StorageObjectMetadataDto meta = response.getBody();
             metadataLayout.removeAll();
             if (meta != null) {
                 displayMetadata(meta);
@@ -115,7 +115,7 @@ public class FileDetailsDialog extends SmsDetailsDialog {
     }
 
 
-    private void displayMetadata(MetaData meta) {
+    private void displayMetadata(StorageObjectMetadataDto meta) {
         Div grid = createDetailGrid();
 
         addFieldToGrid(grid, VaadinIcon.FILE_O,

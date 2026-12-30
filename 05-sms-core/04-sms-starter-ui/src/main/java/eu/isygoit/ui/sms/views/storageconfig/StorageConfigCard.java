@@ -8,6 +8,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.theme.lumo.LumoUtility;
 import eu.isygoit.dto.data.StorageConfigDto;
+import eu.isygoit.enums.IEnumStorage;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.sms.StorageConfigService;
 import eu.isygoit.ui.common.card.BaseCard;
@@ -46,7 +47,9 @@ public class StorageConfigCard extends BaseCard<StorageConfigManagementView, Sto
         titleLayout.setSpacing(true);
         titleLayout.addClassName("wams-title-row");
 
-        String displayName = config.getUserName() != null ? config.getUserName() : I18n.t("sms.storageconfig.card.default.name", config.getId());
+        String displayName = config.getTenant() != null
+                ? config.getTenant()
+                : I18n.t("sms.storageconfig.card.default.name", config.getId());
         Span titleSpan = buildTitleSpan(displayName, config.getUrl());
 
         titleLayout.add(titleSpan);
@@ -79,7 +82,10 @@ public class StorageConfigCard extends BaseCard<StorageConfigManagementView, Sto
     @Override
     protected void buildBodyRows() {
         add(createIconRow(VaadinIcon.BUILDING, I18n.t("sms.storageconfig.card.tenant"), config.getTenant()));
-        add(createIconRow(VaadinIcon.USER, I18n.t("sms.storageconfig.card.username"), config.getUserName()));
+        String identityLabel = config.getType() == IEnumStorage.Types.GCS
+                ? I18n.t("sms.storageconfig.dialog.field.username.gcs")
+                : I18n.t("sms.storageconfig.card.username");
+        add(createIconRow(VaadinIcon.USER, identityLabel, config.getUserName()));
         add(createIconRow(VaadinIcon.LINK, I18n.t("sms.storageconfig.card.url"), config.getUrl()));
         add(createIconRow(VaadinIcon.KEY, I18n.t("sms.storageconfig.card.password"), "••••••••"));
     }

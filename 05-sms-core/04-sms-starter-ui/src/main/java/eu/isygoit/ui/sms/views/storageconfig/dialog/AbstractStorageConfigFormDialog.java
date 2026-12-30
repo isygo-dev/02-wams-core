@@ -18,7 +18,7 @@ import org.springframework.http.ResponseEntity;
 
 /**
  * Shared form of the storage configuration create/update dialogs: every editable
- * {@link StorageConfigDto} field (tenant, type, userName, password, url) is
+ * {@link StorageConfigDto} field (tenant, type, userName, password, url, region) is
  * declared here once. {@code id} is never shown; audit fields are only displayed
  * in the details dialog. Subclasses decide how the DTO is persisted and whether
  * the password is mandatory (create) or left empty to keep the current one (update).
@@ -37,6 +37,8 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
     TextField userNameField;
     PasswordField passwordField;
     TextField urlField;
+    TextField regionField;
+    TextField apiVersionField;
 
     AbstractStorageConfigFormDialog(String title,
                                     Runnable onSuccess,
@@ -77,6 +79,7 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
         typeCombo.setRequiredIndicatorVisible(true);
         typeCombo.setPlaceholder(I18n.t("sms.storageconfig.dialog.field.type.placeholder"));
         typeCombo.setWidthFull();
+        typeCombo.addValueChangeListener(event -> updateProviderHints());
 
         userNameField = new TextField(I18n.t("sms.storageconfig.dialog.field.username"));
         userNameField.setRequired(true);
@@ -93,15 +96,24 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
         passwordField.setWidthFull();
 
         urlField = new TextField(I18n.t("sms.storageconfig.dialog.field.url"));
-        urlField.setRequired(true);
-        urlField.setRequiredIndicatorVisible(true);
+        urlField.setRequired(false);
+        urlField.setRequiredIndicatorVisible(false);
         urlField.setPlaceholder(I18n.t("sms.storageconfig.dialog.field.url.placeholder"));
         urlField.setWidthFull();
 
+        regionField = new TextField(I18n.t("sms.storageconfig.dialog.field.region"));
+        regionField.setPlaceholder(I18n.t("sms.storageconfig.dialog.field.region.placeholder"));
+        regionField.setWidthFull();
+
+        apiVersionField = new TextField(I18n.t("sms.storageconfig.dialog.field.apiVersion"));
+        apiVersionField.setPlaceholder(I18n.t("sms.storageconfig.dialog.field.apiVersion.placeholder"));
+        apiVersionField.setWidthFull();
+
         FormLayout form = DialogLayout.responsiveForm();
-        form.add(tenantField, typeCombo, userNameField, passwordField, urlField);
+        form.add(tenantField, typeCombo, userNameField, passwordField, regionField, apiVersionField, urlField);
         form.setColspan(urlField, 2);
         addContent(form);
+        updateProviderHints();
     }
 
     /**
@@ -112,6 +124,8 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
         typeCombo.setValue(dto.getType());
         userNameField.setValue(dto.getUserName() != null ? dto.getUserName() : "");
         urlField.setValue(dto.getUrl() != null ? dto.getUrl() : "");
+        regionField.setValue(dto.getRegion() != null ? dto.getRegion() : "");
+        apiVersionField.setValue(dto.getApiVersion() != null ? dto.getApiVersion() : "");
     }
 
     private boolean isValid() {
@@ -131,11 +145,39 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
             append(I18n.t("sms.storageconfig.dialog.field.password.required"));
             return false;
         }
-        if (urlField.getValue() == null || urlField.getValue().isBlank()) {
-            append(I18n.t("sms.storageconfig.dialog.field.url.required"));
-            return false;
-        }
         return true;
+    }
+
+    private void updateProviderHints() {
+        boolean gcs = typeCombo.getValue() == IEnumStorage.Types.GCS;
+        boolean azureStack = typeCombo.getValue() == IEnumStorage.Types.AZURE_STACK;
+        apiVersionField.setVisible(azureStack);
+        apiVersionField.setRequired(false);
+        apiVersionField.setRequiredIndicatorVisible(false);
+        userNameField.setLabel(I18n.t(gcs
+                ? "sms.storageconfig.dialog.field.username.gcs"
+                : "sms.storageconfig.dialog.field.username"));
+        userNameField.setPlaceholder(I18n.t(gcs
+                ? "sms.storageconfig.dialog.field.username.gcs.placeholder"
+                : "sms.storageconfig.dialog.field.username.placeholder"));
+        passwordField.setLabel(I18n.t(gcs
+                ? "sms.storageconfig.dialog.field.password.gcs"
+                : "sms.storageconfig.dialog.field.password"));
+        passwordField.setPlaceholder(I18n.t(gcs
+                ? passwordRequired
+                ? "sms.storageconfig.dialog.field.password.gcs.placeholder"
+                : "sms.storageconfig.dialog.field.password.gcs.update.placeholder"
+                : passwordRequired
+                ? "sms.storageconfig.dialog.field.password.placeholder"
+                : "sms.storageconfig.dialog.field.password.update.placeholder"));
+        urlField.setPlaceholder(I18n.t(gcs
+                ? "sms.storageconfig.dialog.field.url.gcs.placeholder"
+                : "sms.storageconfig.dialog.field.url.placeholder"));
+        regionField.setPlaceholder(I18n.t(gcs
+                ? "sms.storageconfig.dialog.field.region.gcs.placeholder"
+                : "sms.storageconfig.dialog.field.region.placeholder"));
+        urlField.setRequired(false);
+        urlField.setRequiredIndicatorVisible(false);
     }
 
     @Override
@@ -155,6 +197,10 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
                 dto.setPassword(passwordField.getValue());
             }
             dto.setUrl(urlField.getValue().trim());
+            dto.setRegion(regionField.getValue() == null || regionField.getValue().isBlank()
+                    ? null : regionField.getValue().trim());
+            dto.setApiVersion(apiVersionField.getValue() == null || apiVersionField.getValue().isBlank()
+                    ? null : apiVersionField.getValue().trim());
 
             ResponseEntity<StorageConfigDto> response = persist(dto);
             if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {

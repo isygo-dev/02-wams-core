@@ -8,14 +8,20 @@ import eu.isygoit.com.rest.controller.impl.ControllerExceptionHandler;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
 import eu.isygoit.dto.data.FileTagsDto;
+import eu.isygoit.dto.data.MultipartUploadCompletionDto;
+import eu.isygoit.dto.data.MultipartUploadDto;
+import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
+import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
+import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.PresignedUrlDto;
+import eu.isygoit.dto.data.PresignedUrlRequestDto;
+import eu.isygoit.dto.data.StorageObjectMetadataDto;
 import eu.isygoit.dto.exception.ObjectStorageException;
 import eu.isygoit.enums.IEnumLogicalOperator;
 import eu.isygoit.exception.handler.SmsExceptionHandler;
 import eu.isygoit.factory.StorageFactoryService;
 import eu.isygoit.model.StorageConfig;
-import eu.isygoit.s3.object.MetaData;
 import eu.isygoit.service.IStorageConfigService;
-import io.minio.messages.DeleteObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
@@ -189,17 +195,33 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             String files) {
         log.info("deleteObjects request received");
         try {
-            List<DeleteObject> objectsMap = new LinkedList<>();
+            List<ObjectDeleteRequestDto> objectsMap = new LinkedList<>();
             List<String> objectsList = Arrays.stream(files.split("[,:]")).toList();
             if (!CollectionUtils.isEmpty(objectsList)) {
                 objectsList.forEach(d -> {
-                    objectsMap.add(new DeleteObject(d));
+                    objectsMap.add(new ObjectDeleteRequestDto(d, null));
                 });
             }
             StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
             storageFactoryService.getService(config.getType()).deleteObjects(config,
                     bucketName.toLowerCase(),
                     objectsMap);
+            return ResponseFactory.responseOk();
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<Object> deleteObjectsBatch(
+            String tenant,
+            String bucketName,
+            List<ObjectDeleteRequestDto> objects) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            storageFactoryService.getService(config.getType()).deleteObjects(
+                    config, bucketName.toLowerCase(), objects);
             return ResponseFactory.responseOk();
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
@@ -271,7 +293,7 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
     }
 
     @Override
-    public ResponseEntity<MetaData> getMetadata(
+    public ResponseEntity<StorageObjectMetadataDto> getMetadata(
             String tenant,
             String bucketName,
             String path,
@@ -283,7 +305,7 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
             StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
             // Combine path and fileName into the full object name
             String objectName = path.replace("#", "/").toLowerCase() + "/" + fileName;
-            MetaData metaData = storageFactoryService.getService(config.getType())
+            StorageObjectMetadataDto metaData = storageFactoryService.getService(config.getType())
                     .getMetaData(config,
                             bucketName.toLowerCase(),
                             objectName,
@@ -311,6 +333,79 @@ public class ObjectStorageController extends ControllerExceptionHandler implemen
                             bucketName.toLowerCase(),
                             objectName);
             return ResponseEntity.ok(url);
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<PresignedUrlDto> getPresignedUrl(
+            String tenant,
+            String bucketName,
+            String path,
+            String fileName,
+            PresignedUrlRequestDto options) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            String objectName = path.replace("#", "/").toLowerCase() + "/" + fileName;
+            PresignedUrlDto signedUrl = storageFactoryService.getService(config.getType())
+                    .getPresignedUrl(config, bucketName.toLowerCase(), objectName, options);
+            return ResponseEntity.ok(signedUrl);
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<MultipartUploadDto> initiateMultipartUpload(
+            String tenant, String bucketName, String objectName) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            return ResponseEntity.ok(storageFactoryService.getService(config.getType())
+                    .initiateMultipartUpload(config, bucketName.toLowerCase(), objectName));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<MultipartUploadPartUrlDto> getMultipartUploadPartUrl(
+            String tenant, String bucketName, MultipartUploadPartRequestDto request) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            return ResponseEntity.ok(storageFactoryService.getService(config.getType())
+                    .getMultipartUploadPartUrl(config, bucketName.toLowerCase(), request));
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<Object> completeMultipartUpload(
+            String tenant, String bucketName, MultipartUploadCompletionDto request) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            storageFactoryService.getService(config.getType())
+                    .completeMultipartUpload(config, bucketName.toLowerCase(), request);
+            return ResponseFactory.responseOk();
+        } catch (Throwable e) {
+            log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
+            return getBackExceptionResponse(e);
+        }
+    }
+
+    @Override
+    public ResponseEntity<Object> abortMultipartUpload(
+            String tenant, String bucketName, String objectName, String uploadId) {
+        try {
+            StorageConfig config = storageConfigService.findByTenantIgnoreCase(tenant);
+            storageFactoryService.getService(config.getType())
+                    .abortMultipartUpload(config, bucketName.toLowerCase(), objectName, uploadId);
+            return ResponseFactory.responseOk();
         } catch (Throwable e) {
             log.error(CtrlConstants.ERROR_API_EXCEPTION, e);
             return getBackExceptionResponse(e);

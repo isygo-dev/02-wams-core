@@ -51,7 +51,7 @@ public class StorageConfig extends AuditableEntity<Long> implements ITenantAssig
     @Column(name = SchemaColumnConstantName.C_USER_NAME, nullable = false)
     private String userName;
 
-    @Column(name = SchemaColumnConstantName.C_PASSWORD, nullable = false)
+    @Column(name = SchemaColumnConstantName.C_PASSWORD, nullable = false, length = 8192)
     private String password;
 
     @Column(name = SchemaColumnConstantName.C_URL, nullable = false)
@@ -64,4 +64,20 @@ public class StorageConfig extends AuditableEntity<Long> implements ITenantAssig
     @Criteria(4)
     @Column(name = SchemaColumnConstantName.C_REGION)
     private String region;
+
+    @Column(name = SchemaColumnConstantName.C_API_VERSION, length = 32)
+    private String apiVersion;
+
+    @Override
+    public String toString() {
+        return "StorageConfig(id=" + id
+                + ", tenant=" + tenant
+                + ", type=" + type
+                + ", userName=" + userName
+                + ", password=[REDACTED]"
+                + ", url=" + url
+                + ", namespace=" + namespace
+                + ", region=" + region
+                + ", apiVersion=" + apiVersion + ")";
+    }
 }

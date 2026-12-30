@@ -23,4 +23,6 @@ public class StorageConfigDto extends AuditableIdAssignableDto<Long> {
     private String userName;
     private String password;
     private String url;
+    private String region;
+    private String apiVersion;
 }

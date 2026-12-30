@@ -39,7 +39,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -64,6 +66,7 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     private final Button createBucketButton = new Button(new Icon(VaadinIcon.PLUS));
     private final ComboBox<StorageConfigDto> tenantSelector = new ComboBox<>();
     private final ComboBox<BucketDto> bucketSelector = new ComboBox<>();
+    private final ComboBox<Integer> pageSizeSelector = new ComboBox<>();
     // Stats
     private StatCard totalFilesCard;
     private StatCard totalSizeCard;
@@ -74,6 +77,7 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     // True when the next fetchPage() must query the backend for the objects of the selected bucket.
     // Search and page changes only re-filter the cached list.
     private boolean remoteReloadNeeded = true;
+    private boolean updatingSelectors;
     private StorageConfigDto selectedStorageConfig;
     private BucketDto selectedBucket;
 
@@ -170,10 +174,13 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
         }
 
         String search = searchField.getValue() == null ? "" : searchField.getValue();
+        String normalizedSearch = search.toLowerCase(Locale.ROOT);
         List<FileItem> filtered = allFiles.stream()
-                .filter(f -> search.isBlank() ||
-                        f.getFileName().toLowerCase().contains(search.toLowerCase()) ||
-                        f.getTags().stream().anyMatch(t -> t.toLowerCase().contains(search.toLowerCase())))
+                .filter(f -> normalizedSearch.isBlank()
+                        || (f.getFileName() != null
+                        && f.getFileName().toLowerCase(Locale.ROOT).contains(normalizedSearch))
+                        || f.getTags().stream().filter(Objects::nonNull)
+                        .anyMatch(tag -> tag.toLowerCase(Locale.ROOT).contains(normalizedSearch)))
                 .collect(Collectors.toList());
 
         int total = filtered.size();
@@ -206,20 +213,53 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     }
 
     private void loadStorageConfigs() {
+        String preferredTenant = selectedStorageConfig != null
+                ? selectedStorageConfig.getTenant()
+                : tenantSelector.getValue() != null ? tenantSelector.getValue().getTenant() : null;
         showLoading(true);
         try {
             ResponseEntity<List<StorageConfigDto>> response = storageConfigService.findAllList();
             if (response.getBody() != null && !response.getBody().isEmpty()) {
                 storageConfigs = response.getBody();
-                tenantSelector.setItems(storageConfigs);
-                tenantSelector.setItemLabelGenerator(c ->
-                        c.getTenant() + " (" + SmsEnumTag.label(c.getType(), "sms.enum.storage") + ")");
-                tenantSelector.setRenderer(SmsEnumTag.compositeRenderer(
-                        StorageConfigDto::getTenant,
-                        StorageConfigDto::getType,
-                        "sms.enum.storage"));
-                tenantSelector.setValue(storageConfigs.get(0));
+                StorageConfigDto selection = storageConfigs.stream()
+                        .filter(config -> preferredTenant != null && preferredTenant.equalsIgnoreCase(config.getTenant()))
+                        .findFirst()
+                        .orElse(storageConfigs.get(0));
+                boolean sameTenant = preferredTenant != null && selection.getTenant() != null
+                        && preferredTenant.equalsIgnoreCase(selection.getTenant());
+                if (!sameTenant) {
+                    selectedBucket = null;
+                }
+                updatingSelectors = true;
+                try {
+                    tenantSelector.setItems(storageConfigs);
+                    tenantSelector.setItemLabelGenerator(c ->
+                            c.getTenant() + " (" + SmsEnumTag.label(c.getType(), "sms.enum.storage") + ")");
+                    tenantSelector.setRenderer(SmsEnumTag.compositeRenderer(
+                            StorageConfigDto::getTenant,
+                            StorageConfigDto::getType,
+                            "sms.enum.storage"));
+                    tenantSelector.setValue(selection);
+                } finally {
+                    updatingSelectors = false;
+                }
+                selectedStorageConfig = selection;
+                loadBuckets(selection.getTenant());
             } else {
+                storageConfigs = new ArrayList<>();
+                selectedStorageConfig = null;
+                selectedBucket = null;
+                updatingSelectors = true;
+                try {
+                    tenantSelector.clear();
+                    tenantSelector.setItems(storageConfigs);
+                    bucketSelector.clear();
+                    bucketSelector.setItems(new ArrayList<>());
+                    buckets.clear();
+                } finally {
+                    updatingSelectors = false;
+                }
+                clearFiles();
                 showWarning(I18n.t("sms.objects.view.no.configs"));
             }
         } catch (FeignException ex) {
@@ -234,15 +274,30 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     }
 
     private void loadBuckets(String tenant) {
+        String preferredBucket = selectedBucket != null ? selectedBucket.getName() : null;
         showLoading(true);
         try {
             ResponseEntity<List<BucketDto>> response = objectStorageService.getBuckets(tenant);
-            if (response.getBody() != null) {
-                buckets = response.getBody();
+            buckets = response.getBody() != null ? response.getBody() : new ArrayList<>();
+            BucketDto selection = buckets.stream()
+                    .filter(bucket -> preferredBucket != null
+                            && preferredBucket.equalsIgnoreCase(bucket.getName()))
+                    .findFirst()
+                    .orElse(buckets.isEmpty() ? null : buckets.get(0));
+            updatingSelectors = true;
+            try {
                 bucketSelector.setItems(buckets);
                 bucketSelector.setItemLabelGenerator(BucketDto::getName);
-                if (!buckets.isEmpty()) bucketSelector.setValue(buckets.get(0));
-                else showWarning(I18n.t("sms.objects.view.no.buckets"));
+                bucketSelector.setValue(selection);
+            } finally {
+                updatingSelectors = false;
+            }
+            selectedBucket = selection;
+            if (selection != null) {
+                loadFiles();
+            } else {
+                clearFiles();
+                showWarning(I18n.t("sms.objects.view.no.buckets"));
             }
         } catch (FeignException ex) {
             showError(I18n.t("sms.objects.view.load.buckets.error", extractErrorMessage(ex)));
@@ -328,10 +383,6 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
     // ----- Actions -----
     private void refreshAll() {
         loadStorageConfigs();
-        if (selectedStorageConfig != null) {
-            loadBuckets(selectedStorageConfig.getTenant());
-            if (selectedBucket != null) loadFiles();
-        }
     }
 
     private void clearBuckets() {
@@ -359,13 +410,24 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
         bucketSelector.setWidth("180px");
 
         tenantSelector.addValueChangeListener(e -> {
+            if (updatingSelectors) return;
             selectedStorageConfig = e.getValue();
+            selectedBucket = null;
+            buckets.clear();
+            updatingSelectors = true;
+            try {
+                bucketSelector.clear();
+                bucketSelector.setItems(buckets);
+            } finally {
+                updatingSelectors = false;
+            }
             createBucketButton.setEnabled(selectedStorageConfig != null);
             if (selectedStorageConfig != null) loadBuckets(selectedStorageConfig.getTenant());
             else clearBuckets();
         });
 
         bucketSelector.addValueChangeListener(e -> {
+            if (updatingSelectors) return;
             selectedBucket = e.getValue();
             if (selectedBucket != null && selectedStorageConfig != null) loadFiles();
             else clearFiles();
@@ -380,7 +442,17 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
         createBucketButton.setTooltipText(I18n.t("sms.objects.view.create.bucket.tooltip"));
         createBucketButton.setEnabled(false);
         createBucketButton.addClickListener(e -> openCreateBucketDialog());
-        return List.of(createBucketButton);
+        pageSizeSelector.setItems(10, 20, 50, 100);
+        pageSizeSelector.setValue(pageSize);
+        pageSizeSelector.setLabel(I18n.t("sms.view.page.size"));
+        pageSizeSelector.setWidth("150px");
+        pageSizeSelector.addValueChangeListener(event -> {
+            if (event.getValue() != null && event.getValue() != pageSize) {
+                pageSize = event.getValue();
+                loadPage(0);
+            }
+        });
+        return List.of(pageSizeSelector, createBucketButton);
     }
 
     /**
@@ -423,6 +495,7 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
         tenantSelector.setEnabled(!show);
         bucketSelector.setEnabled(!show);
         searchField.setEnabled(!show);
+        pageSizeSelector.setEnabled(!show);
     }
 
     // ----- Helpers / shell hooks -----

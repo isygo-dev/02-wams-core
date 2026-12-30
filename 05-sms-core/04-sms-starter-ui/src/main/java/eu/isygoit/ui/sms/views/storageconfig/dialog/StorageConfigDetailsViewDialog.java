@@ -4,6 +4,7 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import eu.isygoit.dto.data.StorageConfigDto;
+import eu.isygoit.enums.IEnumStorage;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.sms.StorageConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
@@ -15,7 +16,7 @@ import feign.FeignException;
 import org.springframework.http.ResponseEntity;
 
 /**
- * Read-only view of a {@link StorageConfigDto}: tenant, type, username and URL,
+ * Read-only view of a {@link StorageConfigDto}: tenant, type, username, URL and region,
  * plus the audit tab. {@code id} is never displayed and the password is never shown.
  */
 public class StorageConfigDetailsViewDialog extends SmsDetailsDialog {
@@ -62,11 +63,19 @@ public class StorageConfigDetailsViewDialog extends SmsDetailsDialog {
                 VaadinIcon.COG,
                 I18n.t("sms.storageconfig.details.field.type"),
                 SmsEnumTag.ofOrUnknown(config.getType(), "sms.enum.storage")));
-        addFieldToGrid(grid, VaadinIcon.USER, I18n.t("sms.storageconfig.details.field.username"),
+        addFieldToGrid(grid, VaadinIcon.USER, I18n.t(config.getType() == IEnumStorage.Types.GCS
+                        ? "sms.storageconfig.details.field.projectId"
+                        : "sms.storageconfig.details.field.username"),
                 dash(config.getUserName()));
         // The endpoint is something users copy elsewhere: always offer the copy button.
         addFieldToGrid(grid, VaadinIcon.LINK, I18n.t("sms.storageconfig.details.field.url"),
                 dash(config.getUrl()), true);
+        addFieldToGrid(grid, VaadinIcon.GLOBE, I18n.t("sms.storageconfig.details.field.region"),
+                dash(config.getRegion()));
+        if (config.getType() == IEnumStorage.Types.AZURE_STACK) {
+            addFieldToGrid(grid, VaadinIcon.CODE, I18n.t("sms.storageconfig.details.field.apiVersion"),
+                    dash(config.getApiVersion()));
+        }
         addTab(I18n.t("sms.storageconfig.details.section.connection"),
                 createSection(I18n.t("sms.storageconfig.details.section.connection"), grid));
 

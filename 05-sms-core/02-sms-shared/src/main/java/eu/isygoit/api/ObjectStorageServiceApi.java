@@ -4,9 +4,16 @@ import eu.isygoit.constants.RestApiConstants;
 import eu.isygoit.dto.data.BucketDto;
 import eu.isygoit.dto.data.FileStorageDto;
 import eu.isygoit.dto.data.FileTagsDto;
+import eu.isygoit.dto.data.MultipartUploadCompletionDto;
+import eu.isygoit.dto.data.MultipartUploadDto;
+import eu.isygoit.dto.data.MultipartUploadPartRequestDto;
+import eu.isygoit.dto.data.MultipartUploadPartUrlDto;
+import eu.isygoit.dto.data.ObjectDeleteRequestDto;
+import eu.isygoit.dto.data.PresignedUrlDto;
+import eu.isygoit.dto.data.PresignedUrlRequestDto;
+import eu.isygoit.dto.data.StorageObjectMetadataDto;
 import eu.isygoit.dto.extendable.IdAssignableDto;
 import eu.isygoit.enums.IEnumLogicalOperator;
-import eu.isygoit.s3.object.MetaData;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -279,15 +286,26 @@ public interface ObjectStorageServiceApi {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Metadata retrieved successfully",
                     content = {@Content(mediaType = "application/json",
-                            schema = @Schema(implementation = MetaData.class))})
+                            schema = @Schema(implementation = StorageObjectMetadataDto.class))})
     })
     @GetMapping(path = "/metadata")
-    ResponseEntity<MetaData> getMetadata(
+    ResponseEntity<StorageObjectMetadataDto> getMetadata(
             @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
             @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
             @RequestParam(name = RestApiConstants.PATH) String path,
             @RequestParam(name = RestApiConstants.FILE_NAME) String fileName,
             @RequestParam(name = RestApiConstants.VERSION_ID, required = false) String versionID);
+
+    @Operation(summary = "Delete objects",
+            description = "Deletes objects by complete object key, with an optional version ID.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Objects deleted successfully")
+    })
+    @PostMapping(path = "/deleteObjects/batch", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Object> deleteObjectsBatch(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @Valid @RequestBody List<@Valid ObjectDeleteRequestDto> objects);
 
     @Operation(summary = "Generate pre‑signed URL",
             description = "Returns a time‑limited URL for direct download of an object.")
@@ -302,4 +320,52 @@ public interface ObjectStorageServiceApi {
             @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
             @RequestParam(name = RestApiConstants.PATH) String path,
             @RequestParam(name = RestApiConstants.FILE_NAME) String fileName);
+
+    @Operation(summary = "Generate a presigned object URL",
+            description = "Creates a temporary URL for a supported HTTP method and returns any required request headers.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Presigned URL generated",
+                    content = {@Content(mediaType = "application/json",
+                            schema = @Schema(implementation = PresignedUrlDto.class))})
+    })
+    @PostMapping(path = "/presignedUrl", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PresignedUrlDto> getPresignedUrl(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @RequestParam(name = RestApiConstants.PATH) String path,
+            @RequestParam(name = RestApiConstants.FILE_NAME) String fileName,
+            @Valid @RequestBody PresignedUrlRequestDto options);
+
+    @Operation(summary = "Initiate multipart upload",
+            description = "Creates a multipart upload session on an S3-compatible storage provider.")
+    @PostMapping(path = "/multipart/initiate")
+    ResponseEntity<MultipartUploadDto> initiateMultipartUpload(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @RequestParam(name = "objectName") String objectName);
+
+    @Operation(summary = "Generate multipart part URL",
+            description = "Returns a time-limited URL that can upload one part directly to S3-compatible storage.")
+    @PostMapping(path = "/multipart/part-url", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<MultipartUploadPartUrlDto> getMultipartUploadPartUrl(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @Valid @RequestBody MultipartUploadPartRequestDto request);
+
+    @Operation(summary = "Complete multipart upload",
+            description = "Completes a multipart upload using the part numbers and ETags from the client.")
+    @PostMapping(path = "/multipart/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Object> completeMultipartUpload(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @Valid @RequestBody MultipartUploadCompletionDto request);
+
+    @Operation(summary = "Abort multipart upload",
+            description = "Aborts an in-progress multipart upload and removes its uploaded parts.")
+    @DeleteMapping(path = "/multipart/abort")
+    ResponseEntity<Object> abortMultipartUpload(
+            @RequestParam(name = RestApiConstants.TENANT_NAME) String tenant,
+            @RequestParam(name = RestApiConstants.BUCKET_NAME) String bucketName,
+            @RequestParam(name = "objectName") String objectName,
+            @RequestParam(name = "uploadId") String uploadId);
 }
