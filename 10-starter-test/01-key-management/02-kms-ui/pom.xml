@@ -29,7 +29,7 @@
                 <activeByDefault>true</activeByDefault>
             </activation>
             <properties>
-                <cloud.config.service>http://localhost:8088</cloud.config.service>
+                <cloud.config.service>http://192.168.100.2:8088</cloud.config.service>
                 <hazelcast.public.address>localhost</hazelcast.public.address>
                 <hazelcast.public.port>5555</hazelcast.public.port>
                 <hazelcast.port>5701</hazelcast.port>
