@@ -10,6 +10,7 @@ import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.HasUrlParameter;
@@ -164,13 +165,13 @@ public class ObjectStorageManagementView extends AbstractPaginatedView<ObjectSto
         });
         pageLabel = new Span();
         cursorNavigation = new HorizontalLayout(previousPageButton, pageLabel, nextPageButton);
-        cursorNavigation.setAlignItems(HorizontalLayout.Alignment.CENTER);
+        cursorNavigation.setAlignItems(FlexComponent.Alignment.CENTER);
         cursorNavigation.setPadding(false);
         cursorNavigation.setSpacing(true);
 
         HorizontalLayout header = new HorizontalLayout(stats, cursorNavigation);
         header.setWidthFull();
-        header.setAlignItems(HorizontalLayout.Alignment.CENTER);
+        header.setAlignItems(FlexComponent.Alignment.CENTER);
         header.setFlexGrow(1, stats);
         return header;
     }

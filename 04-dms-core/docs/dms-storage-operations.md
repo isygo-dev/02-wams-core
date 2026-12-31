@@ -15,7 +15,7 @@ Les téléchargements proxifiés DMS → SMS sont transmis en flux pour les four
 
 Le SMS expose aussi `GET /api/v1/private/storage/getObjects/page` avec `tenant`, `bucketName`, `pageSize` (1–500) et un `cursor` opaque facultatif. La réponse contient les objets courants de la page, `hasMore` et le curseur suivant. Utiliser le curseur retourné tel quel avec le même bucket/provider ; ne pas le modifier ni en déduire une clé d’objet. Le listing historique `/getObjects` demeure disponible et n’est pas paginé.
 
-La vue de gestion SMS utilise ce nouvel endpoint : elle charge une seule page à la fois et garde les curseurs de navigation, sans matérialiser tous les objets du bucket. La recherche par nom/tag et les indicateurs affichés sont limités à la page courante ; le total du bucket n’est pas calculé, car cela obligerait à parcourir toutes les pages.
+La vue de gestion SMS utilise ce nouvel endpoint : elle charge une seule page à la fois et garde les curseurs de navigation, sans matérialiser tous les objets du bucket. La navigation est séquentielle (précédent/suivant), car le total de pages n’est pas connu sans parcourir le bucket. La recherche par nom/tag et les indicateurs affichés sont limités à la page courante ; le total du bucket n’est pas calculé.
 
 ## Compatibilité des clés existantes
 
