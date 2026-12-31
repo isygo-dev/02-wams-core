@@ -7,7 +7,6 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.EmailField;
 import com.vaadin.flow.component.textfield.TextArea;
-import com.vaadin.flow.component.textfield.TextField;
 import eu.isygoit.dto.data.MsgTemplateDto;
 import eu.isygoit.enums.IEnumEmailTemplate;
 import eu.isygoit.enums.IEnumLanguage;
@@ -16,6 +15,7 @@ import eu.isygoit.remote.mms.MsgTemplateFileService;
 import eu.isygoit.remote.mms.MsgTemplateService;
 import eu.isygoit.remote.mms.SenderConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.mms.views.common.MmsDialogSupport;
 import eu.isygoit.ui.mms.views.common.MmsEnumTag;
 import eu.isygoit.ui.mms.views.msgtemplate.MsgTemplateManagementView;
@@ -41,7 +41,7 @@ abstract class AbstractMsgTemplateFormDialog extends BaseMsgTemplateDialog {
 
     private final String messagePrefix;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     ComboBox<IEnumEmailTemplate.Types> nameCombo;
     TextArea descriptionField;
     ComboBox<IEnumLanguage.Types> languageCombo;
@@ -105,7 +105,7 @@ abstract class AbstractMsgTemplateFormDialog extends BaseMsgTemplateDialog {
         FormLayout form = DialogLayout.responsiveForm();
 
 
-        tenantField = new TextField(I18n.t(key(".field.tenant")));
+        tenantField = TenantSelector.create(I18n.t(key(".field.tenant")));
         tenantField.setPlaceholder(I18n.t(key(".field.tenant.placeholder")));
         tenantField.setRequiredIndicatorVisible(true);
         tenantField.setWidthFull();
@@ -176,7 +176,7 @@ abstract class AbstractMsgTemplateFormDialog extends BaseMsgTemplateDialog {
 
     private boolean isValid() {
         if (!tenantField.isReadOnly()
-                && (tenantField.getValue() == null || tenantField.getValue().isBlank())) {
+                && (tenantField.isEmpty())) {
             append(I18n.t(key(".error.tenant.required")));
             return false;
         }

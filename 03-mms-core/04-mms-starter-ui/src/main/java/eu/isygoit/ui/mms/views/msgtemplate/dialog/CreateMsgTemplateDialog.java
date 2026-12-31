@@ -43,7 +43,7 @@ public class CreateMsgTemplateDialog extends AbstractMsgTemplateFormDialog {
     @Override
     MsgTemplateDto newDto() {
         return MsgTemplateDto.builder()
-                .tenant(tenantField.getValue().trim())
+                .tenant(tenantField.getValue())
                 .build();
     }
 

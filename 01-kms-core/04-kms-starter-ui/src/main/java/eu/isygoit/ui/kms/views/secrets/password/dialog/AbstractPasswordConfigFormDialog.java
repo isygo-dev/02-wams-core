@@ -13,6 +13,7 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.PasswordConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.kms.views.common.KmsActionDialog;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.kms.views.common.KmsEnumTag;
 import eu.isygoit.ui.kms.views.secrets.SecretsDialogSupport;
 import feign.FeignException;
@@ -33,7 +34,7 @@ abstract class AbstractPasswordConfigFormDialog extends KmsActionDialog {
     private final String statusFailedKey;
     private final String errorKey;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     ComboBox<IEnumAuth.Types> typeCombo;
     TextField patternField;
     ComboBox<IEnumCharSet.Types> charSetCombo;
@@ -74,7 +75,7 @@ abstract class AbstractPasswordConfigFormDialog extends KmsActionDialog {
                 I18n.t("kms.password.details.section.identity"), VaadinIcon.TAG);
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantField = SecretsDialogSupport.readOnlyField(I18n.t("kms.password.details.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("kms.password.details.field.tenant"));
 
         form.add(tenantField);
         section.add(form);
@@ -136,7 +137,7 @@ abstract class AbstractPasswordConfigFormDialog extends KmsActionDialog {
      * Fills the form from an existing configuration.
      */
     final void fillFrom(PasswordConfigDto dto) {
-        SecretsDialogSupport.setText(tenantField, dto.getTenant());
+        TenantSelector.select(tenantField, dto.getTenant());
         typeCombo.setValue(dto.getType());
         SecretsDialogSupport.setText(patternField, dto.getPattern());
         charSetCombo.setValue(dto.getCharSetType());
@@ -147,10 +148,11 @@ abstract class AbstractPasswordConfigFormDialog extends KmsActionDialog {
     }
 
     /**
-     * Copies the editable form values into the DTO; {@code id}, {@code code},
-     * {@code tenant} and the audit fields are left untouched.
+     * Copies the editable form values (tenant included) into the DTO; {@code id}, {@code code}
+     * and the audit fields are left untouched.
      */
     private void applyTo(PasswordConfigDto dto) {
+        dto.setTenant(tenantField.getValue());
         dto.setType(typeCombo.getValue());
         dto.setPattern(patternField.getValue());
         dto.setCharSetType(charSetCombo.getValue());

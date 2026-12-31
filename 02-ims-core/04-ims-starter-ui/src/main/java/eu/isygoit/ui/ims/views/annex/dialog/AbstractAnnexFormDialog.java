@@ -12,6 +12,7 @@ import eu.isygoit.enums.IEnumLanguage;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.ims.AnnexService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.annex.AnnexManagementView;
 import eu.isygoit.ui.ims.views.common.ImsActionDialog;
 import eu.isygoit.ui.ims.views.common.ImsDialogSupport;
@@ -31,7 +32,7 @@ abstract class AbstractAnnexFormDialog extends ImsActionDialog {
     final AnnexService annexService;
     private final String messagePrefix;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     TextField tableCodeField;
     ComboBox<IEnumLanguage.Types> languageCombo;
     TextField valueField;
@@ -78,7 +79,7 @@ abstract class AbstractAnnexFormDialog extends ImsActionDialog {
                 I18n.t("ims.annex.dialog.section.identification"), VaadinIcon.TAGS);
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantField = new TextField(I18n.t("ims.annex.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("ims.annex.dialog.field.tenant"));
         tenantField.setPlaceholder(I18n.t("ims.annex.dialog.field.tenant.placeholder"));
         tenantField.setReadOnly(isTenantReadOnly());
         tenantField.setWidthFull();
@@ -129,7 +130,7 @@ abstract class AbstractAnnexFormDialog extends ImsActionDialog {
      * Fills the form from an existing annex.
      */
     final void fillFrom(AnnexDto dto) {
-        tenantField.setValue(dto.getTenant() != null ? dto.getTenant() : "");
+        TenantSelector.select(tenantField, dto.getTenant());
         tableCodeField.setValue(dto.getTableCode() != null ? dto.getTableCode() : "");
         languageCombo.setValue(dto.getLanguage());
         valueField.setValue(dto.getValue() != null ? dto.getValue() : "");
@@ -143,7 +144,7 @@ abstract class AbstractAnnexFormDialog extends ImsActionDialog {
      */
     private void applyTo(AnnexDto dto) {
         if (!tenantField.isReadOnly()) {
-            dto.setTenant(tenantField.getValue().isBlank() ? null : tenantField.getValue());
+            dto.setTenant(tenantField.getValue());
         }
         dto.setTableCode(tableCodeField.getValue());
         dto.setLanguage(languageCombo.getValue());

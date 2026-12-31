@@ -27,6 +27,7 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.KmsApiService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.kms.views.common.KmsActionDialog;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.kms.views.common.KmsEnumTag;
 import eu.isygoit.ui.kms.views.secrets.SecretsDialogSupport;
 import feign.FeignException;
@@ -49,7 +50,8 @@ import java.util.stream.Collectors;
  *
  * <p>Mapping of the form to {@link TokenConfigDto}:
  * <ul>
- *   <li>{@code code}, {@code tenant}: read-only (assigned by the server);</li>
+ *   <li>{@code code}: read-only (assigned by the server);</li>
+ *   <li>{@code tenant}: IMS tenant combo;</li>
  *   <li>{@code tokenType}, {@code issuer}, {@code audience}: type combo, issuer field, audience chips;</li>
  *   <li>{@code lifeTimeInMs}: UI representation = value + unit + "no expiration" checkbox
  *       (see {@link #getLifeTimeInMs()} / {@link #setLifeTimeFromMs(Integer)});</li>
@@ -90,7 +92,7 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
     protected VerticalLayout customKeyLayout;
 
     // Identity / metadata fields
-    protected TextField tenantField;
+    protected ComboBox<String> tenantField;
     protected ComboBox<IEnumToken.Types> tokenTypeCombo;
     protected TextField issuerField;
     protected AudienceInput audienceInput;
@@ -126,7 +128,7 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
     }
 
     private void buildComponents() {
-        tenantField = SecretsDialogSupport.readOnlyField(I18n.t("kms.token.details.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("kms.token.details.field.tenant"));
 
         // Token type
         tokenTypeCombo = new ComboBox<>(I18n.t("kms.dialog.token.token.type"));
@@ -494,12 +496,12 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
      * Fills the read-only identity fields ({@code code}, {@code tenant}) from a loaded DTO.
      */
     protected final void bindIdentity(TokenConfigDto dto) {
-        SecretsDialogSupport.setText(tenantField, dto.getTenant());
+        TenantSelector.select(tenantField, dto.getTenant());
     }
 
     /**
      * Validates the form and, only when everything is valid, copies the edited
-     * values into {@code dto}. {@code id}, {@code code}, {@code tenant} and the
+     * values into {@code dto}. {@code id}, {@code code} and the
      * audit fields are left untouched, so an update keeps everything it does not edit.
      *
      * @return false (after appending an error message) when the form is invalid
@@ -554,6 +556,7 @@ public abstract class TokenConfigDialogBase extends KmsActionDialog {
             }
         }
 
+        dto.setTenant(tenantField.getValue());
         dto.setTokenType(tokenType);
         dto.setIssuer(issuerField.getValue());
         dto.setAudience(getAudienceList());

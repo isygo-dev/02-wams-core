@@ -14,6 +14,7 @@ import eu.isygoit.remote.ims.ApplicationImageService;
 import eu.isygoit.remote.ims.ApplicationService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.common.dialog.ProfilePhotoSection;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.application.ApplicationManagementView;
 import eu.isygoit.ui.ims.views.common.ImsActionDialog;
 import eu.isygoit.ui.ims.views.common.ImsDialogSupport;
@@ -41,7 +42,7 @@ abstract class AbstractApplicationFormDialog extends ImsActionDialog {
 
     TextField nameField;
     TextField titleField;
-    TextField tenantField;
+    ComboBox<String> tenantField;
     TextField categoryField;
     TextField urlField;
     IntegerField orderField;
@@ -116,7 +117,7 @@ abstract class AbstractApplicationFormDialog extends ImsActionDialog {
         titleField.setWidthFull();
 
 
-        tenantField = new TextField(I18n.t("ims.app.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("ims.app.dialog.field.tenant"));
         tenantField.setPlaceholder(I18n.t("ims.app.dialog.field.tenant.placeholder"));
         tenantField.setReadOnly(isTenantReadOnly());
         tenantField.setWidthFull();
@@ -172,7 +173,7 @@ abstract class AbstractApplicationFormDialog extends ImsActionDialog {
     final void fillFrom(ApplicationDto dto) {
         nameField.setValue(dto.getName() != null ? dto.getName() : "");
         titleField.setValue(dto.getTitle() != null ? dto.getTitle() : "");
-        tenantField.setValue(dto.getTenant() != null ? dto.getTenant() : "");
+        TenantSelector.select(tenantField, dto.getTenant());
         categoryField.setValue(dto.getCategory() != null ? dto.getCategory() : "");
         urlField.setValue(dto.getUrl() != null ? dto.getUrl() : "");
         orderField.setValue(dto.getOrder());
@@ -185,7 +186,7 @@ abstract class AbstractApplicationFormDialog extends ImsActionDialog {
      */
     private void applyTo(ApplicationDto dto) {
         if (!tenantField.isReadOnly()) {
-            dto.setTenant(tenantField.getValue().isBlank() ? null : tenantField.getValue());
+            dto.setTenant(tenantField.getValue());
         }
         dto.setName(nameField.getValue());
         dto.setTitle(titleField.getValue());

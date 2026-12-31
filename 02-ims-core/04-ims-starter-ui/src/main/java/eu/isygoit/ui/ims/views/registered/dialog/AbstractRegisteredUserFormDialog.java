@@ -12,6 +12,7 @@ import eu.isygoit.enums.IEnumRegistrationStatus;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.ims.RegisteredUserService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.common.ImsActionDialog;
 import eu.isygoit.ui.ims.views.common.ImsEnumTag;
 import eu.isygoit.ui.ims.views.registered.RegisteredManagementView;
@@ -40,7 +41,7 @@ abstract class AbstractRegisteredUserFormDialog extends ImsActionDialog {
     /* classification */
     TextField organisationField;
     TextField functionRoleField;
-    TextField tenantField;
+    ComboBox<String> tenantField;
     ComboBox<IEnumAccountOrigin.Types> originCombo;
     ComboBox<IEnumRegistrationStatus.Types> statusCombo;
 
@@ -130,7 +131,7 @@ abstract class AbstractRegisteredUserFormDialog extends ImsActionDialog {
         functionRoleField = new TextField(I18n.t("ims.registered.dialog.field.function.role"));
         functionRoleField.setPlaceholder(I18n.t("ims.registered.dialog.field.function.role.placeholder"));
 
-        tenantField = new TextField(I18n.t("ims.registered.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("ims.registered.dialog.field.tenant"));
 
         originCombo = new ComboBox<>(I18n.t("ims.registered.dialog.field.origin"));
         originCombo.setItems(IEnumAccountOrigin.Types.values());
@@ -161,7 +162,7 @@ abstract class AbstractRegisteredUserFormDialog extends ImsActionDialog {
 
         organisationField.setValue(nvl(dto.getOrganisation()));
         functionRoleField.setValue(nvl(dto.getFunctionRole()));
-        tenantField.setValue(nvl(dto.getTenant()));
+        TenantSelector.select(tenantField, dto.getTenant());
         if (dto.getOrigin() != null) {
             try {
                 originCombo.setValue(dto.getOrigin());
@@ -184,8 +185,8 @@ abstract class AbstractRegisteredUserFormDialog extends ImsActionDialog {
         dto.setPhoneNumber(phoneField.getValue());
         dto.setOrganisation(organisationField.getValue());
         dto.setFunctionRole(functionRoleField.getValue());
-        if (!tenantField.getValue().isBlank()) {
-            dto.setTenant(tenantField.getValue().trim());
+        if (!tenantField.isEmpty()) {
+            dto.setTenant(tenantField.getValue());
         }
         if (originCombo.getValue() != null) {
             dto.setOrigin(originCombo.getValue());

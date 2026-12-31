@@ -15,7 +15,6 @@ import eu.isygoit.dto.AddressDto;
 import eu.isygoit.dto.ContactDto;
 import eu.isygoit.dto.data.AccountDetailsDto;
 import eu.isygoit.dto.data.AccountDto;
-import eu.isygoit.dto.data.TenantDto;
 import eu.isygoit.enums.IEnumEnabledBinaryStatus;
 import eu.isygoit.enums.IEnumLanguage;
 import eu.isygoit.i18n.I18n;
@@ -24,19 +23,17 @@ import eu.isygoit.remote.ims.AccountService;
 import eu.isygoit.remote.ims.TenantService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.common.dialog.ProfilePhotoSection;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.account.AccountManagementView;
 import eu.isygoit.ui.ims.views.common.AbstractImsFormDialog;
 import eu.isygoit.ui.ims.views.common.ImsDialogSupport;
 import eu.isygoit.ui.ims.views.common.ImsEnumTag;
-import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * Shared form of the account create/update dialogs: every editable
@@ -83,7 +80,6 @@ abstract class AbstractAccountFormDialog extends AbstractImsFormDialog {
     TextField additionalInfoField;
     AccountContactsEditor contactsEditor;
 
-    private List<TenantDto> tenants = new ArrayList<>();
 
     AbstractAccountFormDialog(String title,
                               Runnable onSuccess,
@@ -161,7 +157,6 @@ abstract class AbstractAccountFormDialog extends AbstractImsFormDialog {
         root.add(photoSection, buildTabs());
         add(root);
 
-        loadTenants();
     }
 
     private Component buildTabs() {
@@ -207,14 +202,9 @@ abstract class AbstractAccountFormDialog extends AbstractImsFormDialog {
                 I18n.t("ims.account.dialog.section.account"), VaadinIcon.SHIELD);
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantCombo = new ComboBox<>(I18n.t("ims.account.dialog.field.tenant"));
+        tenantCombo = TenantSelector.create(I18n.t("ims.account.dialog.field.tenant"));
         tenantCombo.setRequiredIndicatorVisible(true);
         tenantCombo.setPlaceholder(I18n.t("ims.account.dialog.field.tenant.placeholder"));
-        tenantCombo.setItemLabelGenerator(item -> {
-            TenantDto tenant = findTenantByCode(item);
-            return tenant != null ? tenant.getName() + " (" + tenant.getCode() + ")" : item;
-        });
-        tenantCombo.setAllowCustomValue(false);
         tenantCombo.setReadOnly(isTenantReadOnly());
 
         accountTypeCombo = new ComboBox<>(I18n.t("ims.account.dialog.field.account.type"));
@@ -283,37 +273,10 @@ abstract class AbstractAccountFormDialog extends AbstractImsFormDialog {
     abstract boolean isTenantReadOnly();
 
     /**
-     * Loads the tenant choices.
-     */
-    private void loadTenants() {
-        parentView.showLoading(true);
-        try {
-            ResponseEntity<List<TenantDto>> response = tenantService.findAllList();
-            if (response.getBody() != null) {
-                tenants = response.getBody();
-                tenantCombo.setItems(tenants.stream().map(TenantDto::getCode).collect(Collectors.toList()));
-            }
-        } catch (FeignException ex) {
-            append(I18n.t("ims.account.dialog.load.tenants.error", ImsDialogSupport.extractErrorMessage(ex)));
-        } catch (Exception e) {
-            append(I18n.t("ims.account.dialog.load.tenants.error", e.getMessage()));
-        } finally {
-            parentView.showLoading(false);
-        }
-    }
-
-    private TenantDto findTenantByCode(String code) {
-        return tenants.stream()
-                .filter(t -> t.getCode() != null && t.getCode().equals(code))
-                .findFirst()
-                .orElse(null);
-    }
-
-    /**
      * Fills the form from an existing account.
      */
     final void fillFrom(AccountDto dto) {
-        tenantCombo.setValue(dto.getTenant());
+        TenantSelector.select(tenantCombo, dto.getTenant());
         accountTypeCombo.setValue(dto.getAccountType());
         emailField.setValue(dto.getEmail() != null ? dto.getEmail() : "");
         phoneNumberField.setValue(dto.getPhoneNumber() != null ? dto.getPhoneNumber() : "");

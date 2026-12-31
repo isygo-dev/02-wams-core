@@ -27,7 +27,7 @@ public class CreatePEBConfigDialog extends AbstractPEBConfigFormDialog {
 
     @Override
     PEBConfigDto target() {
-        // code and tenant are assigned by the server: they are not sent.
+        // The code is assigned by the server; the selected tenant is applied by the form.
         return new PEBConfigDto();
     }
 

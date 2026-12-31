@@ -7,6 +7,7 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.mms.MsgTemplateFileService;
 import eu.isygoit.remote.mms.MsgTemplateService;
 import eu.isygoit.remote.mms.SenderConfigService;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -69,7 +70,7 @@ public class EditMsgTemplateDialog extends AbstractMsgTemplateFormDialog {
     }
 
     private void prefillData() {
-        tenantField.setValue(template.getTenant() != null ? template.getTenant() : "");
+        TenantSelector.select(tenantField, template.getTenant());
         nameCombo.setValue(template.getName() != null ?
                 IEnumEmailTemplate.Types.valueOf(template.getName()) : null);
         descriptionField.setValue(template.getDescription() != null ? template.getDescription() : "");

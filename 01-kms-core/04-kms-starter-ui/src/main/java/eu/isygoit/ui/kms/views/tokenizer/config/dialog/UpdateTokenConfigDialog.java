@@ -12,7 +12,7 @@ import java.util.List;
  * Update dialog for {@link TokenConfigDto}. The form lives in
  * {@link TokenConfigDialogBase}; this class only updates the configuration.
  * The loaded DTO is edited in place, so fields not edited in the form
- * (id, code, tenant, audit) are sent back unchanged.
+ * (id, code, audit) are sent back unchanged.
  */
 public class UpdateTokenConfigDialog extends TokenConfigDialogBase {
 

@@ -9,7 +9,7 @@ import org.springframework.http.ResponseEntity;
  * Update dialog for {@link PEBConfigDto}. The form lives in
  * {@link AbstractPEBConfigFormDialog}; this class only updates the configuration.
  * The loaded DTO is edited in place, so fields not edited in the form
- * (id, code, tenant, audit) are sent back unchanged.
+ * (id, code, audit) are sent back unchanged.
  */
 public class UpdatePEBConfigDialog extends AbstractPEBConfigFormDialog {
 

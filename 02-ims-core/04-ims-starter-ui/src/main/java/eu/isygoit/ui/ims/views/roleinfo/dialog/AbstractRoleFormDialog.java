@@ -4,6 +4,7 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -28,6 +29,7 @@ import eu.isygoit.remote.ims.RoleInfoService;
 import eu.isygoit.ui.common.component.RowCard;
 import eu.isygoit.ui.common.component.RowCardList;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.common.ImsActionDialog;
 import eu.isygoit.ui.ims.views.roleinfo.RoleManagementView;
 import feign.FeignException;
@@ -58,7 +60,7 @@ abstract class AbstractRoleFormDialog extends ImsActionDialog {
     /* basic info */
     TextField nameField;
     IntegerField levelField;
-    TextField tenantField;
+    ComboBox<String> tenantField;
     TextField templateCodeField;
     TextArea descriptionField;
 
@@ -152,7 +154,7 @@ abstract class AbstractRoleFormDialog extends ImsActionDialog {
         levelField = new IntegerField(I18n.t("ims.role.dialog.field.level"));
         levelField.setStepButtonsVisible(true);
 
-        tenantField = new TextField(I18n.t("ims.role.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("ims.role.dialog.field.tenant"));
         templateCodeField = new TextField(I18n.t("ims.role.dialog.field.template.code"));
 
         descriptionField = DialogLayout.tall(new TextArea(I18n.t("ims.role.dialog.field.description")));
@@ -394,7 +396,7 @@ abstract class AbstractRoleFormDialog extends ImsActionDialog {
     final void fillBasicFrom(RoleInfoDto dto) {
         nameField.setValue(dto.getName() != null ? dto.getName() : "");
         levelField.setValue(dto.getLevel());
-        tenantField.setValue(dto.getTenant() != null ? dto.getTenant() : "");
+        TenantSelector.select(tenantField, dto.getTenant());
         templateCodeField.setValue(dto.getTemplateCode() != null ? dto.getTemplateCode() : "");
         descriptionField.setValue(dto.getDescription() != null ? dto.getDescription() : "");
     }
@@ -405,8 +407,8 @@ abstract class AbstractRoleFormDialog extends ImsActionDialog {
     private void applyTo(RoleInfoDto dto) {
         dto.setName(nameField.getValue());
         dto.setLevel(levelField.getValue());
-        if (!tenantField.getValue().isBlank()) {
-            dto.setTenant(tenantField.getValue().trim());
+        if (!tenantField.isEmpty()) {
+            dto.setTenant(tenantField.getValue());
         }
         if (!templateCodeField.getValue().isBlank()) {
             dto.setTemplateCode(templateCodeField.getValue().trim());

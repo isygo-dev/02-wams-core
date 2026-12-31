@@ -1,11 +1,15 @@
 package eu.isygoit.util;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.server.WrappedSession;
+import eu.isygoit.constants.JwtConstants;
+import eu.isygoit.constants.TenantConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.util.StringUtils;
 
+import java.util.Base64;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -228,7 +232,32 @@ public final class SecurityUtils {
      * @return the current tenant identifier, or null if not available
      */
     public static String getCurrentTenant() {
-        return getAttribute(TENANT_KEY, String.class);
+        String tenant = getAttribute(TENANT_KEY, String.class);
+        return tenant != null ? tenant : readTokenClaim(getAccessToken(), JwtConstants.JWT_SENDER_TENANT);
+    }
+
+    /**
+     * Reads a claim of the access token, for display purposes only: the signature is checked by the services.
+     */
+    private static String readTokenClaim(String token, String claim) {
+        if (token == null) {
+            return null;
+        }
+        try {
+            String payload = token.substring(token.indexOf('.') + 1, token.lastIndexOf('.'));
+            return new ObjectMapper().readTree(Base64.getUrlDecoder().decode(payload)).path(claim).asText(null);
+        } catch (Exception e) {
+            log.warn("Unable to read the claim {} of the access token: {}", claim, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * @return true when the current user is an administrator of the super tenant
+     */
+    public static boolean isSuperAdmin() {
+        return TenantConstants.SUPER_TENANT_NAME.equalsIgnoreCase(getCurrentTenant())
+                && Boolean.parseBoolean(readTokenClaim(getAccessToken(), JwtConstants.JWT_IS_ADMIN));
     }
 
     private static <T> T getAttribute(String key, Class<T> type) {
@@ -239,4 +268,4 @@ public final class SecurityUtils {
         Object value = vaadinSession.getAttribute(key);
         return type.isInstance(value) ? type.cast(value) : null;
     }
-}
+}

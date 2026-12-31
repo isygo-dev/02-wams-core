@@ -3,6 +3,7 @@ package eu.isygoit.ui.mms.views.sender.dialog;
 import eu.isygoit.dto.data.SenderConfigDto;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.mms.SenderConfigService;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import org.springframework.http.ResponseEntity;
 
 /**
@@ -57,7 +58,7 @@ public class EditSenderConfigDialog extends AbstractSenderConfigFormDialog {
     }
 
     private void prefillData() {
-        tenantField.setValue(config.getTenant() != null ? config.getTenant() : "");
+        TenantSelector.select(tenantField, config.getTenant());
         nameField.setValue(config.getName() != null ? config.getName() : "");
         descriptionField.setValue(config.getDescription() != null ? config.getDescription() : "");
         hostField.setValue(config.getHost() != null ? config.getHost() : "");

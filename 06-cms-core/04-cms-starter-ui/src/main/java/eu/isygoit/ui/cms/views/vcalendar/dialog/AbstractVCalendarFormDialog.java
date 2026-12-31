@@ -1,6 +1,7 @@
 package eu.isygoit.ui.cms.views.vcalendar.dialog;
 
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -12,6 +13,7 @@ import eu.isygoit.remote.cms.VCalendarService;
 import eu.isygoit.ui.cms.views.vcalendar.VCalendarManagementView;
 import eu.isygoit.ui.common.dialog.BaseActionDialog;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import feign.FeignException;
 
 /**
@@ -28,7 +30,7 @@ abstract class AbstractVCalendarFormDialog extends BaseActionDialog {
     final VCalendarService calendarService;
     private final String messagePrefix;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     TextField nameField;
     TextField icsPathField;
     Checkbox lockedCheckbox;
@@ -69,7 +71,7 @@ abstract class AbstractVCalendarFormDialog extends BaseActionDialog {
                 I18n.t("cms.calendar.details.section.identity"), VaadinIcon.CALENDAR);
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantField = new TextField(I18n.t("cms.calendar.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("cms.calendar.dialog.field.tenant"));
         tenantField.setRequired(true);
         tenantField.setRequiredIndicatorVisible(true);
         tenantField.setPlaceholder(I18n.t("cms.calendar.dialog.field.tenant.placeholder"));
@@ -112,7 +114,7 @@ abstract class AbstractVCalendarFormDialog extends BaseActionDialog {
      * Fills the form from an existing calendar.
      */
     final void fillFrom(VCalendarDto dto) {
-        tenantField.setValue(dto.getTenant() != null ? dto.getTenant() : "");
+        TenantSelector.select(tenantField, dto.getTenant());
         nameField.setValue(dto.getName() != null ? dto.getName() : "");
         icsPathField.setValue(dto.getIcsPath() != null ? dto.getIcsPath() : "");
         lockedCheckbox.setValue(Boolean.TRUE.equals(dto.getLocked()));
@@ -123,7 +125,7 @@ abstract class AbstractVCalendarFormDialog extends BaseActionDialog {
      * Copies the form values into the DTO ({@code id} and {@code code} are left untouched).
      */
     private void applyTo(VCalendarDto dto) {
-        dto.setTenant(tenantField.getValue().trim());
+        dto.setTenant(tenantField.getValue());
         dto.setName(nameField.getValue().trim());
         dto.setIcsPath(icsPathField.getValue().trim());
         dto.setLocked(lockedCheckbox.getValue());
@@ -131,7 +133,7 @@ abstract class AbstractVCalendarFormDialog extends BaseActionDialog {
     }
 
     private boolean isValid() {
-        if (tenantField.getValue().isBlank()) {
+        if (tenantField.isEmpty()) {
             append(I18n.t("cms.calendar.dialog.field.tenant.required"));
             return false;
         }

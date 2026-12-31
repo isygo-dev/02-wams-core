@@ -1,5 +1,6 @@
 package eu.isygoit.ui.ims.views.parameters.dialog;
 
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -9,6 +10,7 @@ import eu.isygoit.dto.data.AppParameterDto;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.ims.AppParameterService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.common.ImsActionDialog;
 import eu.isygoit.ui.ims.views.common.ImsDialogSupport;
 import eu.isygoit.ui.ims.views.parameters.ParameterManagementView;
@@ -29,7 +31,7 @@ abstract class AbstractParameterFormDialog extends ImsActionDialog {
 
     TextField nameField;
     TextField valueField;
-    TextField tenantField;
+    ComboBox<String> tenantField;
     TextArea descriptionArea;
 
     AbstractParameterFormDialog(String title,
@@ -70,7 +72,7 @@ abstract class AbstractParameterFormDialog extends ImsActionDialog {
         valueField.setPlaceholder(I18n.t("ims.parameter.dialog.field.value.placeholder"));
         valueField.setWidthFull();
 
-        tenantField = new TextField(I18n.t("ims.parameter.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("ims.parameter.dialog.field.tenant"));
         tenantField.setPlaceholder(I18n.t("ims.parameter.dialog.field.tenant.placeholder"));
         tenantField.setWidthFull();
 
@@ -92,7 +94,7 @@ abstract class AbstractParameterFormDialog extends ImsActionDialog {
     final void fillFrom(AppParameterDto dto) {
         nameField.setValue(dto.getName() != null ? dto.getName() : "");
         valueField.setValue(dto.getValue() != null ? dto.getValue() : "");
-        tenantField.setValue(dto.getTenant() != null ? dto.getTenant() : "");
+        TenantSelector.select(tenantField, dto.getTenant());
         descriptionArea.setValue(dto.getDescription() != null ? dto.getDescription() : "");
     }
 
@@ -102,7 +104,7 @@ abstract class AbstractParameterFormDialog extends ImsActionDialog {
     private void applyTo(AppParameterDto dto) {
         dto.setName(nameField.getValue());
         dto.setValue(valueField.getValue());
-        dto.setTenant(tenantField.getValue().isBlank() ? null : tenantField.getValue());
+        dto.setTenant(tenantField.getValue());
         dto.setDescription(descriptionArea.getValue());
     }
 

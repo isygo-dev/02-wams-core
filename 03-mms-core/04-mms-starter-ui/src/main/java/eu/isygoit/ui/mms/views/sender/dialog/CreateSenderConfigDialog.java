@@ -37,7 +37,7 @@ public class CreateSenderConfigDialog extends AbstractSenderConfigFormDialog {
     @Override
     SenderConfigDto newDto() {
         return SenderConfigDto.builder()
-                .tenant(tenantField.getValue().trim())
+                .tenant(tenantField.getValue())
                 .build();
     }
 

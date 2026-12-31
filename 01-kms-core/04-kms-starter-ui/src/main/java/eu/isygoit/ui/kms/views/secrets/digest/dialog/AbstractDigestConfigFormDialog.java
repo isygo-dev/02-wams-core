@@ -15,6 +15,7 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.DigestConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.kms.views.common.KmsActionDialog;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.kms.views.common.KmsEnumTag;
 import eu.isygoit.ui.kms.views.secrets.SecretsDialogSupport;
 import eu.isygoit.ui.kms.views.secrets.SecretsDialogSupport.ProviderFields;
@@ -36,7 +37,7 @@ abstract class AbstractDigestConfigFormDialog extends KmsActionDialog {
     private final String statusFailedKey;
     private final String errorKey;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     ComboBox<IEnumAlgoDigestConfig.Types> algorithmCombo;
     IntegerField iterationsField;
     IntegerField saltSizeField;
@@ -84,7 +85,7 @@ abstract class AbstractDigestConfigFormDialog extends KmsActionDialog {
                 I18n.t("kms.digest.details.section.identity"), VaadinIcon.TAG);
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantField = SecretsDialogSupport.readOnlyField(I18n.t("kms.digest.details.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("kms.digest.details.field.tenant"));
 
         form.add(tenantField);
         section.add(form);
@@ -187,7 +188,7 @@ abstract class AbstractDigestConfigFormDialog extends KmsActionDialog {
      * Fills the form from an existing configuration.
      */
     final void fillFrom(DigestConfigDto dto) {
-        SecretsDialogSupport.setText(tenantField, dto.getTenant());
+        TenantSelector.select(tenantField, dto.getTenant());
         algorithmCombo.setValue(dto.getAlgorithm());
         iterationsField.setValue(dto.getIterations());
         saltSizeField.setValue(dto.getSaltSizeBytes());
@@ -205,10 +206,11 @@ abstract class AbstractDigestConfigFormDialog extends KmsActionDialog {
     }
 
     /**
-     * Copies the editable form values into the DTO; {@code id}, {@code code},
-     * {@code tenant} and the audit fields are left untouched.
+     * Copies the editable form values (tenant included) into the DTO; {@code id}, {@code code}
+     * and the audit fields are left untouched.
      */
     private void applyTo(DigestConfigDto dto) {
+        dto.setTenant(tenantField.getValue());
         dto.setAlgorithm(algorithmCombo.getValue());
         dto.setIterations(iterationsField.getValue());
         dto.setSaltSizeBytes(saltSizeField.getValue());

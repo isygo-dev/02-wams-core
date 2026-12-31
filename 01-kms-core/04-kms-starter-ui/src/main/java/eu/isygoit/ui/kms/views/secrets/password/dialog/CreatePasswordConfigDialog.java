@@ -26,7 +26,7 @@ public class CreatePasswordConfigDialog extends AbstractPasswordConfigFormDialog
 
     @Override
     PasswordConfigDto target() {
-        // code and tenant are assigned by the server: they are not sent.
+        // The code is assigned by the server; the selected tenant is applied by the form.
         return new PasswordConfigDto();
     }
 

@@ -1,6 +1,7 @@
 package eu.isygoit.ui.mms.views.sender.dialog;
 
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.component.textfield.EmailField;
@@ -11,6 +12,7 @@ import eu.isygoit.dto.data.SenderConfigDto;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.mms.SenderConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.mms.views.common.MmsDialogSupport;
 import eu.isygoit.ui.mms.views.sender.SenderConfigManagementView;
 import feign.FeignException;
@@ -32,7 +34,7 @@ abstract class AbstractSenderConfigFormDialog extends BaseSenderConfigDialog {
 
     private final String messagePrefix;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     TextField nameField;
     TextArea descriptionField;
     TextField hostField;
@@ -104,7 +106,7 @@ abstract class AbstractSenderConfigFormDialog extends BaseSenderConfigDialog {
     private FormLayout buildGeneralForm() {
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantField = new TextField(I18n.t(key(".field.tenant")));
+        tenantField = TenantSelector.create(I18n.t(key(".field.tenant")));
         tenantField.setWidthFull();
         if (tenantEditable()) {
             tenantField.setPlaceholder(I18n.t(key(".field.tenant.placeholder")));

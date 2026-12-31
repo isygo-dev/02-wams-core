@@ -5,7 +5,6 @@ import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.IntegerField;
-import com.vaadin.flow.component.textfield.TextField;
 import eu.isygoit.dto.data.PEBConfigDto;
 import eu.isygoit.enums.IEnumAlgoPEBConfig;
 import eu.isygoit.enums.IEnumIvGenerator;
@@ -15,6 +14,7 @@ import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.kms.PEBConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.kms.views.common.KmsActionDialog;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.kms.views.common.KmsEnumTag;
 import eu.isygoit.ui.kms.views.secrets.SecretsDialogSupport;
 import eu.isygoit.ui.kms.views.secrets.SecretsDialogSupport.ProviderFields;
@@ -36,7 +36,7 @@ abstract class AbstractPEBConfigFormDialog extends KmsActionDialog {
     private final String statusFailedKey;
     private final String errorKey;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     ComboBox<IEnumAlgoPEBConfig.Types> algorithmCombo;
     IntegerField iterationsField;
     ComboBox<IEnumSaltGenerator.Types> saltGeneratorCombo;
@@ -77,7 +77,7 @@ abstract class AbstractPEBConfigFormDialog extends KmsActionDialog {
                 I18n.t("kms.peb.details.section.identity"), VaadinIcon.TAG);
         FormLayout form = DialogLayout.responsiveForm();
 
-        tenantField = SecretsDialogSupport.readOnlyField(I18n.t("kms.peb.details.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("kms.peb.details.field.tenant"));
 
         form.add(tenantField);
         section.add(form);
@@ -151,7 +151,7 @@ abstract class AbstractPEBConfigFormDialog extends KmsActionDialog {
      * Fills the form from an existing configuration.
      */
     final void fillFrom(PEBConfigDto dto) {
-        SecretsDialogSupport.setText(tenantField, dto.getTenant());
+        TenantSelector.select(tenantField, dto.getTenant());
         algorithmCombo.setValue(dto.getAlgorithm());
         iterationsField.setValue(dto.getKeyObtentionIterations());
         saltGeneratorCombo.setValue(dto.getSaltGenerator());
@@ -163,10 +163,11 @@ abstract class AbstractPEBConfigFormDialog extends KmsActionDialog {
     }
 
     /**
-     * Copies the editable form values into the DTO; {@code id}, {@code code},
-     * {@code tenant} and the audit fields are left untouched.
+     * Copies the editable form values (tenant included) into the DTO; {@code id}, {@code code}
+     * and the audit fields are left untouched.
      */
     private void applyTo(PEBConfigDto dto) {
+        dto.setTenant(tenantField.getValue());
         dto.setAlgorithm(algorithmCombo.getValue());
         dto.setKeyObtentionIterations(iterationsField.getValue());
         dto.setSaltGenerator(saltGeneratorCombo.getValue());

@@ -9,6 +9,7 @@ import eu.isygoit.enums.IEnumStorage;
 import eu.isygoit.i18n.I18n;
 import eu.isygoit.remote.sms.StorageConfigService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.sms.views.common.SmsActionDialog;
 import eu.isygoit.ui.sms.views.common.SmsDialogSupport;
 import eu.isygoit.ui.sms.views.common.SmsEnumTag;
@@ -32,7 +33,7 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
     private final String messagePrefix;
     private final boolean passwordRequired;
 
-    TextField tenantField;
+    ComboBox<String> tenantField;
     ComboBox<IEnumStorage.Types> typeCombo;
     TextField userNameField;
     PasswordField passwordField;
@@ -66,7 +67,7 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
     final void buildForm() {
         DialogLayout.size(this, DialogLayout.WIDTH_M);
 
-        tenantField = new TextField(I18n.t("sms.storageconfig.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("sms.storageconfig.dialog.field.tenant"));
         tenantField.setRequired(true);
         tenantField.setRequiredIndicatorVisible(true);
         tenantField.setPlaceholder(I18n.t("sms.storageconfig.dialog.field.tenant.placeholder"));
@@ -120,7 +121,7 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
      * Fills the form from an existing configuration; the password is never loaded.
      */
     final void fillFrom(StorageConfigDto dto) {
-        tenantField.setValue(dto.getTenant() != null ? dto.getTenant() : "");
+        TenantSelector.select(tenantField, dto.getTenant());
         typeCombo.setValue(dto.getType());
         userNameField.setValue(dto.getUserName() != null ? dto.getUserName() : "");
         urlField.setValue(dto.getUrl() != null ? dto.getUrl() : "");
@@ -129,7 +130,7 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
     }
 
     private boolean isValid() {
-        if (tenantField.getValue() == null || tenantField.getValue().isBlank()) {
+        if (tenantField.isEmpty()) {
             append(I18n.t("sms.storageconfig.dialog.field.tenant.required"));
             return false;
         }
@@ -189,7 +190,7 @@ abstract class AbstractStorageConfigFormDialog extends SmsActionDialog {
         parentView.showLoading(true);
         try {
             StorageConfigDto dto = target();
-            dto.setTenant(tenantField.getValue().trim());
+            dto.setTenant(tenantField.getValue());
             dto.setType(typeCombo.getValue());
             dto.setUserName(userNameField.getValue().trim());
             // An empty password keeps the current one (update only; mandatory on create).

@@ -18,6 +18,7 @@ import eu.isygoit.remote.ims.CustomerImageService;
 import eu.isygoit.remote.ims.CustomerService;
 import eu.isygoit.ui.common.dialog.DialogLayout;
 import eu.isygoit.ui.common.dialog.ProfilePhotoSection;
+import eu.isygoit.ui.common.dialog.TenantSelector;
 import eu.isygoit.ui.ims.views.common.AbstractImsFormDialog;
 import eu.isygoit.ui.ims.views.common.ImsEnumTag;
 import eu.isygoit.ui.ims.views.customer.CustomerManagementView;
@@ -50,7 +51,7 @@ abstract class AbstractCustomerFormDialog extends AbstractImsFormDialog {
     EmailField emailField;
     TextField phoneField;
     TextField urlField;
-    TextField tenantField;
+    ComboBox<String> tenantField;
 
     /* address */
     TextField countryField;
@@ -162,7 +163,7 @@ abstract class AbstractCustomerFormDialog extends AbstractImsFormDialog {
         phoneField.setRequiredIndicatorVisible(true);
 
         urlField = new TextField(I18n.t("ims.customer.dialog.field.website"));
-        tenantField = new TextField(I18n.t("ims.customer.dialog.field.tenant"));
+        tenantField = TenantSelector.create(I18n.t("ims.customer.dialog.field.tenant"));
 
         form.add(emailField, phoneField);
         form.add(urlField, tenantField);
@@ -201,7 +202,7 @@ abstract class AbstractCustomerFormDialog extends AbstractImsFormDialog {
         emailField.setValue(nvl(dto.getEmail()));
         phoneField.setValue(nvl(dto.getPhoneNumber()));
         urlField.setValue(nvl(dto.getUrl()));
-        tenantField.setValue(nvl(dto.getTenant()));
+        TenantSelector.select(tenantField, dto.getTenant());
 
         AddressDto addr = dto.getAddress();
         if (addr != null) {
@@ -224,8 +225,8 @@ abstract class AbstractCustomerFormDialog extends AbstractImsFormDialog {
         dto.setUrl(urlField.getValue());
         dto.setDescription(descriptionField.getValue());
         dto.setAdminStatus(adminStatusCombo.getValue());
-        if (!tenantField.getValue().isBlank()) {
-            dto.setTenant(tenantField.getValue().trim());
+        if (!tenantField.isEmpty()) {
+            dto.setTenant(tenantField.getValue());
         }
         dto.setAddress(hasAddressData() ? buildAddress() : null);
     }
