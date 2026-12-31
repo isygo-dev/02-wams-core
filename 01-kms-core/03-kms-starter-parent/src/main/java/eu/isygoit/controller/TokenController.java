@@ -44,7 +44,7 @@ public class TokenController extends ControllerUtils implements TokenServiceApi 
     /**
      * Key a service must present to build a token. No default: when empty, no token can be built through this API.
      */
-    @Value("${app.kms.builder.service-key:}")
+    @Value("${app.security.internal.token-builder-key:}")
     private String builderServiceKey;
 
 

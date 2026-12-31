@@ -7,11 +7,10 @@ import eu.isygoit.com.rest.controller.constants.CtrlConstants;
 import eu.isygoit.com.rest.controller.impl.ControllerUtils;
 import eu.isygoit.dto.response.AccountClaimsDto;
 import eu.isygoit.exception.handler.ImsExceptionHandler;
-import eu.isygoit.jwt.JwtService;
+import eu.isygoit.jwt.interceptor.InternalApiKeys;
 import eu.isygoit.service.IAccountService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -20,13 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-
 /**
  * The type Account claims controller.
  * <p>
- * The route is not checked by the JWT filter (see JwtAuthFilter): this controller requires the service internal key,
+ * The route is not checked by the JWT filter (see JwtAuthFilter): this controller requires the key of its API,
  * so that the claims of an account are only readable by a trusted service (key-service).
  */
 @Slf4j
@@ -39,8 +35,8 @@ public class AccountClaimsController extends ControllerUtils implements AccountC
     @Autowired
     private IAccountService accountService;
 
-    @Value("${app.feign.api.internal-key:}")
-    private String internalKey;
+    @Autowired
+    private InternalApiKeys internalApiKeys;
 
     @Override
     public ResponseEntity<AccountClaimsDto> getClaims(String tenant, String userName) {
@@ -57,13 +53,10 @@ public class AccountClaimsController extends ControllerUtils implements AccountC
     }
 
     private boolean isServiceCall() {
-        if (internalKey == null || internalKey.isBlank()
-                || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes servlet)) {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes servlet)) {
             return false;
         }
-        String presented = servlet.getRequest().getHeader(JwtService.AUTHORIZATION);
-        return presented != null && MessageDigest.isEqual(
-                presented.getBytes(StandardCharsets.UTF_8),
-                internalKey.trim().getBytes(StandardCharsets.UTF_8));
+        return internalApiKeys.accepts(servlet.getRequest().getRequestURI(),
+                servlet.getRequest().getHeader(InternalApiKeys.HEADER));
     }
 }
