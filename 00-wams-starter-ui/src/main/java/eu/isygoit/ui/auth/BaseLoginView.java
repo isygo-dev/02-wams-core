@@ -5,6 +5,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.UIDetachedException;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.dependency.CssImport;
+import com.vaadin.flow.component.dependency.NpmPackage;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
@@ -20,6 +21,8 @@ import eu.isygoit.util.SecurityUtils;
 import java.util.concurrent.*;
 import java.util.function.LongFunction;
 
+// sass-embedded is required by Vite to compile the SCSS imported below
+@NpmPackage(value = "sass-embedded", version = "1.108.2", dev = true)
 @CssImport("./themes/isygo/auth/auth.scss")
 public abstract class BaseLoginView extends Div implements BeforeEnterObserver, HasDynamicTitle {
 
