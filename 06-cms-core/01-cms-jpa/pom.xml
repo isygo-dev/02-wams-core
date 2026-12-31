@@ -46,9 +46,9 @@
 
     <distributionManagement>
         <repository>
-            <id>isygo-it-github-02</id>
+            <id>isygo-it-github-02-wams-core</id>
             <name>GitHub isygo-it Apache Maven Packages</name>
-            <url>https://maven.pkg.github.com/your-org/02-wams-core</url>
+            <url>https://maven.pkg.github.com/isygo-dev/02-wams-core</url>
             <snapshots>
                 <enabled>true</enabled>
             </snapshots>
